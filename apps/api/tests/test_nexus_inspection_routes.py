@@ -27,8 +27,14 @@ class FakeConversationStore:
     async def get_for_owner(self, **_kwargs):
         return {"messages": [], "version": self.version}
 
-    async def append(self, **_kwargs):
+    async def append(self, *, audit_store=None, audit_event=None, **_kwargs):
         self.version += 1
+        if audit_store is not None:
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata["version"] = self.version
+            event["metadata"] = metadata
+            await audit_store.append(**event, session=object())
         return {"version": self.version}
 
 

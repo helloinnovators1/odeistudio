@@ -41,6 +41,5 @@ def test_execution_run_store_rejects_missing_project_fence():
 
     from odei_api.services.execution_runs import MongoExecutionRunStore
 
-    with pytest.raises(ValueError, match="Project lifecycle storage"):
+    with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoExecutionRunStore(object(), object(), object(), projects=None)
-

@@ -40,13 +40,20 @@ class MongoConversationStore:
     async def create(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, title: str,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
+        conversation_id: str | None = None,
     ) -> dict:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("conversation creation audit event must be an object")
         title = redact_secrets(title.strip())
         if not title or len(title) > 120:
             raise ConversationStoreError("Conversation title must contain 1 to 120 characters")
         now = datetime.now(timezone.utc)
         document = {
-            "conversation_id": uuid4().hex,
+            "conversation_id": conversation_id or uuid4().hex,
             "organization_id": organization_id,
             "project_id": project_id,
             "owner_issuer": owner_issuer,
@@ -63,6 +70,8 @@ class MongoConversationStore:
                 project_id=project_id, session=session,
             )
             await self._collection.insert_one(document, session=session)
+            if audit_store is not None:
+                await audit_store.append(**audit_event, session=session)
         return document
 
     async def list_for_owner(
@@ -94,7 +103,10 @@ class MongoConversationStore:
     async def delete_for_owner(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,
+        audit_store: Any, audit_event: dict[str, Any],
     ) -> bool:
+        if audit_store is None or not isinstance(audit_event, dict):
+            raise ValueError("an audit store and event are required for conversation deletion")
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -107,6 +119,8 @@ class MongoConversationStore:
                 "owner_issuer": owner_issuer,
                 "owner_subject": owner_subject,
             }, session=session)
+            if result.deleted_count == 1:
+                await audit_store.append(**audit_event, session=session)
         return result.deleted_count == 1
 
     async def append(
@@ -114,7 +128,13 @@ class MongoConversationStore:
         owner_issuer: str, owner_subject: str, conversation_id: str,
         role: str, content: str, expected_version: int | None = None,
         mode: str | None = None,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
     ) -> dict | None:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("conversation message audit event must be an object")
         if role not in {"user", "assistant"}:
             raise ConversationStoreError("Conversation message role is invalid")
         if mode is not None and mode not in {"ask", "plan", "agent", "debug"}:
@@ -167,4 +187,10 @@ class MongoConversationStore:
                 {"$push": {"messages": message}, "$inc": {"version": 1}, "$set": {"updated_at": now}},
                 return_document=ReturnDocument.AFTER, session=session,
             )
+            if updated is not None and audit_store is not None:
+                event = dict(audit_event)
+                metadata = dict(event.get("metadata") or {})
+                metadata["version"] = updated["version"]
+                event["metadata"] = metadata
+                await audit_store.append(**event, session=session)
         return updated

@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
+from odei_api.services.execution_runs import ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.parallel_jobs import ParallelJobConflict
 from odei_api.services.project_access import require_project_access
 
@@ -126,10 +127,10 @@ async def create_parallel_job_group(
                     "code": "NEXUS_EXECUTION_NOT_FOUND",
                     "message": "An approved execution run was not found in this project for this requester.",
                 })
-            if execution_run.status.value not in {"queued", "leased", "running", "collecting"}:
+            if execution_run.status.value != "queued":
                 raise HTTPException(status_code=409, detail={
-                    "code": "NEXUS_EXECUTION_NOT_ACTIVE",
-                    "message": "Only active approved execution runs can be scheduled.",
+                    "code": "NEXUS_EXECUTION_NOT_QUEUED",
+                    "message": "Only approved execution runs that have not been claimed by a worker can enter a dependency-gated group.",
                 })
             job_payload["requested_by_issuer"] = principal.issuer
             job_payload["requested_by_subject"] = principal.subject
@@ -145,20 +146,33 @@ async def create_parallel_job_group(
         created = await store.create_group(
             organization_id=organization_id, project_id=project_id,
             group_id=group_id, jobs=jobs, max_attempts=payload.max_attempts,
+            audit_store=audit,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.parallel_jobs.create",
+                "target_type": "nexus_parallel_job_group",
+                "target_id": group_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id},
+            },
+            execution_runs=run_store._runs,
+            execution_run_events=run_store._events,
+            requester_issuer=principal.issuer,
+            requester_subject=principal.subject,
         )
     except (ValueError, DuplicateKeyError, ParallelJobConflict) as exc:
         await _audit(audit, principal, organization_id, project_id,
                      "nexus.parallel_jobs.create", "denied",
                      {"group_id": group_id, "error_type": type(exc).__name__})
-        raise HTTPException(status_code=409 if isinstance(exc, DuplicateKeyError) else 422,
+        raise HTTPException(status_code=409 if isinstance(exc, (DuplicateKeyError, ParallelJobConflict)) else 422,
                             detail={"code": "PARALLEL_JOB_GROUP_INVALID",
                                     "message": "The job group could not be created safely."}) from exc
     except PyMongoError as exc:
         logger.error("Parallel job group persistence failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail={"code": "PARALLEL_JOB_STORAGE_UNAVAILABLE"}) from exc
-    await _audit(audit, principal, organization_id, project_id,
-                 "nexus.parallel_jobs.create", "success",
-                 {"group_id": group_id, "job_count": len(created)})
     return {
         "group_id": group_id,
         "jobs": [{"job_id": job.id, "status": job.status, "version": job.version}
@@ -207,13 +221,64 @@ async def cancel_parallel_job_group(
     store, audit, _project = await _authorize(request, organization_id, project_id, principal)
     await _audit(audit, principal, organization_id, project_id,
                  "nexus.parallel_jobs.cancel", "started", {"group_id": group_id})
+    run_store = getattr(request.app.state, "execution_run_store", None)
+    database = getattr(request.app.state, "mongo_database", None)
+    if run_store is None or database is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_EXECUTION_UNAVAILABLE",
+            "message": "Execution-run cancellation storage is not configured.",
+        })
     try:
+        # Cancel underlying approved runs before their parallel-job wrappers.
+        # Retrying is safe because run cancellation is idempotent.
+        gated_runs = await run_store._runs.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "dispatch_gate.group_id": group_id,
+        }).limit(32).to_list(length=32)
+        terminal_statuses = {
+            ExecutionRunStatus.COMPLETED.value,
+            ExecutionRunStatus.FAILED.value,
+            ExecutionRunStatus.CANCELLED.value,
+            ExecutionRunStatus.EXPIRED.value,
+        }
+        for row in gated_runs:
+            if row.get("status") in terminal_statuses:
+                continue
+            try:
+                await run_store.request_cancel(
+                    organization_id=organization_id, run_id=row["_id"],
+                    actor_id=principal.subject,
+                    audit_event={
+                        "organization_id": organization_id,
+                        "actor_issuer": principal.issuer,
+                        "actor_subject": principal.subject,
+                        "action": "nexus.execution.cancel",
+                        "target_type": "nexus_execution_run",
+                        "target_id": row["_id"],
+                        "outcome": "success",
+                        "request_id": uuid4().hex,
+                        "metadata": {"source": "parallel_job_group_cancel", "group_id": group_id},
+                    },
+                    tasks=database["tasks"], task_events=database["task_events"],
+                )
+            except ExecutionRunConflict:
+                # A concurrent terminal transition is authoritative; keep draining.
+                continue
         cancelled = await store.cancel_group(
             organization_id=organization_id, project_id=project_id, group_id=group_id,
+            audit_store=audit,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.parallel_jobs.cancel",
+                "target_type": "nexus_parallel_job_group",
+                "target_id": group_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id},
+            },
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PARALLEL_JOB_STORAGE_UNAVAILABLE"}) from exc
-    await _audit(audit, principal, organization_id, project_id,
-                 "nexus.parallel_jobs.cancel", "success",
-                 {"group_id": group_id, "cancelled_count": cancelled})
     return {"group_id": group_id, "cancelled_count": cancelled}
