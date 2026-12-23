@@ -175,12 +175,16 @@ async def test_checkpoint_rejects_non_finite_numbers_without_persisting(non_fini
         jobs=[{"job_id": "job"}],
     )
     claimed = await store.claim_next(worker_id="worker")
-    with pytest.raises(ValueError, match="canonical JSON"):
-        await store.checkpoint(
-            organization_id="org", job_id="job", worker_id="worker",
-            lease_token=claimed.lease_token, expected_version=claimed.version,
-            checkpoint={"measurement": non_finite},
-        )
+    for checkpoint in (
+        {"measurement": non_finite},
+        {"nested": {"measurements": [0, non_finite]}},
+    ):
+        with pytest.raises(ValueError, match="canonical JSON"):
+            await store.checkpoint(
+                organization_id="org", job_id="job", worker_id="worker",
+                lease_token=claimed.lease_token, expected_version=claimed.version,
+                checkpoint=checkpoint,
+            )
     row = next(row for row in jobs.rows.values() if row["job_id"] == "job")
     assert row["checkpoint"] is None
     assert row["checkpoint_sha256"] is None
