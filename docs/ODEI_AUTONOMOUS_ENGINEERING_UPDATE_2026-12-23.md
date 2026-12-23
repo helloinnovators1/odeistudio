@@ -66,3 +66,51 @@ Production remains NO-GO pending verification of the canonical MongoDB target, d
 ## Status semantics
 
 A source change is not a test result. A green workflow is not a merge. A merged change is not production acceptance. Record exact commit SHA and workflow evidence for each acceptance decision.
+
+
+## Live repository re-check — 2026-12-23 (latest)
+
+The following PR metadata and workflow records were re-fetched from GitHub for this update. All listed PRs remain open and unmerged.
+
+| PR | Current head | Base | Current exact-head evidence | Interpretation |
+|---|---|---|---|---|
+| #365 | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | `main` | API CI, Security Scanning, API Container Build and Desktop Release passed (runs 51038968061, 51038968010, 51038968355, 51038968020) | Dependency remediation branch validated; not merged |
+| #367 | `54ea46a1958835f51f7e0091c6ba761af833e88c` | `fix/nexus-and-dependency-audit-20261222` | Security Scanning run 51289037088 pending; five jobs queued (secret scan, web audit, desktop audit, Python audit, CodeQL) | Latest research addendum is not yet security-validated |
+| #371 | `76a454715777cb714a08b25b146c6db77dff684a` | `main` | API CI and Security Scanning passed (51167838234, 51167838278); Desktop Release failed (51167838221) | Not green; do not borrow PR #373's result |
+| #373 | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | `main` | API CI, Security Scanning and Desktop Release passed (51175072926, 51175072963, 51175073083) | Desktop compatibility fix validated on its own branch |
+| #376 | `89ee491012cc81c2a255bd3720a08236498898e5` | `fix/nexus-approval-consumer-retry-dependency-base-20261222` | API CI, API Container Build and Security Scanning passed (51244575694, 51244575689, 51244575763) | Durable approval store validated on feature branch; live route integration remains absent |
+| #377 | `579a5076e059863b2f6807233dec9e88a000bf89` | `feat/project-deletion-drain-mainline-20261209` | API CI, API Container Build and Security Scanning passed (51287751801, 51287751928, 51287752055) | Dispatch acceptance tests validated on stacked feature branch |
+
+### Dependency and integration observations
+
+- PR #367 is based on PR #365's dependency-remediation branch; it is not a clean-mainline documentation PR. Merge order and branch ancestry must be reconciled before merging.
+- PR #376 is based on the approval-consumer retry branch; preserve the prerequisite dependency and avoid merging a duplicate implementation from older retry branches.
+- PR #377 is based on the project-deletion-drain integration line; it is not standalone mainline work. Review its dependency stack and unique test coverage before merging.
+- PR #371 has its own failed Desktop Release workflow. PR #373's passing desktop matrix is a separate branch and does not clear that failure.
+- The latest PR #367 security run is pending with five queued jobs. Do not report it as passed until all jobs complete successfully.
+
+### Open acceptance register rechecked
+
+- Issue #86 — project-scoped repository intelligence: keep open for multilingual indexing, persistent incremental updates, deletion propagation, tenant isolation, retrieval quality/provenance and authenticated UI acceptance.
+- Issue #87 — Companion transactions: keep open for complete fault-boundary injection, concurrent modifications, platform parity and durable receipt/recovery acceptance.
+- Issue #88 — governed NEXUS loop: keep open for end-to-end authorization, cancellation, isolated worker execution, test evidence, bounded repair and human acceptance.
+- Issue #195 — dependency dispatch: PR #377 adds live replica-set tests; transaction retry/unknown-commit, deletion drain and broader concurrency/fault injection remain.
+- Issue #265 — production MongoDB readiness: keep production NO-GO until canonical data target, backup/restore, transaction support, network restrictions and database-user scope are verified.
+- Issue #84 — production deployment: API/ODID/worker production configuration and authenticated staging acceptance remain unverified.
+- Issue #170 — project deletion lifecycle: do not enable deletion until execution drain, Companion barriers, archive validation, GridFS recovery and audit atomicity pass together.
+- Issue #63 — protected-main acceptance: verify actual required check contexts and independent review with a demonstration PR.
+
+## Research and benchmark programme — acceptance translation
+
+The global research refresh now includes additional late-2026 signals from Doc2Harness, E2E-SWE, the harness-design empirical study, CompactionBench, Coding Agent Index methodology and RepoCBench. Translate them into a deterministic ODEI benchmark with:
+- observable traces of model requests, tool authorization, durable state transitions, worker exits, filesystem effects, test commands/output and evidence artifacts;
+- repository Q&A, bug-fix, feature-evolution, whole-repository, terminal and restart/recovery tasks;
+- pass@1, regression rate, policy violation rate, unauthorized side-effect rate, recovery success, latency, token/cost and human-review rejection metrics;
+- multilingual suites only for languages whose index, retrieval, reference and test pipelines are actually implemented;
+- context-budget and compaction experiments that preserve provenance and rehydrate approval state from trusted storage.
+
+Do not compare scores across unrelated benchmark distributions as if they were a single leaderboard. Pin model, harness, task set, time budget and verifier version for every ODEI run.
+
+## Autonomous work boundary
+
+Safe repository documentation, tests and isolated feature-branch changes may proceed independently. Do not merge stacked branches, change protected-main rules, alter production secrets/network/database/traffic, or enable NEXUS write-capable tools without their explicit acceptance gates and required owner/reviewer authorization.
