@@ -321,3 +321,46 @@ Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
 6. Evaluate single-agent versus multi-agent designs with matched budgets and independently verifiable subtasks.
 7. Record human review time and rejection reasons alongside model success, runtime and cost.
 8. Preserve the fail-closed rule: approval uncertainty, identity mismatch, stale arguments, changed tool definitions or unverifiable side effects block execution.
+
+
+## 2026-12-23 research addendum — long-horizon loops, harnesses, and context
+
+This addendum extends the research baseline with three relevant benchmark directions. These are research inputs, not claims that ODEI has implemented the corresponding features.
+
+### Doc2Harness — test the harness as a system
+
+Doc2Harness evaluates harness engineering directly using 328 deterministic test cases and observable channels including model requests, workspace files, process exit codes, and command output. Its reported strongest pass rate is 53.05%, illustrating that even capable models do not make a complete reliable harness by themselves.
+
+ODEI implication: build a deterministic harness acceptance suite that observes authorization decisions, persisted state, tool calls, filesystem effects, process outcomes, and independently verified results. Test cross-module behavior, not only isolated service functions.
+
+Reference: https://arxiv.org/abs/2610.20344
+
+### CompactionBench / APEC — context management is a systems concern
+
+The November 2026 CompactionBench preprint analyzes 13.5 million coding-agent sessions and evaluates asynchronous progressive compaction. It reports that compaction-heavy sessions consume a disproportionate share of tokens and that progressive background summarization can reduce cost and execution time in its evaluated settings.
+
+ODEI implication: evaluate compaction on evolving repository tasks; keep summaries revision-pinned and provenance-aware; preserve the active tail; and never infer or carry forward authorization from compressed conversation text. Approval state must be rehydrated from trusted durable records.
+
+References:
+- https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench/?lang=zh-cn
+- https://www.microsoft.com/en-us/research/wp-content/uploads/2026/10/CompactionBench_preprint.pdf
+
+### LoopsBench — project work is a dependency graph
+
+LoopsBench evaluates long-horizon coding-agent work as dependency DAGs with separately testable development units and regression obligations. Its reported strongest evaluated configuration resolves 25% of the benchmark tasks.
+
+ODEI implication: represent roadmap work as source-evidenced dependency graphs; release tasks only when prerequisites are satisfied; retain completed units as regression obligations; and make the ready frontier visible to NEXUS. Avoid treating a multi-module project upgrade as a flat prompt or unordered task list.
+
+Reference: https://arxiv.org/abs/2608.00267
+
+### Required ODEI evaluation extensions
+
+1. Add multi-turn evolving-repository sessions that force context growth and repeated compaction.
+2. Record the complete observable trajectory: model requests, authorization decisions, tool schema/version, canonical arguments digest, durable state transitions, filesystem/process effects, command output, and independent verification evidence.
+3. Measure task completion, regressions, unauthorized effects, recovery correctness, context loss, latency, token cost, and human rejection.
+4. Keep policy authority outside the model and outside generated summaries. Compaction must not create, extend, or restore approval authority.
+5. Compare single-agent and delegated-agent runs under equal task, tool, budget, and verification conditions; include coordination overhead and cross-agent authority tests.
+
+### Evidence boundary
+
+The papers and benchmarks above inform architecture and evaluation priorities. They do not establish that ODEI currently implements asynchronous compaction, a complete project DAG scheduler, or a production-ready autonomous harness. Those remain separate implementation and acceptance items.
