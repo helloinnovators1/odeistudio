@@ -324,3 +324,26 @@ This section supersedes earlier pending/incomplete workflow snapshots for the ex
 6. **Production remains NO-GO.** MongoDB canonical-target/backup/restore/network hardening, production API/ODID/worker configuration, authenticated end-to-end workflows, release rollback and protected-main acceptance remain blockers.
 
 No merge, production deployment, production database mutation, secret change or NEXUS write-authority enablement is represented by this evidence refresh.
+
+
+## Exact-head verification refresh — 2026-12-23 (02:40 UTC)
+
+This addendum supersedes the earlier pending desktop-matrix note for PR #371 and records the new checkpoint-validation slice. The module count remains **4 built foundations / 24 partial / 2 planned** because these changes are unmerged and do not complete module-level acceptance.
+
+| Workstream | Exact head | Evidence | Boundary |
+|---|---|---|---|
+| PR #371 module catalogue / desktop compatibility | `8f9ef76a6010fa755dd97e30e7d3a2e17185fc58` | API CI run `51291576488`, Security Scanning `51291576527`, and Desktop Release `51291576466` all completed successfully. This supersedes the earlier queued/in-progress platform snapshot for this exact head. | PR remains draft/open/unmerged. The checks validate this PR head only. |
+| PR #376 durable governed approval store | `89ee491012cc81c2a255bd3720a08236498898e5` | API CI `51244575694`, API Container Build `51244575689`, Security Scanning `51244575763` passed. | Store/recovery foundation only; authenticated issuance, live model-tool-loop integration, encrypted continuation, dispatch reconciliation and independent side-effect verification remain incomplete. |
+| PR #377 execution dispatch gate / canonical payload validation | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | API CI `51290267165`, API Container Build `51290267146`, Security Scanning `51290267007` passed. | PR remains open and stacked on project-deletion-drain. Transaction ambiguity, competing-worker/fault injection and deletion-drain composition remain open. |
+| PR #378 non-finite durable checkpoint validation | `4a2601441cc24f34f61eddd14e8b73fb10a6cecb` | New main-based draft PR adds `allow_nan=False` to checkpoint canonicalization and regression tests for NaN and +/-Infinity proving no checkpoint, digest or version mutation. No workflow runs had been returned at this inspection. | Validation pending. Does not enable write-capable tools or change production authority. |
+
+### Checkpoint serialization boundary
+
+The parallel-job checkpoint serializer previously relied on Python's default JSON behavior, which emits non-standard `NaN` and `Infinity` tokens. Those values are not valid JSON numbers and should not be accepted into durable checkpoints whose digest is intended to identify canonical JSON content. PR #378 rejects them before persistence and asserts the job's checkpoint, digest and version remain unchanged. This is a narrow input-validation correction; it does not close issue #195 or establish the full parallel-execution recovery contract.
+
+### Unchanged safety and production gates
+
+- NEXUS write-capable tools remain disabled until the trusted approval consumer is connected to the actual async dispatch lifecycle and crash/replay/competing-worker/independent-verification tests pass.
+- Production MongoDB remains NO-GO pending canonical-target confirmation, backup/restore evidence, transaction capability, least-privilege users and network restrictions.
+- Production API/ODID/worker configuration, authenticated staging acceptance, branch-protection demonstration and rollback evidence remain separate release gates.
+- Open PRs and passing feature-branch checks are not merged mainline or production acceptance.
