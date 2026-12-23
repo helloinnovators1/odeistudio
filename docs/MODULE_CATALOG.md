@@ -296,3 +296,31 @@ This is not safely solved by wiring a callback or copying model-supplied approva
 ### Current status interpretation
 
 A commit on an open PR is not merged mainline code. Passing feature-branch workflows are not production acceptance. Cancelled, skipped, pending, zero-job or missing workflow results are not passes. This catalog records the evidence visible at the stated inspection time and must be refreshed after each branch update.
+
+
+## Exact-head evidence refresh — 2026-12-23 (latest connected inspection)
+
+This section supersedes earlier pending/incomplete workflow snapshots for the exact commit SHAs listed below. It does not imply that any PR is merged or that production readiness has changed.
+
+| PR / workstream | Exact head | Latest workflow evidence | Current boundary |
+|---|---|---|---|
+| #367 global research/remediation | `990b7c0510838d7031fb7e20bac58b9fa0fde2d6` | Security Scanning run 51290693331 completed successfully: CodeQL, Python/Web/Desktop dependency audits and secret scanning all passed. | Research and governance documentation only; not implementation acceptance. PR remains open/draft. |
+| #371 module catalogue + desktop compatibility | `1cfff50da2192eeecec8c24b71fd567a4678a6dc` | API CI run 51290597018 passed all 8 jobs. Security Scanning run 51290596750 passed all 5 jobs. Desktop Release run 51290596760: Linux packaging passed; Windows was still in progress and macOS queued at inspection. | Latest desktop patch addresses the upstream node-gyp 13.2+/tar-v8 layout and adds upstream/legacy regression tests. Full three-platform packaging is not yet accepted. |
+| #373 desktop compatibility on main base | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | API CI 51175072926, Security Scanning 51175072963 and Desktop Release 51175073083 completed successfully. | Independent main-based validation evidence for the compatibility fix; still open/unmerged. |
+| #376 durable governed approval store/recovery worker | `89ee491012cc81c2a255bd3720a08236498898e5` | API CI 51244575694 (8/8), API Container Build 51244575689 and Security Scanning 51244575763 passed. | Durable store and recovery worker are validated on this branch; live NEXUS model-tool-loop integration, authenticated issuance, encrypted continuation, dispatch atomicity and independent side-effect verification remain missing. |
+| #377 dispatch-gate tests and canonical payload validation | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | API CI 51290267165 passed all 8 jobs; API Container Build 51290267146 passed; Security Scanning 51290267007 passed all 5 jobs including CodeQL. | Strong feature-branch test evidence. PR remains open and stacked on project-deletion-drain; transaction unknown-commit/retry and broader fault-injection acceptance remain open. |
+| #365 dependency remediation | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | API CI 51038968061, Security Scanning 51038968010, API Container Build 51038968355 and Desktop Release 51038968020 passed. | Dependency fixes are on an open/draft branch; mainline dependency state still requires review, merge and fresh mainline scan. |
+| #354 TypeScript indexer hardening | `33eb723499d1e0cc3c4785220393e67a478a08e5` | API CI 51047992658 and Security Scanning 51047993124 passed on this exact head. | Compiler byte/hash consistency fix validated; persistent incremental indexing, multilingual support, deletion propagation, tenant persistence and semantic retrieval remain incomplete. |
+| #360–#363 MCP/tool hardening | Exact heads recorded in their PRs | #360 API CI, container, security and desktop release passed; #361 and #362 API CI/container/security passed; #363 API CI/container/security/desktop release passed. | Deployment-owned grants are not yet tenant/project-scoped; strict catalogue and numeric validation do not complete the MCP governance model. |
+| #375 approval-consumer retry hardening | `2c19185fa7b6cbdc39f4576c126ebd6f32e2720d` | API CI 51176763592, API Container Build 51176763518 and Security Scanning 51176763480 passed. | Registry retry/replay hardening only; it does not implement durable approval issuance or the live dispatcher integration. |
+
+### Current module and release interpretation
+
+1. **M10 (NEXUS approvals/execution) remains partial.** PR #376 proves a durable approval-store/recovery-worker foundation, but the live runtime still calls governed execution without the trusted async approval envelope required by that store. Do not connect a permissive synchronous callback or enable write-capable tools.
+2. **M13 (repository intelligence) remains partial.** The TypeScript indexer consistency fix has exact-head green CI/security evidence, but persistent incremental indexing, deletion propagation, tenant-scoped storage and measured retrieval are not complete.
+3. **M17 (parallel execution) remains partial.** PR #377's latest API, container and security workflows passed, but transaction ambiguity, retry semantics, deletion-drain composition and wider concurrency/fault-injection remain outstanding.
+4. **M22 (MCP governance) remains partial.** Schema/catalogue and read-only capability validation have feature-branch evidence; tenant/project-specific policy, revocation and full authenticated principal propagation remain to be implemented.
+5. **M24 (desktop) remains partial.** PR #371's latest API CI and security checks passed; at the latest inspection Windows packaging was in progress and macOS was queued. Do not call its full desktop matrix green until every platform job completes.
+6. **Production remains NO-GO.** MongoDB canonical-target/backup/restore/network hardening, production API/ODID/worker configuration, authenticated end-to-end workflows, release rollback and protected-main acceptance remain blockers.
+
+No merge, production deployment, production database mutation, secret change or NEXUS write-authority enablement is represented by this evidence refresh.
