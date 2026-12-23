@@ -443,3 +443,42 @@ This section supersedes older feature-branch evidence where the same PR has a ne
 - Keep project deletion disabled until writer fencing, execution drain, Companion barriers, snapshot/GridFS recovery and audit atomicity pass together.
 - A workflow run with no jobs, queued jobs or cancelled jobs is not a pass. Record each platform and job outcome separately.
 - The current default-branch catalogue remains older than this branch proposal; this proposal itself is still unmerged. Do not describe the 4/24/2 refresh as already merged to main.
+
+
+
+## Connected repository recheck — 2026-12-23 (latest NEXUS schema hardening)
+
+This addendum records new code work and current workflow state. It does not change module counts, merge any PR, or authorize production operations.
+
+### New implementation slice
+
+- **PR #379** — [Recursive governed-tool schema validation](https://github.com/helloinnovators1/odeistudio/pull/379), branch `fix/nexus-recursive-tool-schema-validation-20261223`, exact head `f9c2b76a62fcbbf5d0cc9c7fc449c1eb49ffb863`, stacked on PR #376.
+- Adds recursive validation of nested object properties and array items at registration and dispatch; nested objects must require all declared fields and reject additional properties.
+- Validates string/numeric/array bounds, enum types, finite numeric values and schema/argument nesting depth. Canonical payload size is checked before recursive argument traversal.
+- Adds tests for valid nested values, unknown nested fields, invalid array items, missing nested requirements and malformed nested schemas.
+- **Validation state at this recheck:** API CI run `51338227281`, Security Scanning run `51338227223`, and API Container Build run `51338227228` were all pending; each Jobs API query returned an empty job list. This is an Actions scheduling/control-plane blocker, not a test pass or code failure. Track under issue #269 and rerun/verify on the exact head.
+- PR #379 remains draft/open/unmerged. It does not wire the durable approval consumer into the live NEXUS model-tool route, issue approvals, enable write-capable tools or change production configuration.
+
+### Latest PR #371 catalogue-branch validation
+
+PR #371 exact head `d2a69105a5af355c1e676ed80abbc30f5a999d53`:
+- API CI run `51337435643`: success.
+- Security Scanning run `51337435626`: success.
+- Desktop Release run `51337435791`: Windows and Linux packaging jobs succeeded; macOS remained queued at observation.
+- PR #371 remains draft/open/unmerged. Do not claim the desktop matrix is complete until the macOS job finishes and the exact head is rechecked.
+
+### NEXUS and module impact
+
+- **M10 / M22 / M28:** PR #376 provides the MongoDB-backed approval intent and recovery foundation; its exact-head API CI, API Container Build and Security Scanning passed. PR #379 adds nested governed-tool schema enforcement but its workflows have not started jobs. The live `nexus_inspection` route still does not pass a durable approval consumer to the registry; write-capable tools remain disabled.
+- **M17:** PRs #377 and #378 add focused execution dependency/lease and checkpoint serialization protections. Their exact-head API CI, API Container Build and Security Scanning passed; they do not complete independent worktree isolation, parent/child aggregation or production worker hosting.
+- **M22:** PR #360/#370 provide deployment-owned local read-only grants and org/project scope enforcement. Dynamic tenant-admin grant provisioning/revocation and the full governed write lifecycle remain open.
+
+### Current production gates — unchanged
+
+- Issue #265: production Atlas target, data/backup state, transaction capability, network access and database-user least privilege remain unverified for cutover. Do not seed or redirect traffic.
+- Issue #84: production API and ODID issuer/client/callback/audience configuration plus authenticated staging journeys remain unverified.
+- Issue #269: zero-job pending workflows require Actions control-plane investigation; empty job lists are not successful checks.
+- Issue #170: project deletion remains disabled pending execution drain, Companion write barriers, snapshot/GridFS recovery, audit atomicity and tenant-isolation fault tests.
+- Issue #63: protected-main review and required-check enforcement must be demonstrated; do not bypass branch protection.
+
+The canonical inventory remains **30 modules: 4 built foundations, 24 partial and 2 planned**. Open PRs and green feature-branch checks are not counted as merged/mainline or production-accepted capabilities.
