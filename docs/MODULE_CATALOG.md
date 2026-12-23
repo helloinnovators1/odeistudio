@@ -482,3 +482,13 @@ PR #371 exact head `d2a69105a5af355c1e676ed80abbc30f5a999d53`:
 - Issue #63: protected-main review and required-check enforcement must be demonstrated; do not bypass branch protection.
 
 The canonical inventory remains **30 modules: 4 built foundations, 24 partial and 2 planned**. Open PRs and green feature-branch checks are not counted as merged/mainline or production-accepted capabilities.
+
+
+
+## CI follow-up — PR #379 lint findings and remediation (2026-12-23)
+
+The first API CI attempt for PR #379 head `f9c2b76a62fcbbf5d0cc9c7fc449c1eb49ffb863` started successfully. MongoDB integration, desktop-security, web tests/browser E2E and production-smoke-script jobs passed, but all four Python platform/version jobs stopped at Ruff lint before running unit tests. The three findings were TRY004 (invalid schema type exceptions), SIM102 (nested enum conditional) in `governed_tool_registry.py`.
+
+A follow-up commit `26033c558b7e1536d580e0f9ec55b6b7a8508c4f` changed the invalid-schema exception types and simplified the enum condition to address those exact lint findings. API Container Build and Security Scanning had passed on the preceding code head; they do not substitute for validation of this follow-up commit. At the latest recheck, no workflow runs had yet been returned for `26033c5...`. The current PR #379 head is mergeable=true, draft/open/unmerged. Re-run and inspect exact-head API CI, MongoDB integration, container build and security before acceptance.
+
+This is an example of a useful harness feedback loop: inspect failing job logs, fix the specific cross-platform lint defect, then demand fresh exact-head checks. Do not call the PR green until the rerun completes.
