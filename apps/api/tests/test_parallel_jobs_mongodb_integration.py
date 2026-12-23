@@ -17,7 +17,7 @@ from odei_api.services.execution_runs import (
 )
 from odei_api.services.nexus_parallel_execution import NexusParallelExecutionHandler
 from odei_api.services.parallel_job_worker import ParallelJobWorker
-from odei_api.services.parallel_jobs import MongoParallelJobStore
+from odei_api.services.parallel_jobs import MongoParallelJobStore, ParallelJobConflict
 
 
 class FailingAuditStore:
@@ -696,6 +696,104 @@ async def test_one_execution_run_cannot_be_bound_to_two_parallel_groups_concurre
         assert await database["nexus_parallel_jobs"].count_documents({
             "organization_id": organization_id, "project_id": project_id,
         }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "binding_error",
+    [
+        "cross_organization",
+        "cross_project",
+        "wrong_requester",
+        "stale_reference",
+        "already_claimed",
+    ],
+)
+async def test_execution_dispatch_gate_rejects_stale_or_mismatched_run_bindings(binding_error):
+    """A workflow may bind only a queued run owned by the exact tenant, project and requester."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_binding_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    expected_org, expected_project = "org-binding", "project-binding"
+    issuer, subject = "https://identity.example.test/", "authorized-owner"
+    run_id, task_id = uuid4().hex, uuid4().hex
+    run_org, run_project, run_subject = expected_org, expected_project, subject
+    if binding_error == "cross_organization":
+        run_org = "org-other-binding"
+    elif binding_error == "cross_project":
+        run_project = "project-other-binding"
+    elif binding_error == "wrong_requester":
+        run_subject = "different-owner"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_many([
+            {"organization_id": expected_org, "project_id": expected_project, "status": "active"},
+            {"organization_id": run_org, "project_id": run_project, "status": "active"},
+        ])
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        if binding_error != "stale_reference":
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=run_org, project_id=run_project,
+                    task_id=task_id, requester_issuer=issuer, requester_subject=run_subject,
+                    profile_id="python-tests", snapshot_sha256="b" * 64, arguments=(),
+                ),
+                audit_event=_audit_event(run_org, run_id, "nexus.execution.create"),
+            )
+        if binding_error == "already_claimed":
+            claimed = await runs.claim_next(worker_id="claimed-before-gate")
+            assert claimed is not None and claimed.id == run_id
+
+        with pytest.raises(ParallelJobConflict):
+            await jobs.create_group(
+                organization_id=expected_org, project_id=expected_project,
+                group_id=f"reject-{binding_error}",
+                jobs=[{"job_id": "bound-step", "payload": {
+                    "execution_run_id": run_id,
+                    "requested_by_issuer": issuer,
+                    "requested_by_subject": subject,
+                }}],
+                audit_store=audit,
+                audit_event=_parallel_audit_event(
+                    expected_org, f"reject-{binding_error}", "nexus.parallel_jobs.create",
+                ),
+                execution_runs=database["execution_runs"],
+                execution_run_events=database["execution_run_events"],
+                requester_issuer=issuer, requester_subject=subject,
+            )
+
+        assert await database["nexus_parallel_job_groups"].count_documents({
+            "organization_id": expected_org, "project_id": expected_project,
+            "group_id": f"reject-{binding_error}",
+        }) == 0
+        assert await database["nexus_parallel_jobs"].count_documents({
+            "organization_id": expected_org, "group_id": f"reject-{binding_error}",
+        }) == 0
+        stored = await database["execution_runs"].find_one({
+            "_id": run_id, "organization_id": run_org,
+        })
+        if stored is not None:
+            assert "dispatch_gate" not in stored
+            if binding_error == "already_claimed":
+                assert stored["status"] == ExecutionRunStatus.LEASED.value
     finally:
         await client.drop_database(database_name)
         await client.close()
