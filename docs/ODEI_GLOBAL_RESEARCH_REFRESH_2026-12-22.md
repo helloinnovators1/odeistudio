@@ -156,3 +156,46 @@ This addendum incorporates late-2026 work that sharpens ODEI's evaluation and lo
 
 Preprints and benchmark papers are evidence about their stated experimental settings, not universal rankings. Scores from different benchmarks are not directly comparable unless task distributions, models, harness versions, time budgets and verifier behavior are controlled. ODEI should reproduce a subset of public tasks and build a sanitized private benchmark from its own repository history.
 
+
+
+## Research delta — repository-scale and quality-aware agent evaluation (2026-12-23)
+
+A further literature scan adds five evaluation signals that materially affect ODEI's roadmap.
+
+### 1. Whole-repository construction is still a hard problem
+
+- **NL2Repo-Bench (ICML 2026, PMLR 306):** evaluates construction of installable Python repositories from a requirements document and empty workspace. Its reported strongest average test pass rate is 40%, with failures around premature stopping, global coherence, cross-file dependencies and long interaction horizons. https://proceedings.mlr.press/v306/ding26j.html
+- **E2E-SWE:** 186 whole-repository tasks across 11 languages; reported pass@1 ranges from 11.7% to 67.7%, emphasizing that model and harness capability varies substantially by language and task. https://arxiv.org/abs/2609.38335
+- **RoadmapBench (NeurIPS 2026):** 115 multi-target upgrade tasks across 17 repositories and 5 languages, with a median task touching 51 files. It measures coherent evolution from an earlier repository version rather than isolated issue patches. https://arxiv.org/abs/2605.15846
+
+**ODEI decision:** maintain an evolving-repository benchmark alongside bug-fix tests. Each task must pin a source revision, specification, dependency constraints, test oracle and target revision. Require multi-target acceptance and regression checks across the entire affected module graph.
+
+### 2. Agentic code retrieval needs repository context, not snippet similarity alone
+
+- **CORE-Bench (EMNLP 2026):** evaluates code understanding, issue-to-edit localization and broader context retrieval in concrete repositories. https://aclanthology.org/2026.emnlp-main.1604/
+- **CoQuIR (ACL 2026):** quality-aware retrieval across 11 languages, using correctness, efficiency, security and maintainability dimensions; its benchmark includes 42,725 queries and 134,907 code snippets. https://aclanthology.org/2026.acl-long.512/
+
+**ODEI decision:** repository retrieval acceptance must measure not only whether the right file is found, but whether retrieved code is relevant, current, safe and maintainable. Record precision/recall or nDCG, issue-localization accuracy, stale-result rate, provenance correctness and quality-aware ranking. Never label semantic retrieval supported for a language until its parser/indexer and evaluation set are actually available.
+
+### 3. Long-horizon agent evaluation must preserve project history
+
+The 2026 survey *Long-Horizon Software Engineering Agents: From Tasks to Projects* emphasizes that software work accumulates across changes, sessions, external updates and dependencies rather than resetting after each isolated issue. https://longhorizonswe.github.io/
+
+**ODEI decision:** benchmark repeated task sequences against a persistent repository state. Include new feature requests after earlier changes, conflicting external commits, interrupted sessions, handoffs, stale plans, dependency changes and repair regressions. Measure retained correctness and project conformance across a sequence, not just single-task pass@1.
+
+### 4. Updated ODEI benchmark acceptance matrix
+
+For every supported language and agent mode, pin model/provider, harness revision, tools, policy version, task revision, worker image, time/token budget and verifier version. Capture:
+- final test pass@1 and repeated-run reliability;
+- cross-task regression and feature-evolution conformance;
+- issue-to-edit localization and retrieval nDCG/precision/recall;
+- provenance correctness and stale-source rate;
+- unauthorized side effects and policy violations;
+- crash recovery, replay safety, cancellation and handoff correctness;
+- latency, token/cost, resource consumption and human-review rejection.
+
+Keep separate leaderboards for repository generation, repository repair, feature evolution, retrieval, security and operational recovery. Scores from unlike task distributions must not be combined into one headline metric.
+
+### 5. Implementation boundary
+
+These studies strengthen the evaluation requirements; they do not mean ODEI has implemented their benchmarks or passed them. The benchmark harness, task corpus, verifiers, multilingual test coverage and longitudinal repository-state runner remain planned engineering work until committed code and exact-head test evidence demonstrate otherwise.
