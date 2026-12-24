@@ -528,3 +528,14 @@ A Vercel bot comment on PR #370 recorded the API deployment quota error `api-dep
 ### Documentation branch CI status
 
 The latest documentation commit is `707388e5ef5a3ba3e2f43ff666ff94e60c07b9b9`. Security Scanning run 13422 was pending at the time of this refresh. No successful result is claimed for that exact documentation head yet.
+
+
+## Latest repository reconciliation
+
+PR #377 is now green at exact head `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324`: API CI 11730, API Container Build 3635 and Security Scanning 13248 passed. Its PR record reports 34/34 MongoDB 7.0 replica-set integration tests passing. This supersedes earlier wording that the replica-set job was still pending. It does not establish durable approval-store integration into live NEXUS dispatch.
+
+PR #376 head `a538bcd15777e9b46b70c8c37c67f0b776df4a29`: API CI queued; API Container Build 3652 and Security Scanning 13397 passed. PR #379 head `fac97e048c65159424f78d36e87bfe065af106c6`: API CI 11835, API Container Build 3657 and Security Scanning 13417 pending. No green claim applies to that latest head.
+
+PR #364 security failure was inspected from job logs: desktop and web dependency audit jobs failed on inherited vulnerable dependency trees (DOMPurify and desktop plist/semver); Python audit, CodeQL and secret scanning passed. PR #365 has a separate dependency-remediation branch with exact-head API, security, container and desktop checks passing, but it remains unmerged. Reconcile branch bases before attributing those fixes to #364.
+
+Source review of the PR #376 live route confirms it constructs GovernedToolRegistry without an approval_consumer, registers currently exposed workspace/MCP tools with approval_required=False, and calls run_nexus_agent in a worker thread. The registry consumer is synchronous; MongoGovernedToolApprovalStore.consume is asynchronous and transactional. The model runtime calls execute(name, arguments) without a trusted approval object. A simple callback bridge is insufficient because trusted approval issuance, approval inbox handoff and continuation/resume are also absent. Keep write-capable tools disabled until the complete lifecycle is integrated and tested.
