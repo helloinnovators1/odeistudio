@@ -99,7 +99,7 @@ def _reject_symlinked_path_components(path: str | os.PathLike[str]) -> None:
             break
         reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
         if stat.S_ISLNK(metadata.st_mode) or (
-            os.name == "nt" and getattr(metadata, "st_file_attributes", 0) & reparse_flag
+            getattr(metadata, "st_file_attributes", 0) & reparse_flag
         ):
             raise WorkspaceJournalError("State path cannot contain a symbolic link or reparse point")
         if index < len(components) - 1 and not stat.S_ISDIR(metadata.st_mode):
