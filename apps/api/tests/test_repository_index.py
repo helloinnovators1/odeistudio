@@ -547,7 +547,9 @@ def test_directory_entry_stat_error_fails_closed_without_publishing_index(
 
     monkeypatch.setattr(os, "scandir", failing_stat_scandir)
 
-    with pytest.raises(RepositoryIndexError, match="changed during directory enumeration"):
+    with pytest.raises(
+        RepositoryIndexError, match="changed during directory enumeration"
+    ):
         repository_index.rebuild_or_update()
 
     assert repository_index.revision == 0
