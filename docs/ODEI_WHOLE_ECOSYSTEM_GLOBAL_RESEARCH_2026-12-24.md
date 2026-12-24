@@ -723,3 +723,42 @@ The research supports parallel agents only when subtasks are separable, independ
 - PR #371 latest documentation commit: API CI and Security Scanning runs were cancelled; Desktop Release was queued. Do not treat the latest documentation head as fully validated until fresh exact-head checks finish.
 
 All listed PRs remain open/draft and unmerged at this inspection. Workflow status is not production acceptance.
+
+## Additional research source check — 2026-12-24
+
+### Independent end-to-end completion and calibration
+
+**ProgramBench Pro** (released 23 December 2026) evaluates coding agents rebuilding mature applications in a network-isolated black-box environment. Its release reports a notable gap between agents' self-reported test pass rates and independently measured benchmark scores, and identifies unexplored application behavior as a major failure source.
+
+ODEI implication: agent-reported completion and agent-authored tests must never be the sole acceptance authority. NEXUS should record discovered behaviors, maintain a verifier-owned acceptance suite, use held-out tests and measure confidence calibration against actual results.
+
+Source: https://arxiv.org/abs/2612.33947
+
+### Repository retrieval and issue localization
+
+**CORE-Bench** evaluates repository retrieval at three levels: code understanding, issue-to-edit localization and broader context retrieval. This provides a useful evaluation design for M13 beyond exact-string search.
+
+ODEI implication: measure whether NEXUS locates the correct files and symbols for a real issue, retrieves supporting and counterexample context, and preserves exact path/line/revision provenance. Include hard in-repository distractors.
+
+Source: https://aclanthology.org/2026.emnlp-main.1604/
+
+### Evolving requirements in persistent workspaces
+
+**FeatureLoop** evaluates coding agents as requirements evolve through iterative user feedback in persistent workspaces. This complements clean-room repository-generation benchmarks.
+
+ODEI implication: retain prior accepted obligations across turns; classify new instructions as additive, corrective or superseding; rerun affected regression obligations after each patch version.
+
+Source: https://arxiv.org/abs/2610.35488
+
+### Execution-time agent and MCP security
+
+The current OWASP guidance calls for least agency, independent pre-execution checks, full-argument approval for sensitive actions, pinned MCP tool definitions and audit outside the agent's control.
+
+ODEI implication: a previous approval, tool description or model assertion must not authorize a later dispatch. Revalidate identity, tenant/project scope, exact tool/schema digest, canonical arguments, destination, expiry and current policy immediately before each side effect.
+
+Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+These findings refine the 25-domain research portfolio. They are design inputs, not evidence that the corresponding ODEI modules are implemented or production-accepted.
