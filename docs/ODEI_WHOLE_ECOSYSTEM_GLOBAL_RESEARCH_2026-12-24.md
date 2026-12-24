@@ -439,3 +439,55 @@ Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.
 ### Additional engineering lesson: validate tool arguments at the dispatch boundary
 
 A tool schema shown to a model is not a security boundary. The live MCP gateway must independently validate the actual arguments immediately before sending the request. Required fields, unknown properties, primitive types, numeric/string bounds and enum membership must be checked against the exact discovered and pinned definition. Optional schema properties must be retained rather than silently omitted. This finding was implemented in the MCP gateway and covered by negative and positive regression tests on PR #370 (commits `6701153a` and `85d57a5d`). The validation remains one layer of defense; it does not replace the independent operator grant, tenant/project authorization, user consent, network egress controls or server-side validation.
+
+
+## Research refresh — 24 December 2026: agent evaluation, autonomy boundaries and routing economics
+
+### Structured survey of AI coding agents and software-engineering practice
+
+A recent 2026 survey organizes coding-agent systems across interaction paradigm, computational architecture, deployment form, orchestration mode and human-oversight mode. It distinguishes technical evidence from adoption and vendor claims, and notes that matched comparisons of single-agent versus multi-agent systems remain limited. Retrieval and long-context approaches have complementary failure modes; planning and localization/repair pipelines trade flexibility for more predictable control flow; and autonomy should be evaluated separately from architecture.
+
+Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
+
+**ODEI decisions:**
+- Evaluate autonomy level and approval policy independently from model and harness selection.
+- Use multiple agents only where work is separable, isolated and independently verifiable; report coordination failures, merge conflicts, cost and wall-clock time.
+- Compare repository-structural retrieval with long-context baselines at matched context and cost budgets; retain provenance and stale-index checks.
+- Evaluate complete developer outcomes, including review effort, defect escape and recovery—not only benchmark pass rate.
+
+### Agentic AI capabilities and known failure modes
+
+A 2026 review of agentic AI identifies software engineering as a strong application because files, terminals, version control and tests provide executable feedback. It also documents recurring limitations: test-suite gaming, security defects, context-window limitations, poor generalization across less common languages/frameworks and fragile long-horizon planning.
+
+Source: https://link.springer.com/article/10.1007/s44163-026-02342-5
+
+**ODEI decisions:** tests generated or selected by the agent cannot be the sole acceptance authority. Use independent acceptance criteria, held-out tests, static/security analysis and review of changes to test code. Expand language support only with parser-specific fixtures and measured symbol/reference accuracy.
+
+### Model routing is a separate optimization problem
+
+Recent model-router research argues for evaluating routing decisions against real task quality, cost and latency, rather than assuming a static model leaderboard determines the best route.
+
+Source: https://www.vals.ai/research/routers-new-ai-primitive
+
+**ODEI decisions:** implement provider capability metadata and route selection using task class, context requirement, tool support, privacy policy, latency budget and measured cost. Keep routing explainable and auditable; compare routes on ODEI's own replay corpus and never route private repository content to a provider that violates the project's configured data policy.
+
+### Vendor-reported agent results: useful context, not independent proof
+
+Vendor announcements in 2026 describe improvements in long-running coding workflows, tool-call efficiency and agent security. These claims may guide candidate model/provider evaluations, but should not be treated as independent evidence of ODEI readiness or as direct comparisons unless task sets, harnesses, budgets and verifiers are matched.
+
+Sources:
+- https://www.anthropic.com/claude-opus-5-5
+- https://openai.com/index/gpt-5-6/
+
+**ODEI decision:** maintain a provider-neutral benchmark and capability registry. Record model version, harness version, prompts/tool schemas, task snapshot, attempts, tokens, latency, cost, test evidence and security findings for each run.
+
+### Updated research-to-engineering priorities
+
+1. Long-horizon state and recovery: persist plan versions, dependencies, run checkpoints, approvals, evidence and unresolved ambiguity.
+2. Independent verification: acceptance criteria must be authored or validated independently of the agent's implementation and test modifications.
+3. Least agency: tool visibility is not permission; enforce exact actor/resource/action scope at dispatch and maintain a human approval boundary for high-impact side effects.
+4. Multi-agent isolation: use separate worktrees and durable child-run identities; merge only after independent checks and explicit conflict resolution.
+5. Repository context: structural retrieval, symbol/dependency graphs and line/hash provenance before broad semantic context expansion.
+6. Model routing: compare task-level quality, security, cost and latency on ODEI's workload rather than provider marketing metrics.
+7. Multimodal specification: bind screenshots, diagrams, voice and video to explicit project/task context and preserve source provenance; quarantine uploads before model dispatch.
+8. Evaluation discipline: publish per-task outcomes, verifier design, confidence intervals, failure classes and cost; avoid single headline pass rates.
