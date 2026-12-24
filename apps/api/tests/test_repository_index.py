@@ -501,6 +501,60 @@ def test_nested_directory_enumeration_error_does_not_publish_root_files(
     assert repository_index.search("partial root inventory") == []
 
 
+def test_directory_entry_stat_error_fails_closed_without_publishing_index(
+    tmp_path, monkeypatch,
+):
+    import os
+    from pathlib import Path
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    target = tmp_path / "discovered.txt"
+    target.write_text("must remain unpublished after stat failure", encoding="utf-8")
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    class FailingEntry:
+        def __init__(self, entry):
+            self._entry = entry
+            self.path = entry.path
+
+        def stat(self, *, follow_symlinks=True):
+            if Path(self.path) == target:
+                raise PermissionError("entry metadata unavailable")
+            return self._entry.stat(follow_symlinks=follow_symlinks)
+
+    class WrappedScandir:
+        def __init__(self, iterator):
+            self._iterator = iterator
+
+        def __enter__(self):
+            self._iterator.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self._iterator.__exit__(exc_type, exc, traceback)
+
+        def __iter__(self):
+            for entry in self._iterator:
+                yield FailingEntry(entry)
+
+    def failing_stat_scandir(path):
+        entries = original_scandir(path)
+        if Path(path) == tmp_path:
+            return WrappedScandir(entries)
+        return entries
+
+    monkeypatch.setattr(os, "scandir", failing_stat_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="changed during directory enumeration"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("remain unpublished") == []
+
+
 def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
     tmp_path, monkeypatch,
 ):
