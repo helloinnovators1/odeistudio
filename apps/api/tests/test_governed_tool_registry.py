@@ -15,7 +15,7 @@ from odei_api.services.governed_tool_registry import (
 def _registry(handler, *, audit=None, consume=None):
     events = []
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         approval_consumer=consume or (lambda _: True),
         audit_sink=audit or events.append,
@@ -33,6 +33,7 @@ def _approval(arguments, **overrides):
     values = {
         "organization_id": "org-1",
         "project_id": "project-1",
+        "conversation_id": "conversation-1",
         "actor_issuer": "https://identity.example",
         "actor_subject": "user-1",
         "tool_name": "run_diagnostics",
@@ -83,7 +84,7 @@ def test_unknown_and_mode_unauthorized_tools_fail_closed():
     with pytest.raises(GovernedToolError, match="not registered"):
         registry.execute("run_shell", {})
     ask = GovernedToolRegistry(
-        mode="ask", organization_id="org", project_id="project",
+        mode="ask", organization_id="org", project_id="project", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user",
         audit_sink=lambda _: None,
     )
@@ -132,7 +133,7 @@ def test_tool_schema_is_enforced_before_audit_or_handler():
 
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org", project_id="project",
+        mode="agent", organization_id="org", project_id="project", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user",
         audit_sink=lambda _: None,
     )
@@ -211,7 +212,7 @@ def test_concurrent_calls_cannot_consume_the_same_approval_twice():
 def test_non_callable_approval_consumer_is_rejected_at_construction():
     with pytest.raises(TypeError, match="approval_consumer must be callable"):
         GovernedToolRegistry(
-            mode="agent", organization_id="org", project_id="project",
+            mode="agent", organization_id="org", project_id="project", conversation_id="conversation-1",
             actor_issuer="https://identity.example", actor_subject="user",
             approval_consumer=True, audit_sink=lambda _: None,
         )
