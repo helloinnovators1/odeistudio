@@ -113,6 +113,19 @@ describe("indexTypescriptRepository", () => {
     expect(index.files).toEqual([]);
   });
 
+
+  it("fails closed when empty directory trees exceed the enumeration budget", () => {
+    const root = workspace();
+    const fanout = path.join(root, "empty-directories");
+    fs.mkdirSync(fanout);
+    // Empty directories must consume the traversal budget too; otherwise a
+    // repository with no source files can still force unbounded enumeration.
+    for (let index = 0; index < 20_001; index += 1) {
+      fs.mkdirSync(path.join(fanout, `d${index.toString().padStart(5, "0")}`));
+    }
+    expect(() => indexTypescriptRepository(root)).toThrow(/directory-entry budget/i);
+  });
+
   it("rejects malformed UTF-8 instead of indexing replacement characters", () => {
     const root = workspace();
     fs.writeFileSync(path.join(root, "invalid.ts"), Buffer.from([0x65, 0x78, 0x70, 0x6f, 0x72, 0x74, 0x20, 0x63, 0x6f, 0x6e, 0x73, 0x74, 0x20, 0x78, 0x20, 0x3d, 0x20, 0xc3, 0x28]));
