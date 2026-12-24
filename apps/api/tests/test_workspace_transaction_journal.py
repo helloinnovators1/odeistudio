@@ -632,6 +632,8 @@ os._exit(74)
     else:
         assert not target.exists()
 
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
     restarted = WorkspaceHandleRegistry(
         journal=DurableWorkspaceJournal(database)
     )
