@@ -465,3 +465,14 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - On the intermediate head, API Container Build `51598006127` completed successfully. Security Scanning `51598006158` and API CI `51598006161` were still running/queued at last poll; API CI's Linux 3.12 lint job had failed on import ordering, and Windows test jobs were still in progress. These intermediate results are superseded by the new head and do not establish its status.
 - Latest PR #380 head is `abd3ea2b0772d8a653616169d303a70eba05050f`. Fresh exact-head PR workflows are now present: API Container Build `51598137582` queued, Security Scanning `51598137601` pending, API CI `51598137611` pending. Push-event API CI `51598126496` and Security Scanning `51598126522` are also pending. No latest-head pass is claimed.
 - Global research refresh commit `b868d76aefb58c6f88131ea7ca52831b5f8d3b6a` adds the 14 December long-horizon projects survey, 22 December Senior SWE-bench, Green CI/Swallowed Errors findings and current OWASP agent/MCP execution-security requirements.
+
+
+### PR #380 latest exact-head CI materialization — 2026-12-24
+
+- Latest source head remains `abd3ea2b0772d8a653616169d303a70eba05050f`; PR remains open and unmerged.
+- Pull-request API CI run `51598137611` has now materialized all eight jobs: desktop-security, MongoDB integration, production smoke, web, Ubuntu Python 3.10/3.12 and Windows Python 3.10/3.12. At latest poll, all eight were queued; this is job creation, not a passing result.
+- Pull-request API Container Build `51598137582` has one build-and-smoke job queued.
+- Pull-request Security Scanning `51598137601` still returned zero jobs at latest poll.
+- Push-event API CI `51598126496` has all eight jobs created; Windows Python 3.12 and Ubuntu Python 3.12 were in progress, with remaining jobs queued.
+- Push-event Security Scanning `51598126522` has all five jobs created and queued.
+- This confirms delayed job materialization on some event/workflow runs, while the PR security workflow remains unresolved. No checks were bypassed or weakened.
