@@ -1636,3 +1636,13 @@ Engineering consequences for ODEI:
 PR #390 now adds both nested-directory-open failure and entry-metadata failure regression tests. The latter verifies that an error from `DirEntry.stat(follow_symlinks=False)` aborts indexing without publishing a revision or searchable content.
 
 Latest code commit: `224d14f99a93e0561a2e0fca6a3aa21e55970471`. Its exact-head API CI and Security Scanning were pending and the container build queued at the latest inspection. No validation pass is claimed.
+
+
+## Exact-head update — PR #390 validation complete (2026-12-24)
+
+PR #390 head `cc194947c9e52e002efbc8363c0cafd522b950f2` now has all required workflows completed successfully:
+- API CI: 8/8 jobs passed, including Python 3.10/3.12 on Ubuntu and Windows, MongoDB replica-set integration, web/browser E2E, desktop security and production-smoke compatibility.
+- Security Scanning: 5/5 jobs passed, including dependency audits, CodeQL and secret scanning.
+- API Container Build: passed.
+
+PR #390 remains open and Draft pending review and protected-branch merge. This exact-head CI result is not a production-readiness claim. The current catalogue remains 4 foundational, 25 partial and 1 planned modules. Production MongoDB network restriction and restore verification, credential rotation, production API/ODID/worker provisioning, and NEXUS durable approval-to-execution acceptance remain outstanding.
