@@ -1340,3 +1340,23 @@ The current logical inventory remains **30 modules: 4 foundations, 25 partial an
 - PR #371 research update commit `878e686217a411d1cdd0a0295e829a601666d7e4`: research document updated; exact-head workflows had not yet returned.
 
 These are feature-branch results only. No PR merge, production configuration change or NEXUS write-tool activation is claimed. Revalidate every PR head before review; do not inherit older CI results after a commit changes.
+
+## Live engineering refresh — 24 December 2026
+
+### Repository-index validation hardening
+
+PR #385 adds constructor validation for resource limits before workspace filesystem inspection. The new regression cases ensure booleans, floats, strings and null values are rejected without touching a nonexistent workspace. Latest source/test head: `12dd1c2bc68e1d5a0fb860c1248b09647aeb1f90`.
+
+Exact-head push workflows observed:
+- API CI run `51601430092`: pending; Jobs API returned zero jobs at the observation time.
+- Security Scanning run `51601430025`: pending; Jobs API returned zero jobs at the observation time.
+
+This code change is not yet CI-validated. PR remains Draft and unmerged.
+
+### CI scheduling issue #269
+
+A separate live inspection of PR #380 showed that API CI and Security Scanning had created their expected jobs (8 and 5 respectively), but those jobs were queued at observation; API Container Build passed. This demonstrates that scheduling is not uniformly blocked across all current runs. PR #385's two fresh push runs still had zero jobs at observation. The issue remains open; repository/organization runner, billing and Actions control-plane settings are not exposed by the connected API, so root cause cannot be asserted. No checks or branch protections were weakened.
+
+### Research refresh
+
+The global research document now includes NL2Repo-Bench, Spec2Repo, SWE-Marathon, Doc2Harness, agent-framework empirical study and Last Secure Code Benchmark, with explicit implementation implications and a warning that research is not implementation evidence.
