@@ -828,3 +828,17 @@ The exact-head Security Scanning workflow 51034277780 was inspected at job/log l
 - Desktop dependency audit failed because the tested dependency tree still included vulnerable plist and semver versions through Electron packaging dependencies (including @electron/osx-sign, app-builder-lib and related packages).
 
 This is consistent with PR #364 targeting main, which still has the old dependency graph. PR #365 carries the corresponding DOMPurify and desktop dependency overrides, but remains open/unmerged. Do not suppress audits or call #364 green. Rebase/stack it on the reviewed dependency-remediation line only after checking for conflicts and verifying the new merge-ref workflow.
+
+
+## Companion journal hardening implementation — 2026-12-24
+
+A source-code and regression-test update was committed to the existing PR #380 branch `fix/companion-lease-timeout-mainline-20261223`:
+
+- `apps/api/odei_api/services/workspace_transaction_journal.py`: `finish()` now validates transaction identifiers before SQL use, validates terminal state types without leaking an unhashable-value `TypeError`, requires receipts to be JSON objects, and rejects NaN/Infinity or other non-JSON values using strict JSON serialization. Invalid terminal metadata fails before the pending record is mutated.
+- `apps/api/tests/test_workspace_transaction_journal.py`: added regression coverage for malformed transaction identifiers, non-object receipts, nested non-finite values, unsupported Python objects and invalid terminal-state types. Tests assert the pending transaction remains recoverable after rejection.
+
+Commits:
+- Journal implementation: `28a12ca74e2cde1e7eb574105b8e52be03cb84f8`
+- Regression tests: `c77fa87febd6d18d781bdd3aaac7e220faa456c0`
+
+PR #380 now points to `c77fa87febd6d18d781bdd3aaac7e220faa456c0`. The PR remains open/draft/unmerged. No workflow run was returned for this new head at the time of this update; do not claim the tests passed until CI reports the result. This is a bounded Companion journal hardening increment, not completion of the full multi-file transaction/recovery acceptance issue.
