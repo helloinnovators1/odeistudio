@@ -131,3 +131,35 @@ This status report does not claim every file, route, UI state, infrastructure in
 Review of PR #376's actual patch confirms it adds a Mongo-backed approval collection and an expiry-recovery worker in API lifespan, but the changed-file set does not include the live NEXUS model-tool dispatch loop. The approval binding currently includes organization, project, task, run, issuer, subject, tool and argument digest, but not `conversation_id`. Its tests use in-memory fake collection/session objects for lifecycle behavior; those tests do not establish real replica-set transaction isolation or cross-process one-winner behavior.
 
 Acceptance remains blocked until the live dispatcher atomically consumes the durable approval immediately before invoking the side-effect handler, with conversation binding and real MongoDB replica-set concurrency/fault-injection tests. The expiry worker correctly fences ambiguous claims into `recovery_required`; do not change that into automatic replay. This finding is a review of the open PR patch, not a claim that the PR is merged or that the complete runtime has been exhaustively traced.
+
+## Live repository reconciliation — 2026-12-24 follow-up
+
+The default `main` branch README and `docs/IMPLEMENTATION_STATUS.md` still describe a 2026-11-29 / 2026-12-03 snapshot. The newer 2026-12-24 ecosystem research, 30-module catalogue and this report are on the open documentation PR #371 and are not yet integrated into `main`. Do not cite the newer branch snapshot as mainline state.
+
+### Exact-head CI evidence checked during this follow-up
+
+| PR | Scope | API CI | Security | Container | Desktop |
+|---:|---|---|---|---|---|
+| #381 | production smoke path | pass | pass | n/a | pass |
+| #373 | node-gyp/tar desktop packaging | pass | pass | n/a | pass |
+| #365 | web/desktop dependency remediation | pass | pass | pass | pass |
+| #376 | durable governed approval store | pass | pass | pass | n/a |
+| #371 | ecosystem docs reconciliation | queued | in progress | n/a | queued |
+
+These results refer to the exact head SHAs queried on 2026-12-24, not merged status or production acceptance. PRs #381, #373, #365, #376 and #371 remain open in the observed repository state. PR #371 latest head at this check: `aa05a7f34ec576dab744861d0f62106043140071`.
+
+### Additional open parallel work inventory
+
+The repository currently exposes open work across production smoke routing (#381), Companion lease recovery (#380), recursive NEXUS schemas (#379), checkpoint canonicalization (#378), dispatch-binding tests (#377), durable approvals (#376), approval retry safety (#375/#369), desktop dependency compatibility (#373), MCP project scope (#370/#362/#361/#360), dependency remediation (#365), approval metadata (#364), governed argument canonicalization (#363), repository indexing (#354), and ecosystem documentation (#367/#371). This is a current observed subset of open PRs, not a complete branch inventory.
+
+### Review guidance
+
+- PR #379 adds bounded recursive tool-schema validation and negative tests; retain strict depth, object-property, array-bound and non-finite-number rejection.
+- PR #380 adds finite/type-safe Companion lease timeout validation and process-termination recovery coverage; keep crash-release and cross-process contention tests.
+- PR #370 adds organization/project scope configuration for read-only MCP grants; ensure the scope is enforced both when tools are exposed and again at invocation, with tests for same-org/different-project and different-org cases.
+- PR #381 decouples the production smoke test from the hosting root and supports standalone or mounted ODEI paths; the smoke job is green at the queried exact head.
+- PR #376 remains a foundation only. The live-dispatch, conversation-binding, real MongoDB concurrency and crash-reconciliation gaps recorded above remain release blockers.
+
+### Merge discipline
+
+All PRs listed above remain unmerged in the queried state. Passing CI is not a merge, and merge is not production acceptance. Reconcile dependency bases before merging stacked PRs; require exact-head checks on the final target branch and preserve independent review for authorization, worker and deployment changes.
