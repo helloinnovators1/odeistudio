@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -149,47 +150,81 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
 
 
 def _strict_tool_schema(value: Any) -> dict[str, Any]:
+    """Narrow only JSON Schema semantics enforced by the local dispatcher."""
     if not isinstance(value, dict) or value.get("type") != "object":
         raise McpGatewayError("MCP tool input schema must be an object")
-    properties = value.get("properties", {})
-    required = value.get("required", [])
-    if (
-        not isinstance(properties, dict) or not isinstance(required, list)
+    root_allowed = {"type", "properties", "required", "additionalProperties", "title", "description", "$schema"}
+    if set(value) - root_allowed:
+        raise McpGatewayError("MCP tool input schema contains unsupported keywords")
+    if value.get("additionalProperties", False) is not False:
+        raise McpGatewayError("MCP tool schema must disable additional properties")
+    properties, required = value.get("properties", {}), value.get("required", [])
+    if (not isinstance(properties, dict) or not isinstance(required, list)
         or any(not isinstance(name, str) for name in required)
         or len(set(required)) != len(required) or set(required) - set(properties)
-        or len(properties) > 32
-    ):
+        or len(properties) > 32):
         raise McpGatewayError("MCP tool input schema is invalid")
-    narrowed: dict[str, Any] = {}
-    for name in required:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+    narrowed = {}
+    allowed = {"type", "description", "title", "minLength", "maxLength", "minimum", "maximum", "enum"}
+    for name, spec in properties.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        spec = properties[name]
-        if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
-            raise McpGatewayError("MCP tool arguments must use supported primitive types")
+        if not isinstance(spec, dict) or set(spec) - allowed or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
+            raise McpGatewayError("MCP tool arguments contain unsupported keywords or types")
         item = {"type": spec["type"]}
         for key in ("minLength", "maxLength", "minimum", "maximum", "enum"):
-            if key in spec:
-                candidate = spec[key]
-                if key == "enum" and (
-                    not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
-                ):
+            if key not in spec:
+                continue
+            candidate = spec[key]
+            if key == "enum":
+                if (not isinstance(candidate, list) or not candidate or len(candidate) > 32
+                    or any(type(x) not in (str, int, float, bool) for x in candidate)
+                    or any(isinstance(x, float) and not math.isfinite(x) for x in candidate)):
                     raise McpGatewayError("MCP tool enum is invalid")
-                if key != "enum" and (
-                    isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0
-                ):
+                kind = spec["type"]
+                if any(not (isinstance(x, str) if kind == "string"
+                    else type(x) is int if kind == "integer"
+                    else type(x) in (int, float) if kind == "number"
+                    else type(x) is bool) for x in candidate):
+                    raise McpGatewayError("MCP tool enum values do not match the declared type")
+            elif key in {"minLength", "maxLength"}:
+                if type(candidate) is not int or not 0 <= candidate <= 2048:
                     raise McpGatewayError("MCP tool argument bound is invalid")
-                item[key] = candidate
+            elif isinstance(candidate, bool) or not isinstance(candidate, (int, float)) or not math.isfinite(candidate):
+                raise McpGatewayError("MCP tool argument bound is invalid")
+            item[key] = candidate
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
+            if item.get("minLength", 0) > item["maxLength"]:
+                raise McpGatewayError("MCP tool string bounds are inconsistent")
         if item["type"] in {"integer", "number"}:
             item["maximum"] = min(item.get("maximum", 1_000_000), 1_000_000)
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
+            if item["minimum"] > item["maximum"]:
+                raise McpGatewayError("MCP tool numeric bounds are inconsistent")
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
+
+def _validate_tool_arguments(arguments: dict[str, Any], schema: dict[str, Any]) -> None:
+    """Revalidate exact keys, required values, types and bounds immediately before dispatch."""
+    properties = schema["properties"]
+    if set(arguments) - set(properties) or set(schema["required"]) - set(arguments):
+        raise McpGatewayError("MCP tool arguments do not match the approved schema")
+    for name, value in arguments.items():
+        spec, kind = properties[name], properties[name]["type"]
+        valid = (isinstance(value, str) if kind == "string"
+            else type(value) is int if kind == "integer"
+            else type(value) in (int, float) and math.isfinite(value) if kind == "number"
+            else type(value) is bool)
+        if not valid:
+            raise McpGatewayError("MCP tool argument type does not match the approved schema")
+        if kind == "string" and (len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048)):
+            raise McpGatewayError("MCP tool string argument is outside approved bounds")
+        if kind in {"integer", "number"} and (value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000)):
+            raise McpGatewayError("MCP tool numeric argument is outside approved bounds")
+        if "enum" in spec and not any(type(value) is type(choice) and value == choice for choice in spec["enum"]):
+            raise McpGatewayError("MCP tool argument is outside its approved enum")
 
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
@@ -210,6 +245,7 @@ class McpGateway:
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
         self._tool_schema_digests: dict[tuple[str, str], str] = {}
+        self._tool_argument_schemas: dict[tuple[str, str], dict[str, Any]] = {}
 
     @property
     def configured(self) -> bool:
@@ -351,6 +387,7 @@ class McpGateway:
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
+                self._tool_argument_schemas[(server.server_id, tool_name)] = schema
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
@@ -388,6 +425,10 @@ class McpGateway:
             raise McpGatewayError("MCP tool arguments must contain canonical JSON values") from exc
         if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
+        approved_schema = self._tool_argument_schemas.get((server_id, tool_name))
+        if approved_schema is None:
+            raise McpGatewayError("MCP tool has not been discovered and approved in this session")
+        _validate_tool_arguments(arguments, approved_schema)
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
         if not isinstance(current, list):
