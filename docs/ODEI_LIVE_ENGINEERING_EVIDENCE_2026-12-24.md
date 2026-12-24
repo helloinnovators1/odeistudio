@@ -428,3 +428,11 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - Source review found that the newly added lone-surrogate regression initially used a double-escaped string and therefore did not reliably construct an unpaired surrogate. Corrected the test fixture to use the actual Python Unicode escape `\\ud800` in the source literal, which evaluates to an unpaired surrogate at runtime.
 - Correction commit on PR #380: `b9ac909ce364f483d57b4fc0e394b43b3db25244`. Confirmed the fetched source line contains the single-escaped Python literal. This test correction is committed but not yet CI-verified; no workflow run was returned for the latest head at the time of the poll.
 - This supersedes any earlier statement implying the first version of the regression fully exercised the lone-surrogate case.
+
+
+### Companion manifest UTF-8 boundary hardening — 2026-12-24
+
+- Added strict UTF-8 validation of the fully serialized journal manifest before SQLite persistence. This closes a separate input boundary where an unpaired surrogate in a path (rather than file content) could otherwise fail during SQLite text binding outside the intended validation error path.
+- Added a regression test proving a lone-surrogate path is rejected before a pending transaction is persisted. The test fixture was reviewed and corrected to contain a single Python Unicode escape, which constructs the actual unpaired surrogate at runtime.
+- Source commit: `68681330c7985085e75e05adf952399ac06c3135`; regression fixture commits: `7704a2c2387ce9f0a6d8efa0e84b52e9b01b90da` and `962ca7cd6258334dd885053e8f5fd1eb21d0e069` on PR #380.
+- The latest PR #380 head is `962ca7cd6258334dd885053e8f5fd1eb21d0e069`. No workflow runs were returned for this exact head at the latest poll. Implementation and test are committed but not CI-verified; no local test execution is claimed.
