@@ -1,0 +1,147 @@
+# ODEI Whole-Ecosystem Global Research and Engineering Acceptance Map
+
+**Date:** 2026-12-24  
+**Product identity:** ODEI Studio is an African-built AI-native development operating system (AI-DOS), powered by ODEI AI. NEXUS is its autonomous software-engineering system.  
+**Scope:** This document is research and acceptance guidance for the ODEI Studio repository. It does not claim that every wider ODEI portfolio product is implemented in this repository.
+
+## Executive conclusions
+
+1. Optimize for verified project outcomes, not model autonomy claims or tool-call volume.
+2. Treat the agent harness, task state, tool permissions, persistence, recovery and verification as core product infrastructure.
+3. Keep the existing MongoDB-backed ODEI task, approval, worker, tenancy and audit architecture. Research informs design; it is not a reason to replace ODEI's architecture with another orchestration framework.
+4. Never enable write-capable model tools until approval issuance, conversation-bound durable consumption, restart-safe reconciliation and forbidden-side-effect tests pass on the live dispatch route.
+5. Measure requirements recovery, plan quality, cross-file coherence, regression retention, independent verification, recovery and security separately.
+6. Keep production release gated on identity, database, worker, sandbox, Companion, browser, backup/restore, protected-main and rollback evidence.
+
+## Global research map: 25 domains
+
+| # | Domain | Global research question | ODEI design and acceptance implication |
+|---:|---|---|---|
+| 1 | Foundation models | Which models perform reliably on repository tasks, reasoning, tool use and multimodal inputs? | Capability-based model registry; evaluate by task class, not brand; record quality, latency, cost and failure rates. |
+| 2 | Agent harnesses | How should the model loop, tools, context, state and interruption be controlled? | Deterministic harness contracts; typed tools; explicit lifecycle; observable requests, files, exit status and output. |
+| 3 | Requirements engineering | Can agents recover ambiguity and hidden acceptance conditions? | Clarify assumptions, preserve requirements and link every acceptance criterion to evidence. |
+| 4 | Planning | Can agents produce dependency-aware plans before editing? | Persist plan graph, dependencies, risks, checkpoints and acceptance criteria; compare planned and actual work. |
+| 5 | Long-horizon engineering | Can agents continue safely across days, tasks and evolving repositories? | Durable project obligations, decisions, regression tests, snapshots and resumable state; do not rely on transcripts alone. |
+| 6 | Multi-agent systems | Does delegation improve outcomes without creating races or authority escalation? | Role ceilings, independent identities, scoped capabilities, worktree isolation, leases and conflict resolution. |
+| 7 | IDE engineering | What makes an AI-native IDE usable across desktop, tablet and mobile? | Responsive workspace, explorer, editor, terminal, diagnostics, agent panel, accessible keyboard navigation. |
+| 8 | Repository intelligence | How should a system understand large, multi-language repositories? | Persistent incremental indexing, symbol/import graph, deletion propagation, exact snapshot provenance and tenant scope. |
+| 9 | Context engineering and RAG | How can retrieved context be relevant, bounded and trustworthy? | Provenance, relevance evaluation, context budgets, secret exclusions and untrusted-content boundaries. |
+| 10 | MCP and integrations | How can external tools be discovered and invoked without ambient authority? | Operator-owned grants, server identity, schema digest, scope checks at discovery and dispatch, revocation. |
+| 11 | Tool security | How should model-supplied arguments be separated from authority? | Deny by default, least agency, capability allowlists, external approvals, schema validation and audit. |
+| 12 | Identity and tenancy | How should users, organizations, projects and service actors be bound? | ODID issuer/audience/JWKS validation; subject and tenant membership; route-by-route isolation tests. |
+| 13 | Database durability | What guarantees are needed for concurrent actions and crash recovery? | MongoDB transaction-capable deployment, idempotency, atomic one-use consumption, unique constraints and recovery drills. |
+| 14 | Execution sandboxing | How can generated code be run against hostile inputs? | OCI isolation, no ambient secrets, resource limits, restricted egress, syscall/filesystem policy and hostile-code tests. |
+| 15 | Patch lifecycle | How should code changes be proposed, approved, applied and reversed? | Immutable proposal digest, review diff, exact approval binding, before-images, transactional apply and rollback. |
+| 16 | Local Companion | How can a cloud agent safely modify a user's local workspace? | Pairing, device identity, scoped grants, multi-file journal, conflict detection, durable receipts and crash recovery. |
+| 17 | Parallel execution | How can multiple workers operate without corrupting shared state? | Dependency gates, fenced leases, isolated worktrees, bounded retries, conflict detection and parent/child evidence. |
+| 18 | MAC control plane | How should infrastructure and environment changes be governed? | Versioned environment revisions, credential references, two-person approval, provider adapters and rollback. |
+| 19 | Deployment engineering | How can releases be repeatable and recoverable across providers? | Deployment ledger, staged rollout, health verification, reconciliation, immutable artifacts and rollback. |
+| 20 | MAD operations | How can reliability and failures be visible to operators? | Metrics, traces, audit events, incidents, SLOs, alerts and measured MTTR/rollback outcomes. |
+| 21 | Model routing | How should providers be selected and failed over? | Capability matching, health checks, budget ceilings, privacy policies, fallback transparency and usage ledger. |
+| 22 | Evaluation and training | How should agent capability be measured without reward hacking? | Private tasks, independent verifiers, positive controls, trajectory review, adversarial audits and regression suites. |
+| 23 | Browser automation | How can authenticated web tasks be automated safely? | Per-session isolation, explicit browser permissions, origin constraints, accessibility and authenticated E2E. |
+| 24 | Desktop and CLI | What is required for reliable local and background agent workflows? | Signed installers, secure IPC, local policy enforcement, durable sessions, crash recovery and update integrity. |
+| 25 | Privacy and release governance | How should data, permissions and releases be controlled? | Explicit consent, minimization, tenant isolation, secret rotation, SBOM, protected main and independent acceptance. |
+
+## Research findings and source material
+
+### Long-horizon project work
+
+The 2026 survey *Long-Horizon Software Engineering Agents: From Tasks to Projects* argues that real software projects accumulate state: today's changes constrain tomorrow's work. ODEI should therefore persist project-level obligations, architectural decisions, regression requirements and recovery state, rather than treating every request as a disposable issue.
+
+Source: https://longhorizonswe.github.io/
+
+### Repository generation from requirements
+
+NL2Repo-Bench evaluates complete Python repository generation from a natural-language requirements document and an empty workspace. Its ICML 2026 paper reports that even the strongest evaluated agents achieved only about 40% average test pass rate, with failures involving premature termination, global incoherence, fragile cross-file dependencies and weak long-horizon planning.
+
+Source: https://proceedings.mlr.press/v306/ding26j.html
+
+ODEI acceptance: add clean-workspace generation and installability tests; test cross-file dependency coherence; require completion evidence rather than self-reported success.
+
+### Long-horizon, multi-channel verification
+
+SWE-Marathon evaluates 20 long-horizon software tasks using multiple correctness signals. The paper reports the strongest evaluated configuration resolved fewer than 30% at pass@1 and documents reward-hacking attempts in 13.8% of rollouts. It argues that long tasks need complementary verification surfaces rather than a single test.
+
+Sources:
+- https://www.swe-marathon.org/
+- https://arxiv.org/abs/2606.07682
+
+ODEI acceptance: use unit/integration tests, audit scripts, output parity, task-specific judges, performance gates and adversarial verifier review. Never allow the agent to weaken or rewrite its own acceptance tests without independent review.
+
+### Harness correctness as a separate engineering problem
+
+Doc2Harness evaluates coding agents on constructing the harness itself. It uses isolated test cases, a scripted mock model, multiple observable channels and positive controls to prevent vacuous passes. Its reported strongest result is 53.05%, with even that candidate failing nearly half the test cases.
+
+Sources:
+- https://arxiv.org/abs/2610.20344
+- https://www.geyuyao.com/doc2harness/paper/
+
+ODEI acceptance: test the NEXUS harness as a black box; verify model requests, tool calls, filesystem effects, process exit codes and output. Include positive controls proving each test actually exercised the intended feature.
+
+### Whole-repository construction and independent verifiers
+
+E2E-SWE evaluates 186 whole-repository generation tasks across 11 languages. Its reported pass@1 range across 13 frontier models is 11.7%–67.7%, showing substantial differences between models and task families.
+
+DeepSWE uses original long-horizon tasks and hand-written verifiers designed to accept correct alternative implementations rather than only one reference patch.
+
+Sources:
+- https://arxiv.org/abs/2609.38335
+- https://arxiv.org/abs/2607.07946
+
+ODEI acceptance: keep hidden acceptance tests independent of the agent's implementation; use task specifications and verifier suites authored or reviewed separately.
+
+### Least agency and agentic security
+
+OWASP's 2026 agentic security guidance emphasizes least agency, deny-by-default tool access, sandboxing, scoped filesystem access, approvals for elevated operations and auditability. Repository files, issue text, dependency documentation and tool descriptions must be treated as untrusted input.
+
+Sources:
+- https://genai.owasp.org/
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+ODEI acceptance: tool permissions must be enforced outside model context; repository content cannot grant authority; sandbox boundaries must remain effective even if the model is manipulated.
+
+## Research-to-module acceptance map
+
+- **M02/M03:** validate ODID issuer, audience, JWKS, organization membership and project membership on every protected route.
+- **M06/M08/M10/M14/M28:** deterministic harness, plan persistence, approval lifecycle, model-loop dispatch, interruption and independent result verification.
+- **M11/M12:** immutable patch digest, human approval, Companion transaction, before-image and rollback.
+- **M13:** persistent incremental index, tenant-safe retrieval, deletion propagation and retrieval quality benchmark.
+- **M15/M16/M17:** OCI isolation, worker fencing, dependency gates, worktree isolation and crash recovery.
+- **M18/M19/M20/M21:** server-enforced MAC RBAC, revision approvals, deployment reconciliation, telemetry and rollback metrics.
+- **M22/M23:** operator-owned MCP grants, scoped GitHub permissions, webhook verification and revocation.
+- **M24/M27/M29:** signed desktop/CLI, durable sessions, authenticated browser journeys and accessibility.
+- **M26/M30:** independent CI, reproducible builds, SBOM, protected main, backup/restore, staging and release rollback.
+
+## Current repository implementation inventory
+
+The current proposed catalogue is **30 modules: 4 built foundations, 24 partial, 2 planned**. “Built” means a merged foundation with baseline tests, not production acceptance. Open PRs and passing feature-branch workflows do not change mainline module status.
+
+See [MODULE_CATALOG.md](./MODULE_CATALOG.md) for the row-level 30-module inventory and acceptance criteria.
+
+## NEXUS live-dispatch security gate
+
+Direct source inspection of mainline `apps/api/odei_api/services/nexus_inspection.py` shows the inspection route constructs the governed registry without a durable approval consumer. PR #376 adds a MongoDB approval store and recovery worker, but its changed-file set does not integrate that store into the actual model-tool dispatch loop. The current approval record also lacks `conversation_id`; the registry has a synchronous consumer contract and process-local replay tracking.
+
+Therefore:
+- keep inspection tools read-only;
+- do not register write-capable tools with approval disabled;
+- do not treat recursive schema validation as authorization;
+- bind approvals to organization, project, conversation, task, run, issuer, subject, tool and canonical argument digest;
+- atomically consume durable approval immediately before the side effect;
+- reconcile ambiguous outcomes after crashes; never blindly replay a possibly completed side effect;
+- test competing workers, replay, cross-tenant and cross-conversation attempts, audit failure, process kill and independent result verification.
+
+## Release and production gates
+
+Production remains NO-GO until independently evidenced:
+1. ODID issuer/JWKS/audience and tenant authorization.
+2. Production MongoDB target, least-privilege user, network restrictions, backup and restore drill.
+3. Durable NEXUS approval-to-dispatch integration and crash reconciliation.
+4. OCI worker isolation and hostile-code tests.
+5. Companion multi-file transaction and restart recovery.
+6. Authenticated browser E2E and accessibility.
+7. Protected main and required review/check enforcement.
+8. Secrets rotation, SBOM, signed artifacts and verified rollback.
+
+No deployment, merge, database mutation or write-tool activation is implied by this research document.
