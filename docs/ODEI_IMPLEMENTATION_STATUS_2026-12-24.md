@@ -910,3 +910,13 @@ At the latest job-level inspection:
 - Desktop Release: Linux packaging and artifact upload passed; Windows packaging was in progress; macOS packaging was queued.
 
 These are partial job results, not final green workflow conclusions. Recheck the exact head before review/merge.
+
+
+## 2026-12-24 exact-head CI update — Companion PR #380
+
+PR #380 latest inspected head d51dd1a963251bc5e9def8137c83adc5056cd188 has successful exact-head workflows:
+- API CI: all eight jobs succeeded, including MongoDB integration, web, Windows and Ubuntu Python 3.10/3.12, desktop security and production smoke script.
+- API Container Build: build-and-smoke succeeded.
+- Security Scanning: Desktop dependency audit, CodeQL Python/TypeScript, Web dependency audit, Secret scanning and Python dependency audit all succeeded.
+
+The run follows a correction to receipt-type validation and its regression expectation after Ruff TRY004 failed on the previous head. PR #380 remains open/draft/unmerged. These checks do not establish complete multi-file Companion transaction acceptance or production readiness.
