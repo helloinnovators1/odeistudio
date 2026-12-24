@@ -64,12 +64,41 @@ def _bounded_integer(value: Any) -> bool:
 
 
 def _validate_property_schema(specification: Mapping[str, Any], depth: int) -> None:
-    """Validate every nested schema node before it is exposed to a model."""
+    """Reject schema keywords whose semantics the governed validator does not enforce."""
     if depth > _MAX_SCHEMA_DEPTH or specification.get("type") not in _ALLOWED_SCHEMA_TYPES:
         raise TypeError("tool property schema is unsupported")
     expected = specification["type"]
-    if "enum" in specification and not isinstance(specification["enum"], list):
-        raise ValueError("tool enum must be an array")
+    allowed = {
+        "string": {"type", "enum", "minLength", "maxLength"},
+        "integer": {"type", "enum", "minimum", "maximum"},
+        "number": {"type", "enum", "minimum", "maximum"},
+        "boolean": {"type", "enum"},
+        "object": {"type", "enum", "properties", "required", "additionalProperties"},
+        "array": {"type", "enum", "items", "minItems", "maxItems"},
+        "null": {"type", "enum"},
+    }[expected]
+    if set(specification) - allowed:
+        raise ValueError("tool schema contains unsupported keywords")
+    if "enum" in specification:
+        enum = specification["enum"]
+        if not isinstance(enum, list) or not 1 <= len(enum) <= 100:
+            raise ValueError("tool enum must contain between 1 and 100 values")
+        seen: set[str] = set()
+        for option in enum:
+            valid_option = (
+                (expected == "string" and isinstance(option, str))
+                or (expected == "integer" and isinstance(option, int) and not isinstance(option, bool))
+                or (expected == "number" and isinstance(option, (int, float)) and not isinstance(option, bool)
+                    and (not isinstance(option, float) or math.isfinite(option)))
+                or (expected == "boolean" and isinstance(option, bool))
+                or (expected == "null" and option is None)
+            )
+            if not valid_option:
+                raise ValueError("tool enum contains a value incompatible with its type")
+            marker = json.dumps(option, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if marker in seen:
+                raise ValueError("tool enum contains duplicate values")
+            seen.add(marker)
     if expected == "string":
         minimum = specification.get("minLength", 0)
         maximum = specification.get("maxLength", _MAX_ARGUMENT_BYTES)
@@ -119,6 +148,8 @@ def _validate_property_schema(specification: Mapping[str, Any], depth: int) -> N
 
 def _validate_schema(schema: Mapping[str, Any]) -> None:
     """Accept only strict, recursively validated object schemas."""
+    if set(schema) != {"type", "properties", "required", "additionalProperties"}:
+        raise ValueError("tool schema contains unsupported root keywords")
     properties = schema.get("properties")
     required = schema.get("required")
     if (
