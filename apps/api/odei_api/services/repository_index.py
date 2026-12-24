@@ -95,6 +95,12 @@ def _contains_secret(content: str) -> bool:
     return any(pattern.search(content) for pattern in _SECRET_PATTERNS)
 
 
+def _is_reparse_point(info: os.stat_result) -> bool:
+    """Return whether a filesystem entry is a Windows reparse point."""
+    flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(info, "st_file_attributes", 0) & flag)
+
+
 def _read_index_file(
     root: Path, path: Path, max_bytes: int,
     *, root_identity: tuple[int, int] | None = None,
@@ -255,7 +261,12 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not _excluded(relative, is_directory=True):
+                if (
+                    stat.S_ISDIR(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                    and not _excluded(relative, is_directory=True)
+                ):
                     safe_directories.append(name)
             directories[:] = safe_directories
             for name in sorted(filenames):
@@ -267,7 +278,11 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode):
+                if (
+                    stat.S_ISREG(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                ):
                     yield candidate
 
     def rebuild_or_update(self) -> IndexUpdate:
@@ -286,7 +301,11 @@ class RepositoryIndex:
                 resolved = path.resolve(strict=True)
                 resolved.relative_to(self.root)
                 metadata = path.lstat()
-                if not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or stat.S_ISLNK(metadata.st_mode)
+                    or _is_reparse_point(metadata)
+                ):
                     skipped += 1
                     continue
                 if metadata.st_size > self.max_file_bytes:
