@@ -428,7 +428,7 @@ def test_batch_compensates_when_native_namespace_operation_mutates_then_raises(
 def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_raises(
     tmp_path, monkeypatch, operation,
 ):
-    from odei_api.services import windows_file_handles
+    from odei_api.services import workspace_patch_apply
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
     from odei_api.services.workspace_patch_apply import WorkspacePatchBatchError
 
@@ -518,38 +518,31 @@ def test_windows_restart_recovers_crash_after_native_namespace_mutation(
     first_registry = WorkspaceHandleRegistry(journal=journal)
     workspace_id = first_registry.register_selected_root(project, allow_patch_apply=True)
     calls = {"count": 0}
+    original_apply = workspace_patch_apply.apply_single_file_patch
 
-    if operation == "delete":
-        original = windows_file_handles._mark_for_delete
+    def apply_then_interrupt(grant, item):
+        result = original_apply(grant, item)
+        if calls["count"] == 0:
+            calls["count"] += 1
+            raise KeyboardInterrupt("simulated process loss after native namespace mutation")
+        return result
 
-        def mutate_then_crash(kernel32, handle):
-            result = original(kernel32, handle)
-            if calls["count"] == 0:
-                calls["count"] += 1
-                raise KeyboardInterrupt("simulated process loss after delete disposition")
-            return result
-
-        monkeypatch.setattr(windows_file_handles, "_mark_for_delete", mutate_then_crash)
-    else:
-        original = windows_file_handles._rename_relative
-
-        def mutate_then_crash(*args, **kwargs):
-            result = original(*args, **kwargs)
-            if calls["count"] == 0:
-                calls["count"] += 1
-                raise KeyboardInterrupt("simulated process loss after relative rename")
-            return result
-
-        monkeypatch.setattr(windows_file_handles, "_rename_relative", mutate_then_crash)
-
+    monkeypatch.setattr(
+        workspace_patch_apply, "apply_single_file_patch", apply_then_interrupt
+    )
     with pytest.raises(KeyboardInterrupt):
         first_registry.apply_patch_batch(workspace_id, [patch])
     first_registry.close()
     monkeypatch.undo()
 
-    # The interrupted helper may already have unwound its staged handle.
-    # The durable journal, not the transient namespace state, is authoritative.
-    assert not target.exists()
+    # The native operation has completed, but the durable transaction remains
+    # pending because the process stopped before its commit record was written.
+    if operation == "create":
+        assert target.read_text(encoding="utf-8") == after
+    elif operation == "update":
+        assert target.read_text(encoding="utf-8") == after
+    else:
+        assert not target.exists()
 
     restarted_registry = WorkspaceHandleRegistry(journal=journal)
     try:
