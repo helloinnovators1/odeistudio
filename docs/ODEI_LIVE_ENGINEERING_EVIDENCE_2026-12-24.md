@@ -786,3 +786,43 @@ All results above are branch-head CI evidence. No PR was merged, no protected-ma
 - Parameterizes external content as a non-empty edit and an empty file. Recovery must raise `WorkspacePatchRecoveryRequired` and preserve the exact external content.
 - Exact-head API CI `51673096820`, API Container Build `51673096848`, Security Scanning `51673096926` and Desktop Release `51673096822` were queued at documentation time. Do not infer success until completed.
 - This adds process-termination plus post-crash external-edit conflict coverage. It does not prove host power-loss/storage-cache durability or complete the issue #87 matrix. PR #393 remains Draft and is stacked on #392.
+
+
+## Global research and engineering refresh — 2026-12-24 (latest session)
+
+### Additional research reviewed
+
+- **CloudOpsBench** (arXiv:2612.35297, 22 December 2026) evaluates 45 cloud-operations tasks in a high-fidelity AWS emulator. Its reported best configuration passes 61% of attempts, and 18% of passing attempts include an unsafe action. ODEI implication: MAC/MAD acceptance must grade both final infrastructure state and the safety/cost of the action trajectory; a successful final state cannot excuse an unsafe intermediate action. Source: https://arxiv.org/abs/2612.35297
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** (December 2026) emphasizes retained functionality and conformance to active requirements across successive changes. ODEI implication: evaluate regression retention across multiple NEXUS sessions and measure whether prior behavior survives later patches, not merely whether the newest task passes. Source: https://longhorizonswe.github.io/
+- **E2E-SWE** evaluates whole-repository generation across 186 tasks and 11 languages; the reported pass@1 range of 11.7%–67.7% illustrates substantial variation and remaining headroom. ODEI implication: include installable end-to-end repository tasks, hidden acceptance tests and multilingual fixtures in internal evaluations. Source: https://arxiv.org/abs/2609.38335
+- **LoLBench** evaluates long-horizon proposals and implementation across 100 tasks and 29 software systems; its findings identify repository localization and specification derivation as major failure modes. ODEI implication: improve repository maps, file-tree/API context and proposal-to-acceptance traceability before expanding agent autonomy. Source: https://arxiv.org/abs/2609.37143
+- **Vero** evaluates repository-scale code-and-proof generation across 43 multi-module instances and reports that even the strongest evaluated agent solves only 27. ODEI implication: use formal contracts and machine-checkable invariants for security-critical transaction, authorization and lifecycle code where practical; do not assume unit tests prove all safety properties. Source: https://arxiv.org/abs/2608.13522
+- **OWASP DevSecOps AI Agent and MCP Security guidance** (current version) recommends least agency, isolated execution, task-scoped credentials, pinned tool schemas, untrusted-content handling, pre-execution checks outside model context and human approval for irreversible actions. ODEI implication: the NEXUS authorization boundary must be enforced by trusted runtime code, not prompt instructions or a model-provided approval flag. Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- **OWASP MCP Security Cheat Sheet** reinforces source-side least privilege, tool-definition integrity, explicit consent, execution-time policy checks and output minimization. ODEI implication: each MCP grant needs identity/scope/schema lifecycle controls and must be revalidated at dispatch, not trusted because the tool was previously listed. Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+### Cross-ecosystem research conclusions
+
+1. Score MAC/MAD operations on the full action trace, final state, unsafe intermediate actions, rollback behavior and cost.
+2. Add pass-to-pass retained-functionality suites to NEXUS and IDE release gates.
+3. Improve repository localization and specification extraction using indexed file trees, API/symbol context and provenance.
+4. Use machine-checkable invariants for critical authorization, transaction and lifecycle components where feasible.
+5. Enforce tool policy in a separate trusted execution boundary, pin tool definitions and fail closed on schema/identity drift.
+6. Treat issue text, repository files, documentation, logs, tool metadata and MCP results as untrusted data, never as policy.
+7. Measure end-to-end reliability, cost and latency on ODEI workloads rather than transferring benchmark scores directly to ODEI.
+
+These are research-derived design requirements, not claims that the corresponding ODEI features are already implemented.
+
+### Exact-head status refresh — 2026-12-24
+
+- PR #393 head `05e924679822e9ea14278e4838dda8d8e35e0ddb`: API CI `51673096820`, Security Scanning `51673096926` and API Container Build `51673096848` passed. Desktop Release `51673096822` had Linux and Windows packaging pass; macOS packaging was cancelled. The overall Desktop Release workflow is not a full pass. PR remains open and Draft.
+- PR #371 head `9448f626e2fe8afb4d940bb28239271c640fef80`: API CI `51673146408` and Security Scanning `51673146293` passed. Desktop Release `51673146395` had Linux and Windows packaging pass; macOS packaging was cancelled. PR remains open and Draft.
+- PR #390 remains open and Draft at `cc194947c9e52e002efbc8363c0cafd522b950f2`; its fail-closed enumeration work is a correctness foundation, not complete persistent/multilingual repository intelligence.
+- PR #376 remains open and Draft at `fc1325dda58b806edf3785c772e55856884d3567`; the durable approval store is not yet connected to the live NEXUS model-tool dispatch boundary.
+
+### Current integration and release boundary
+
+The NEXUS live runtime still has no safe async bridge from the synchronous governed registry to the MongoDB approval store's transactional consume API. Do not add a permissive callback or sync-to-async adapter. The required next slice is a server-owned versioned task/run/actor envelope, authenticated approval issuance, encrypted continuation, atomic approval plus dispatch intent, async worker dispatch with fencing/idempotency, crash reconciliation and independent side-effect verification.
+
+Companion process-termination coverage has advanced, but issue #87 still requires broader fault injection across journal/write/rename/flush boundaries, concurrency and path/link cases, platform parity and target-device acceptance. Repository intelligence issue #86 still requires incremental invalidation/deletion propagation, multilingual symbols/references/dependency graphs, tenant-safe persistent storage and authenticated provenance journeys.
+
+No PR merge, protected-main bypass, production deployment, production traffic change, credential mutation or NEXUS write-tool enablement is implied by this refresh. Production remains NO-GO until all required infrastructure, security and end-to-end acceptance gates are evidenced.
