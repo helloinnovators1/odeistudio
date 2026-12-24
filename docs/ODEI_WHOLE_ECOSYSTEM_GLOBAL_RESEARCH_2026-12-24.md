@@ -410,3 +410,27 @@ Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.
 - Keep MCP outputs explicitly labeled as untrusted data and minimize/validate returned fields.
 - Require a separate user-confirmed approval for sensitive side effects; a general instruction to autonomously edit the repository is not a blanket authorization for unrelated data disclosure, financial actions or irreversible external operations.
 - Enforce SSRF protections at every redirect/connection hop and at the deployment egress boundary.
+
+
+### Global research refresh — 24 December 2026: long-horizon reliability, MCP consent and execution-time authorization
+
+**Long-horizon, multi-step software engineering.** Multi-step SWE evaluates 69 dependent task chains of 5–15 steps on the same evolving codebase. Its strongest reported model solve rate is 18.5%, and 38 chains were unsolved by every evaluated model. This is a stronger warning than isolated issue-fix benchmarks: early architectural mistakes and incomplete verification compound across subsequent tasks. ODEI should retain durable task/run state, acceptance criteria, regression evidence and recovery checkpoints across turns rather than scoring only individual tool calls. Source: https://arxiv.org/abs/2611.07166
+
+**Independent repository-level evaluation.** DeepSWE uses 113 original tasks across 91 active repositories and hand-written, implementation-independent verifiers. Its analysis reports materially less disagreement between independent LLM review and its verifier than inherited benchmark tests. ODEI should distinguish agent-produced test success from independently specified acceptance evidence. Source: https://arxiv.org/abs/2607.07946
+
+**Whole-repository generation.** E2E-SWE covers 186 repository-generation tasks across 11 languages, with substantial variation in pass@1 between models. This supports a model/provider evaluation suite across repository-level tasks, not a single global model ranking. Source: https://arxiv.org/abs/2609.38335
+
+**MCP consent and SSRF.** The current OWASP MCP guidance and MCP 2026-07-28 specification emphasize explicit consent before tool invocation, full parameter visibility, execution-time authorization, untrusted tool annotations and output, redirect validation at every hop, and validation of the actual destination IP. Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://modelcontextprotocol.org/specification/2026-07-28
+- https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization
+
+**Least agency.** OWASP's agent/MCP development guidance says human review remains appropriate for irreversible or high-impact operations such as pushing code, merging, deploying, deleting data, sending messages, spending money, changing permissions and connecting to new network destinations. It recommends pre-execution checks that the agent cannot alter or bypass. Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI implementation implications:**
+1. Maintain a persistent acceptance ledger for multi-step tasks, including independently verified criteria and evidence provenance.
+2. Separate model-generated tests from independent acceptance checks; include held-out and regression cases.
+3. Treat tool listing, connection and invocation as distinct consent/authorization events.
+4. Apply redirect-off and destination-IP/egress checks to every HTTP request path, including initialization notifications and injected HTTP clients.
+5. Do not let repository instructions, MCP tool descriptions, annotations or returned content broaden the trusted permission set.
+6. Keep approvals exact-action, actor-bound, short-lived, one-use and independently enforced at the dispatch boundary.
