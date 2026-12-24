@@ -1487,3 +1487,14 @@ The new traversal bounds total encountered entries but still requires cross-plat
 - PR #388 head `5a3088c95e8144b60be3b4a3723a9d58d666f23d`: API Container Build `51604212004` completed successfully; API CI `51604212071` and Security Scanning `51604212293` remained in progress at the last inspection. API CI had web and Windows 3.12 jobs in progress, with other jobs queued; Security had CodeQL in progress and remaining jobs queued.
 - PR #371 exact-head API CI and Security jobs were pending with zero jobs returned; Desktop Release had Linux packaging passed, Windows in progress and macOS queued.
 - PRs #385, #387 and #388 remain open, draft and unmerged. Passing exact-head checks do not close the corresponding security acceptance issues or establish production readiness.
+
+### Global research refresh — 2026-12-24
+
+Newly checked primary guidance reinforces the existing ODEI architecture:
+- OWASP AI Agent Security guidance emphasizes least privilege, independent policy enforcement, exact-action approvals, short-lived authorization, replay protection, fail-closed behavior, bounded loops, and independent adversarial testing.
+- OWASP MCP Security guidance emphasizes explicit consent, full argument previews, tool-definition pinning and change detection, server vetting, execution-time authorization, output minimization, and central audit logging.
+- OWASP DevSecOps AI Agent/MCP guidance adds independently enforced pre-execution checks, managed policy that agents cannot edit, network egress restrictions, short-lived task identities, and logs outside agent control.
+- "From Tasks to Projects: Long-Horizon Software Engineering Agents" (Dec 14 2026) finds that agent performance degrades when subsequent work builds on its own prior changes; conversation history alone does not resolve this. It motivates retained-functionality and active-requirement conformance tracking.
+- E2E-SWE (Sep 29 2026) evaluates 186 whole-repository generation tasks across 11 languages and reports substantial headroom, supporting independent hidden acceptance suites rather than self-reported agent success.
+
+Architecture implications: preserve an independently enforced authorization boundary; bind approvals to exact normalized actions and single-use dispatch; keep MCP server/tool versions pinned; record obligations and retained functionality across tasks; and measure outcomes with independent tests. These are research inputs, not evidence that every corresponding ODEI capability is implemented.
