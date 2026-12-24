@@ -368,3 +368,13 @@ Head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
 - Security Scanning \`51594825409\`: queued.
 - API CI \`51594825545\`: queued.
 - The latter two checks have not completed. No exact-head all-green claim is made.
+
+
+### MCP canonicalization lint correction — PR #383
+
+The prior exact-head API CI run \`51593905003\` failed in the Ruff lint step on \`mcp_gateway.py:80\` (FURB188: use \`str.removesuffix()\`). This was a lint-only failure, not a hostname validation test failure.
+- Fixed the expression without changing the validation order or accepted hostname semantics.
+- Fix commit: \`ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b\`.
+- New push API CI run: \`51595594277\`, queued.
+- New push Security Scanning run: \`51595594354\`, queued.
+- No exact-head pass is claimed until both workflows finish.
