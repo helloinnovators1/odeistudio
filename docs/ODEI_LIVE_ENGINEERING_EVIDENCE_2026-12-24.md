@@ -554,3 +554,15 @@ At exact head `cc194947c9e52e002efbc8363c0cafd522b950f2`:
 - API Container Build: build-and-smoke passed.
 - Security Scanning: all five jobs now materialized and queued.
 No full API CI or Security Scanning pass is claimed yet.
+
+
+### PR #390 exact-head validation completed — 2026-12-24
+At source head `cc194947c9e52e002efbc8363c0cafd522b950f2`, the latest GitHub Actions inspection confirms:
+- API Container Build run `51608052872`: completed successfully.
+- Security Scanning run `51608052911`: all five jobs completed successfully (Python, web and desktop dependency audits, CodeQL, secret scanning).
+- API CI run `51608053002`: all eight jobs completed successfully, including Ubuntu and Windows Python 3.10/3.12, MongoDB replica-set integration, web/browser E2E, desktop security and production-smoke compatibility.
+
+This is a complete exact-head workflow pass for PR #390. PR #390 remains open and Draft; checks passing do not merge it or establish production acceptance. The PR still requires review and protected-branch merge policy. The scan hardening intentionally fails closed on root/nested enumeration, iterator and entry metadata errors, and preserves the last complete index when a refresh fails.
+
+### Current documentation evidence refresh
+The live engineering ledger records exact-head results for PR #390. The module catalogue remains 4 foundational, 25 partial and 1 planned; this classification is not a production-readiness claim. Production MongoDB, credential rotation, API/ODID/worker provisioning and the NEXUS approval-to-write execution gate remain separate release blockers.
