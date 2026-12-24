@@ -255,3 +255,32 @@ All changes are on reviewable branches. No production traffic, protected-main me
 ### Validation boundary
 
 All listed PRs are feature branches and remain subject to review, merge requirements and fresh mainline validation. Passing CI applies only to the exact commit tested. No production deployment, database mutation, protected-main merge or NEXUS write-tool activation occurred in this continuation.
+## Latest repository inspection — 2026-12-24 (follow-up)
+
+### Research/catalogue PR current state
+
+- PR #371 head is `725ee692860defeb8c7fbf842e295a0d5e2f61f2`, open, draft, mergeable and unmerged. It changes 11 files and carries 118 commits relative to its branch history.
+- Exact-head API CI run `51593432067` and Security Scanning run `51593432048` are cancelled; Desktop Release run `51593432017` is queued.
+- An attempted GitHub rerun of the cancelled API CI and Security Scanning runs was rejected with HTTP 403 (`This workflow run cannot be retried`). No successful rerun is claimed. A fresh push/commit or authorized Actions workflow dispatch is needed to obtain new checks.
+
+### Open acceptance issue inventory (13 issues)
+
+- #195 dependency-gated execution-run dispatch.
+- #87 durable multi-file Companion transactions and crash recovery.
+- #86 project-scoped repository indexing and code intelligence.
+- #269 investigate Actions runs pending with zero jobs.
+- #88 governed NEXUS tool loop and automated verification/repair.
+- #175 remediate vulnerable DOMPurify dependency chain.
+- #84 unblock production deployment and ODID/API provisioning.
+- #265 verify and harden production MongoDB readiness before traffic cutover.
+- #64 browser E2E, accessibility and responsive visual regression.
+- #90 isolated browser automation, MCP integrations and event-driven agents.
+- #89 parallel agents, worktrees, durable jobs and resumable sessions.
+- #170 project deletion, Companion lease and GridFS recovery acceptance.
+- #63 protected-main reviews and required CI/security checks.
+
+These issues remain open in the latest repository search. This list is an acceptance ledger, not a claim that each issue is assigned or being executed concurrently.
+
+### Operational boundary
+
+No protected-main merge, production traffic change, database mutation, credential rotation or NEXUS write-tool activation occurred during this inspection. Feature-branch workflow evidence applies only to the exact commit tested.
