@@ -7,6 +7,8 @@ from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
     load_mcp_servers,
+    _strict_tool_schema,
+    _validate_tool_arguments,
 )
 
 
@@ -285,3 +287,47 @@ def test_mcp_gateway_rejects_non_canonical_json_arguments_before_network_dispatc
         )
     assert calls == []
     client.close()
+
+
+def test_mcp_schema_keeps_optional_primitive_properties():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            "include_archived": {"type": "boolean"},
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    })
+    assert set(schema["properties"]) == {"query", "limit", "include_archived"}
+    _validate_tool_arguments({"query": "docs", "limit": 5, "include_archived": False}, schema)
+    _validate_tool_arguments({"query": "docs"}, schema)
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"query": {"type": "string", "pattern": ".*"}}},
+    {"type": "object", "properties": {"query": {"type": "string", "format": "uri"}}},
+    {"type": "object", "properties": {"query": {"type": "string"}}, "unevaluatedProperties": False},
+    {"type": "object", "properties": {"query": {"type": "string"}}, "additionalProperties": True},
+])
+def test_mcp_schema_rejects_unenforced_keywords(schema):
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema(schema)
+
+
+@pytest.mark.parametrize("arguments", [
+    {"query": "docs", "unexpected": "value"},
+    {},
+    {"query": 42},
+    {"query": ""},
+    {"query": "x" * 101},
+])
+def test_mcp_dispatch_schema_rejects_invalid_arguments(arguments):
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "required": ["query"],
+    })
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments(arguments, schema)
