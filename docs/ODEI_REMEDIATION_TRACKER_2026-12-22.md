@@ -842,3 +842,14 @@ Commits:
 - Regression tests: `c77fa87febd6d18d781bdd3aaac7e220faa456c0`
 
 PR #380 now points to `c77fa87febd6d18d781bdd3aaac7e220faa456c0`. The PR remains open/draft/unmerged. No workflow run was returned for this new head at the time of this update; do not claim the tests passed until CI reports the result. This is a bounded Companion journal hardening increment, not completion of the full multi-file transaction/recovery acceptance issue.
+
+
+## PR #380 CI feedback and correction — 2026-12-24
+
+The first CI run for the Companion journal hardening change exposed Ruff TRY004 on the receipt-type validation branch. The implementation was corrected to raise `TypeError` for a non-dict receipt, and the regression test now expects `TypeError` for wrong receipt types while retaining `ValueError` for malformed/non-finite JSON values.
+
+Correction commits:
+- `f5d7b5913fc9b75e75072216daf759c8e524f47e` — use TypeError for invalid receipt type.
+- `d51dd1a963251bc5e9def8137c83adc5056cd188` — align regression test with the type contract.
+
+The latest PR #380 head is `d51dd1a963251bc5e9def8137c83adc5056cd188`. The earlier run at `c77fa87febd6d18d781bdd3aaac7e220faa456c0` had successful API Container Build and MongoDB integration, but Ruff failed in all four Python test matrix jobs on the same TRY004 finding; CodeQL was still running at the time inspected. No workflow run was returned for the corrected head at the time of this note. Verification is therefore pending, not green.
