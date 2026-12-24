@@ -449,3 +449,37 @@ A connected repository search on 2026-12-24 returned 13 open issues: #195 (depen
 ### Status discipline
 
 The 30-module catalogue remains 4 built foundations, 24 partial and 2 planned. No module status is upgraded by these workflow results. Production remains NO-GO until identity, database, execution authorization, isolation, recovery, monitoring, browser, desktop, backup/restore and rollback gates are accepted. This refresh is a point-in-time evidence record; it does not assert that all defects have been found.
+
+
+## Global research delta — 2026-12-24: specification-first and end-to-end agent evaluation
+
+New benchmark and survey evidence strengthens the need for whole-repository and multi-step acceptance rather than isolated patch tests.
+
+### New research to track
+
+- **SpecBench (2026-12-08):** 150 specification-driven repository-generation tasks across five languages, evaluated through 16,597 tests and capability-level functional completion. Its findings highlight cross-component hand-off errors: code can exist while behavior remains wrong. ODEI implication: acceptance criteria must be decomposed into independently testable capabilities and integration hand-offs; a passing local unit test is not sufficient.
+- **E2E-SWE (2026-09-29):** 186 end-to-end repository-generation tasks across 11 languages. ODEI implication: include clean-workspace, installability, hidden acceptance tests and whole-application behavior in M28/M29 evaluations.
+- **Multi-step SWE (2026-11-04):** 69 chains of 5–15 dependent tasks over evolving codebases. ODEI implication: retain regression obligations across sessions and test recovery after each accepted change.
+- **RoadmapBench (2026-05-15):** 115 multi-target upgrade tasks across 17 repositories and five languages. ODEI implication: benchmark multi-file upgrades and dependency-aware change plans, not only single issue fixes.
+- **Long-Horizon Software Engineering Agents survey (2026):** emphasizes accumulated project state and the transition from isolated tasks to continuing projects. ODEI implication: durable memory must be grounded in repository state, decisions, tests and artifacts, not only chat transcripts.
+- **Terminal-Bench 4.1 and harness comparisons:** compare agent+model+harness configurations under the same task, verifier and cost budget. ODEI implication: report harness version, tool permissions, model, budget, environment and verifier alongside every score.
+
+### Required ODEI evaluation tracks
+
+1. Specification-to-capability completeness (M05, M28, M29).
+2. End-to-end clean repository generation (M13, M14, M15).
+3. Long-horizon sequential changes and regression retention (M10, M14, M17, M28).
+4. Multi-repository / multi-language upgrades (M13, M17, M28).
+5. Terminal and desktop workflows with observable side effects (M24, M27, M29).
+6. Security and governance invariants: unauthorized tool calls must be rejected, approval consumption must be atomic and one-use, tenant boundaries must hold, and recovery must not duplicate side effects (M02, M03, M08, M10, M14, M15).
+
+### Evaluation protocol
+
+Freeze the source commit, task specification, model, harness, tool schemas, policy version, environment image, resource budget and verifier version. Record per-capability outcomes, test evidence, patch quality, regressions, policy denials, cost, latency and recovery. Use deterministic tests for correctness and security; human review supplements but does not replace executable acceptance.
+
+### Repository status at the time of this update
+
+- PR #381 head 3b29d193dcc4ffda155d1a915ca644b0761ea81e: API CI, Security Scanning and Windows/Linux/macOS Desktop Release all passed.
+- PR #371 head 7174895da89323df2aacfe41d720beca3df0f93c: API CI and Security Scanning passed; Windows and Linux packaging passed; macOS job remained queued at last check.
+- PR #367 head 4b3221f698c0f1b60677daad3e5de659c69230fe: Security Scanning passed all five jobs.
+- These PRs are still open/unmerged. CI evidence does not imply production acceptance.
