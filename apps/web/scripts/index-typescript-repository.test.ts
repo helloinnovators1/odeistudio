@@ -55,6 +55,22 @@ describe("indexTypescriptRepository", () => {
     }));
   });
 
+  it("rejects a workspace root reached through a symbolic-link ancestor", () => {
+    const root = workspace();
+    const parent = path.dirname(root);
+    const linkedParent = path.join(os.tmpdir(), `odei-ts-parent-link-${process.pid}-${Date.now()}`);
+    try {
+      fs.symlinkSync(parent, linkedParent, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      return;
+    }
+    const linkedRoot = path.join(linkedParent, path.basename(root));
+    expect(() => indexTypescriptRepository(linkedRoot)).toThrow(
+      /cannot contain a symbolic link or junction/i,
+    );
+    fs.rmSync(linkedParent, { recursive: true, force: true });
+  });
+
   it("excludes generated folders and symbolic links and produces content hashes", () => {
     const root = workspace();
     fs.mkdirSync(path.join(root, "node_modules"), { recursive: true });
