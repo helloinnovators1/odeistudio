@@ -1041,3 +1041,26 @@ No green status is claimed. This blocks redirect-based SSRF pivots at the HTTP c
 ### Latest Companion exact-head confirmation
 
 PR #380 head `019384da707ca34b5a4c3b4b3a7eea7162434a39` now has both exact-head API CI `51574222193` and Security Scanning `51574222129` completed successfully. The PR remains open/draft/unmerged and issue #87's full crash/fault-injection and cross-platform transaction acceptance remains open.
+
+
+## Autonomous engineering refresh — MCP initialization redirect boundary
+
+### New source defect and correction
+
+The earlier MCP redirect hardening applied `follow_redirects=False` to the JSON-RPC POST helper, but source inspection found a separate direct HTTP request in the `notifications/initialized` handshake that still inherited the injected client's redirect setting.
+
+Changes on `fix/mcp-tenant-project-scoped-grants-20261222`:
+- `f15d33d470d90cef8e1bf87945a8e84eed08f698`: explicitly disable redirects on the initialization notification request as well.
+- `5f2bbf1d85072158a65d4f9cb087ebd0958f238a`: regression test injects an HTTPX client with redirects enabled, returns a redirect from the initialization notification, and asserts that no second request is made.
+
+Latest PR #370 head: `5f2bbf1d85072158a65d4f9cb087ebd0958f238a`.
+Exact-head push workflows:
+- API CI `51575369708`: pending.
+- Security Scanning `51575369805`: pending.
+No exact-head pass is claimed. Pull-request-event workflow lookup returned no separate runs; push runs are the current visible validation targets.
+
+**Remaining MCP network requirements:** redirect disabling is now applied to both direct HTTP paths. DNS rebinding/TOCTOU protection, connection-time resolved-IP enforcement, deployment egress allowlisting, token audience/Origin validation, and OAuth lifecycle still require explicit acceptance. Static endpoint parsing alone does not prove a hostname resolves to a public IP at connection time.
+
+### Research-to-implementation refresh
+
+Added 24 December research on Multi-step SWE, DeepSWE, E2E-SWE, the 2026 MCP specification, OWASP MCP guidance and least-agency execution policy to the global research document. Key design consequence: maintain durable multi-step acceptance evidence and independent verifiers, and treat connection, discovery and tool invocation as separate consent/security boundaries.
