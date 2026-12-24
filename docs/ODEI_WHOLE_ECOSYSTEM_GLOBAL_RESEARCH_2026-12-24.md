@@ -434,3 +434,8 @@ Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.
 4. Apply redirect-off and destination-IP/egress checks to every HTTP request path, including initialization notifications and injected HTTP clients.
 5. Do not let repository instructions, MCP tool descriptions, annotations or returned content broaden the trusted permission set.
 6. Keep approvals exact-action, actor-bound, short-lived, one-use and independently enforced at the dispatch boundary.
+
+
+### Additional engineering lesson: validate tool arguments at the dispatch boundary
+
+A tool schema shown to a model is not a security boundary. The live MCP gateway must independently validate the actual arguments immediately before sending the request. Required fields, unknown properties, primitive types, numeric/string bounds and enum membership must be checked against the exact discovered and pinned definition. Optional schema properties must be retained rather than silently omitted. This finding was implemented in the MCP gateway and covered by negative and positive regression tests on PR #370 (commits `6701153a` and `85d57a5d`). The validation remains one layer of defense; it does not replace the independent operator grant, tenant/project authorization, user consent, network egress controls or server-side validation.
