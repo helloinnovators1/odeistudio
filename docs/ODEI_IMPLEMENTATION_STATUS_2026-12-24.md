@@ -920,3 +920,30 @@ PR #380 latest inspected head d51dd1a963251bc5e9def8137c83adc5056cd188 has succe
 - Security Scanning: Desktop dependency audit, CodeQL Python/TypeScript, Web dependency audit, Secret scanning and Python dependency audit all succeeded.
 
 The run follows a correction to receipt-type validation and its regression expectation after Ruff TRY004 failed on the previous head. PR #380 remains open/draft/unmerged. These checks do not establish complete multi-file Companion transaction acceptance or production readiness.
+
+
+## Live audit update — 2026-12-24
+
+### Companion receipt regression: exact-head CI failure and correction
+
+The API CI run 51574018671 for PR #380 head `9f424b64f4cc02b74a8649269178e0d9dc998aa6` exposed a regression in the newly tightened receipt reader. Twelve tests failed because the reader treated the legitimate `pending` journal state as an invalid terminal state; the failures reproduced on Ubuntu Python 3.10 and 3.12. The test and lint setup completed; the failing assertion was specifically the pending-state receipt lookup.
+
+Correction committed as `019384da707ca34b5a4c3b4b3a7eea7162434a39`: pending is now accepted as a valid journal lifecycle state while unknown/corrupt states remain fail-closed. This preserves the original recovery invariant: rejecting a malformed finish operation must leave its pending transaction observable and recoverable.
+
+Fresh exact-head workflows for `019384da707ca34b5a4c3b4b3a7eea7162434a39`:
+- API CI run 51574222193 — queued at audit time.
+- Security Scanning run 51574222129 — pending at audit time.
+
+No passing result is claimed for the corrective head until these exact-head workflows complete.
+
+### Global research refresh
+
+The global research report now includes Last Secure Code Benchmark (functional vs secure correctness), OWASP agent/MCP security maturity guidance, Google DeepMind's stateful runtime oversight research, and Uber's repository-specific model/cost evaluation approach. These findings reinforce independent security verification, scoped identities, server pinning, deterministic runtime policy checks, repository-owned benchmarks and cost-per-accepted-task measurement.
+
+### Current delivery boundary
+
+PR #380 remains open/draft/unmerged. Companion work remains a bounded lease/journal hardening slice, not full multi-file transaction acceptance. Continue issue #87's crash/fault-injection, conflict preservation, filesystem edge-case and cross-platform acceptance.
+
+NEXUS write-capable tools remain disabled until durable approval-to-dispatch is integrated into the actual model-tool loop and passes real MongoDB concurrency, crash/restart, exact identity/scope binding and terminal evidence tests. PR #376 persistence work alone is not the complete lifecycle.
+
+Production remains NO-GO pending identity, MongoDB security/restore, worker/sandbox, deployment, browser QA, credential rotation and protected-main acceptance.
