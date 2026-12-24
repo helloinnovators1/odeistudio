@@ -865,3 +865,14 @@ Exact-head GitHub Actions evidence:
 - Security Scanning: success. Desktop dependency audit, CodeQL Python/TypeScript, web dependency audit, secret scanning and Python dependency audit all succeeded.
 
 This resolves the earlier Ruff TRY004 failure at the prior head. It verifies the corrected PR #380 commit against the listed workflows; it does not establish PR merge, complete Companion multi-file transaction acceptance, or production deployment. PR #380 remains open and draft.
+
+
+## Global research and module catalogue refresh — 2026-12-24
+
+The ODEI research catalogue PR #371 was extended with current benchmark findings from RoadmapBench (115 multi-file version-upgrade tasks; 39.1% best reported resolution), Multi-step SWE (69 dependent 5–15-step chains; 18.5% strongest reported solve rate), and LoLBench (100 proposal-to-implementation tasks; file-tree/API-spec context improved resolved rates by 16–22 percentage points in the study). OWASP AI Agent and MCP Security guidance was also added for least agency, host-side execution-time authorization, tool/schema integrity, OAuth audience/Origin validation, centralized audit and redirect/egress controls.
+
+PR #371 documentation commits:
+- `52b6a7a4b966652f25091554e6ec61775c54e298` — extend global research report.
+- `370c2d75b63a46a2a4510a0b8143a5445c1d22ab` — record exact-head PR #380 CI evidence in implementation status.
+
+PR #371 remains open/draft/unmerged. Its earlier exact-head Desktop Release workflow failed while API CI and Security Scanning succeeded; the latest documentation commits require fresh workflow evidence. The prior Desktop Release result must not be represented as passing.
