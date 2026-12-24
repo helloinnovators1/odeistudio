@@ -65,16 +65,20 @@ class McpServerConfig:
             raise ValueError("MCP endpoint is invalid")
         parsed = urlsplit(endpoint)
         hostname = parsed.hostname
-        if not isinstance(hostname, str) or not hostname or hostname.endswith(".."):
+        if not isinstance(hostname, str) or not hostname:
             raise ValueError("MCP endpoint hostname is invalid")
-        # DNS treats a single terminal dot as the absolute form of the same
-        # hostname. Normalize it before checking special-use suffixes; otherwise
-        # localhost. and service.internal. bypass string-suffix checks.
-        normalized_hostname = hostname.rstrip(".").lower()
+        # IDNA maps all DNS dot-equivalent Unicode separators to ASCII dots.
+        # Normalize first, then permit exactly one terminal root dot. Stripping
+        # before IDNA leaves a Unicode terminal separator intact and can bypass
+        # special-use suffix checks (for example, "service.internal。").
         try:
-            normalized_hostname = normalized_hostname.encode("idna").decode("ascii")
+            normalized_hostname = hostname.encode("idna").decode("ascii").lower()
         except UnicodeError as exc:
             raise ValueError("MCP endpoint hostname is invalid") from exc
+        if normalized_hostname.endswith(".."):
+            raise ValueError("MCP endpoint hostname is invalid")
+        if normalized_hostname.endswith("."):
+            normalized_hostname = normalized_hostname[:-1]
         if (
             parsed.scheme != "https" or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.port not in {None, 443}
