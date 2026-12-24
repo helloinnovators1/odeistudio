@@ -676,3 +676,11 @@ The durable approval store and conversation binding do not yet equal an integrat
 ### PR #379 corrective-head CI completion
 
 For corrective head bf3bef0006de7e06e767284965d4a50fb0671e80, all three exact-head workflows have now completed successfully: API CI 11846, API Container Build 3658 and Security Scanning 13435. This confirms the route/runtime conversation_id propagation regression fix on this PR head. PR #379 remains open/draft/unmerged pending independent review and integration acceptance.
+
+
+### Additional cross-ecosystem workstream checks
+
+- PR #314 (global Google Fonts typography system), head 7f2f58982d7573b4b7066c4375ac5abaa028234f: API CI and Security Scanning passed. PR #315 (technical-surface font/token coverage), head f48f8f16d3f472ec5aad371abb4bf7be2ac46b03: API CI and Security Scanning passed. Both remain open/draft; full module-by-module coverage and merge integration remain to be verified.
+- PR #300 (cross-process Companion lease exclusion), head eac93cabc2dba68defd804010ce501ce7eec6a52: API CI, container, security and desktop workflows passed.
+- PR #301 (journal root-key format validation), head 8fd956f85891fec9b4a7d86c3608ef354b210a3f: API CI, container, security and desktop workflows passed.
+- PR #279 (durable provider usage metering) and PR #280 (provider cancellation propagation) had no workflow runs returned for their inspected heads. Do not accept either as validated until exact-head CI is produced.
