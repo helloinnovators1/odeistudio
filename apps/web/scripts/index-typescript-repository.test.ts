@@ -135,7 +135,7 @@ describe("indexTypescriptRepository", () => {
     }
 
     expect(() => indexTypescriptRepository(linkedRoot)).toThrow(
-      /Workspace root cannot be a symbolic link/,
+      /Workspace root cannot contain a symbolic link/,
     );
   });
 
