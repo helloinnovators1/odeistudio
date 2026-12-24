@@ -37,6 +37,7 @@ class ToolApproval:
 
     organization_id: str
     project_id: str
+    conversation_id: str
     actor_issuer: str
     actor_subject: str
     tool_name: str
@@ -238,6 +239,7 @@ class GovernedToolRegistry:
         mode: str,
         organization_id: str,
         project_id: str,
+        conversation_id: str,
         actor_issuer: str,
         actor_subject: str,
         approval_consumer: Callable[[ToolApproval], bool] | None = None,
@@ -245,7 +247,7 @@ class GovernedToolRegistry:
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
             raise ValueError("mode is invalid")
-        for value in (organization_id, project_id, actor_subject):
+        for value in (organization_id, project_id, conversation_id, actor_subject):
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 raise ValueError("tool execution scope is invalid")
         if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
@@ -257,6 +259,7 @@ class GovernedToolRegistry:
         self._mode = mode
         self._organization_id = organization_id
         self._project_id = project_id
+        self._conversation_id = conversation_id
         self._actor_issuer = actor_issuer
         self._actor_subject = actor_subject
         self._approval_consumer = approval_consumer
@@ -327,11 +330,11 @@ class GovernedToolRegistry:
                 raise GovernedToolError("explicit user approval is required")
             expected = (
                 self._organization_id, self._project_id, self._actor_issuer,
-                self._actor_subject, name, digest,
+                self._actor_subject, self._conversation_id, name, digest,
             )
             actual = (
                 approval.organization_id, approval.project_id, approval.actor_issuer,
-                approval.actor_subject, approval.tool_name, approval.arguments_sha256,
+                approval.actor_subject, approval.conversation_id, approval.tool_name, approval.arguments_sha256,
             )
             expiry = approval.expires_at
             approval_id = approval.approval_id
@@ -368,6 +371,7 @@ class GovernedToolRegistry:
         event = {
             "organization_id": self._organization_id,
             "project_id": self._project_id,
+            "conversation_id": self._conversation_id,
             "actor_issuer": self._actor_issuer,
             "actor_subject": self._actor_subject,
             "tool_name": name,
