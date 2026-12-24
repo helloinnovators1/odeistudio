@@ -1589,3 +1589,12 @@ These are research requirements, not claims that the corresponding modules are a
 - Commit: `525c14879080fd12f7357fb8f5e10be39de454a1` on `fix/repository-index-fail-closed-rebased-20261224`.
 - The commit has been pushed to the existing draft PR #390. Exact-head workflow runs were not yet returned at the time of this update; validation is outstanding.
 - This test strengthens fail-closed publication semantics. It does not resolve path-based filesystem TOCTOU races; the indexer must not be described as race-free against concurrent filesystem mutation.
+
+
+## Repository indexer fail-closed follow-up — PR #390
+
+- Added nested-directory-open failure coverage: root-level candidates discovered before a nested `scandir` denial must not become a published partial index.
+- Added entry-metadata failure coverage: if `DirEntry.stat(follow_symlinks=False)` fails, the scan aborts with `RepositoryIndexError` and publishes no revision or searchable content.
+- Nested-scan regression commit: `525c14879080fd12f7357fb8f5e10be39de454a1`.
+- Entry-stat regression commit: `224d14f99a93e0561a2e0fca6a3aa21e55970471`.
+- Both changes are on the existing PR #390 branch. Exact-head CI must be checked against the newest commit before claiming validation.
