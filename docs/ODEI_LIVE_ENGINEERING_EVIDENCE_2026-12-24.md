@@ -627,3 +627,32 @@ PR #390's fail-closed behavior prevents incomplete directory enumeration or entr
 ## Current release boundary
 
 PR #391 and PR #390 are not merged. Protected-main review and required checks remain in force. Production database network restriction, backup/restore verification, credential rotation, production API/ODID/worker provisioning and the NEXUS durable approval-to-dispatch acceptance gate remain blockers. No deployment or production traffic change is claimed.
+
+
+## Global research refresh — agentic engineering and harness security (2026-12-24)
+
+### New literature reviewed
+
+- **From Code Completion to Agentic Development: A Survey of AI Coding Agents, Ecosystems, and Evolving Software Engineering Practice** (2026 survey; literature cutoff 28 February 2026) organizes systems by interaction paradigm, computational architecture, deployment form, orchestration mode and human-oversight mode. It cautions that public evidence supports bounded task execution rather than reliable end-to-end ownership of production development. Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** (survey published December 2026) reports that agents perform markedly worse when continuing on their own earlier work; retaining the conversation alone does not close the gap. It proposes measuring retained functionality and conformance to active requirements. Source: https://longhorizonswe.github.io/
+- **ABC-Bench** evaluates 224 practical backend tasks across 8 languages and 19 frameworks, requiring repository exploration, containerized service instantiation and external end-to-end API tests. Its results show persistent reliability gaps in realistic backend workflows. Source: https://aclanthology.org/2026.findings-acl.1142/
+- **HarnessSecurity-Bench** evaluates 23 tasks across five attack surfaces and finds that enabling auto-approval can substantially increase attack success; it also demonstrates that controls must be tested against alternative paths to protected operations. Source: https://arxiv.org/abs/2610.07639
+- **A focused survey of code agent security: Attacks, defenses, and evaluation** synthesizes 82 studies and identifies chained attacks across tools, memory and supply chain, recommending prevention, detection, containment and recovery coverage. Source: https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- **Agentic Coding in the Wild** characterizes production coding-agent workloads at scale and highlights long-tailed tool/token consumption and context-cache discontinuities across turns. Source: https://www.microsoft.com/en-us/research/publication/agentic-coding-in-the-wild-characterizing-github-copilot-at-production-scale/
+- **NL2Repo-Bench** reports that even the strongest evaluated agents achieve about 40% average test pass rate on long-horizon repository generation, with global coherence and cross-file dependencies remaining difficult. Source: https://proceedings.mlr.press/v306/ding26j.html
+
+### Updated ODEI design and acceptance implications
+
+1. Add retained-functionality and active-obligation regression metrics to every multi-session NEXUS task; conversation recall alone is not sufficient.
+2. Require end-to-end service execution and external API tests for backend changes, not only unit tests or static checks.
+3. Test each security control against alternate tool paths, indirect shell/file operations, MCP tools, skills, memory and agent delegation.
+4. Evaluate auto-approval and reduced-friction modes as security-sensitive policy changes, not harmless UX settings.
+5. Measure agent runtime costs across turns, context compaction and model switches; apply per-task budgets and resumable checkpoints.
+6. Extend agent security acceptance across prevention, detection, containment and recovery, including supply-chain and memory threats.
+7. Keep production ownership and high-impact decisions under explicit human review; benchmark success does not establish permission to deploy or merge.
+
+These findings update the global research programme. They do not represent completed implementation or a security certification.
+
+## Latest workflow recheck — PR #391 (2026-12-24)
+
+At this inspection, PR #391 head remained `438bf7cfb300ce4fa53beae7251615aba40cce68`, Draft/open/mergeable. API CI, Security Scanning and API Container Build were completed successfully. Desktop Release remained queued; its Linux and Windows packaging jobs passed, while macOS packaging remained queued. No all-platform desktop release pass is claimed.
