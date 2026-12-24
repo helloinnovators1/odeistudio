@@ -225,3 +225,16 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - PR #380 head `310fe38741ec015a6c977cf86a1b7e4508096b05`: API CI, Security Scanning and API Container Build all completed successfully. PR remains open/unmerged.
 - PR #371 head `665122f8487f7d1950861aa4bffa4729553f1d3d`: branch is reported mergeable; API CI and Desktop Release queued, Security Scanning pending. PR remains open/unmerged.
 - PRs #383, #384 and #385 retain recorded exact-head success for API CI, Security Scanning and API Container Build. They remain open/unmerged.
+
+
+### Latest work-session commits — 2026-12-24
+
+- PR #383, commit `d0c5b5bea64f6b29c17e962b193eb68955389581`: added regression cases for Unicode DNS dot-equivalent separators (U+3002, U+FF0E, U+FF61) and terminal Unicode separators in MCP endpoint hostnames. The change relies on IDNA normalization already added in the PR. No exact-head workflow result was returned after this commit. This does not implement connection-time DNS/IP pinning or prevent DNS rebinding.
+- PR #315, commit `ee61d6a100c0b75b45f9b4e890f2d41d187600aa`: documented a four-stylesheet Google Fonts token audit. The inspected web CSS files contain shared sans/mono font-family tokens; separately hosted apps and native desktop surfaces remain unaudited. No exact-head workflow result was returned after this documentation commit.
+- PR #371, commit `74d118b207a947c5d96b02c564f75b9b1f8bc8de`: expanded whole-ecosystem research with E2E-SWE, MLOps-Bench, RoadmapBench, Long-Horizon SWE and current OWASP agent/MCP security guidance.
+- PR #371, commit `5a0f0eac298bc32b660a71b92d52a805a2d659d7`: added a current PR-head validation ledger and clarified that queued/in-progress checks are not passes, and that branch checks do not imply merge/deployment.
+- PR #354 latest head `bdd5fdca61c0fd373274199245ffe2c1c506d352`: API CI and Security Scanning were created; at latest job poll MongoDB integration and Ubuntu Python 3.10 passed, while Windows and web jobs were still in progress or queued.
+- PR #385 latest head `9794690f796b6db1d1d3f4c1844dbb0ee6a5b96c`: API CI and container build passed; Security Scanning CodeQL remained in progress.
+- PR #380 latest head `693a49b359e85442209ebc39848af4dfbeb619db`: API CI and Security Scanning passed, along with API Container Build.
+
+All changes are on reviewable branches. No production traffic, protected-main merge or NEXUS write-capability gate was changed.
