@@ -835,3 +835,68 @@ This is the result set from the repository search at the time of the refresh, no
 4. Investigate issue #269 independently; queued or zero-job Actions runs must not be mistaken for code failures or green checks.
 5. Preserve the 4-built / 24-partial / 2-planned logical inventory as a proposal on this documentation branch only. Mainline remains the older merged snapshot until this PR is reviewed and merged.
 6. Do not enable NEXUS write tools, merge stacked security-sensitive PRs, or deploy production from this refresh.
+
+
+## Continued portfolio refresh — exact PR and workflow state
+
+This follow-up confirms the PR state and exact-head Actions state after the research/status documentation commits.
+
+### Current PR state
+
+The following reviewed work remains open, draft and unmerged:
+- #371 ecosystem research and module catalogue.
+- #379 recursive governed schemas and scoped MCP gateway integration.
+- #376 durable governed approval store.
+- #377 dispatch-binding regression tests.
+- #365 web/desktop dependency remediation.
+- #373 node-gyp 13.2 / tar v8 desktop packaging.
+- #355 M28/M29 roadmap specification.
+- #364 approval metadata validation.
+- #370 MCP tenant/project grants.
+- #380 Companion lease hardening.
+- #381 standalone ODEI smoke route.
+- #354 TypeScript compiler indexing.
+- #378 finite-value checkpoint validation.
+- #357 atomic one-use MongoDB approval consumption tests.
+- #314/#315 Google Fonts typography foundation/application.
+- #296 NEXUS worker stop/resume.
+- #264 MAC deployment readiness.
+- #191 MAD rollback telemetry.
+
+### Exact-head Actions refresh
+
+| PR | Head | API CI | Security | Container | Desktop |
+|---:|---|---|---|---|---|
+| #371 | `93fa8a5825765effd40e27c22f74f9a0d503ce87` | in progress | in progress | not returned | queued |
+| #379 | `821dc2bec799a8f652494d53beedb915da6e84c1` | pass | pass | pass | n/a |
+| #365 | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | pass | pass | pass | pass |
+| #373 | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | pass | pass | n/a | pass |
+| #355 | `6e4662f30e17cf17c06b0088450fa7c35b5ebe3c` | pass | fail | n/a | fail |
+| #364 | `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98` | pass | fail | pass | n/a |
+
+The new #371 API CI and Security runs are still in progress and Desktop Release is queued at this observation. No result is inferred from a queued or in-progress run.
+
+### Security-sensitive integration review
+
+PR #379's scoped MCP gateway now:
+- requires explicit operator-owned read-only grants for every exposed tool;
+- scopes each server to configured organization/project pairs;
+- rejects duplicate JSON object keys in operator configuration;
+- rechecks the tenant/project grant when the handler dispatches;
+- rejects non-canonical JSON arguments including NaN/Infinity before network dispatch;
+- passes authenticated organization/project scope from the NEXUS inspection route.
+
+Its gateway tests cover wrong organization/project, dispatch-time scope rejection, duplicate configuration keys and non-canonical argument rejection. These checks do not provide dynamic grant lifecycle/revocation, endpoint DNS/redirect egress defenses, server identity pinning, OAuth audience/Origin validation or durable approval-to-side-effect authorization.
+
+### Mainline versus proposal
+
+The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the older 4-built / 23-partial / 3-planned baseline. The 4-built / 24-partial / 2-planned catalogue remains a proposed classification on PR #371 until it is reviewed and merged. Neither classification implies production readiness.
+
+### Continued engineering actions
+
+1. Await and inspect the new exact-head #371 API, Security and Desktop workflows.
+2. Reconcile #364 with #365/#373 on a single merge candidate and require fresh security and packaging evidence.
+3. Do not present #355 as implemented: it is a roadmap specification, and its recorded security/desktop checks fail.
+4. Continue NEXUS durable approval issuance/continuation/dispatch/recovery design; the green #379 MCP/schema checks do not close issue #88 or #195.
+5. Continue Companion transaction journal work against issue #87 and repository index acceptance against issue #86.
+6. Preserve production NO-GO until issue #265/#84 and the remaining release gates are accepted.
