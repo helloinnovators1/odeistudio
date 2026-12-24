@@ -1421,3 +1421,14 @@ The latest exact-head workflow lookup returned no runs yet. Do not infer success
 - PR #386 head `cc60cd1d913b357e46f7b9498d65c0e30c877993`: API CI, Security Scanning and API Container Build passed.
 
 All listed PRs remain open at this observation. No merge, production deployment or NEXUS write-tool enablement is implied.
+
+### CI follow-up for corrected PR #385 test fixture
+
+A follow-up lookup using the `push` event (rather than only `pull_request`) found exact-head runs for corrected head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`:
+
+- API CI run `51603361145`: pending at observation.
+- Security Scanning run `51603361155`: pending at observation.
+- No API Container Build run was returned for this push event.
+- The prior pull-request event lookup returned no runs.
+
+This corrects the earlier statement that no exact-head workflows had been created: push-triggered runs exist, but are not yet passed. Recheck the PR event and job state before acceptance.
