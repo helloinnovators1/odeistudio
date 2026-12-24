@@ -292,10 +292,19 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if state not in {"committed", "recovered", "conflict"}:
+        if not isinstance(transaction_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", transaction_id) is None:
+            raise ValueError("Transaction ID is invalid")
+        if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
-        if len(receipt_json.encode("utf-8")) > 64 * 1024:
+        if not isinstance(receipt, dict):
+            raise ValueError("Transaction receipt must be a JSON object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Transaction receipt must contain finite JSON values") from exc
+        if len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
