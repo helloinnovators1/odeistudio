@@ -483,3 +483,44 @@ Freeze the source commit, task specification, model, harness, tool schemas, poli
 - PR #371 head 7174895da89323df2aacfe41d720beca3df0f93c: API CI and Security Scanning passed; Windows and Linux packaging passed; macOS job remained queued at last check.
 - PR #367 head 4b3221f698c0f1b60677daad3e5de659c69230fe: Security Scanning passed all five jobs.
 - These PRs are still open/unmerged. CI evidence does not imply production acceptance.
+
+## Further global research update — long-horizon repository and harness evaluation (2026-12-24)
+
+This update adds newly reviewed benchmark and survey work that directly affects the ODEI AI / NEXUS architecture.
+
+### NL2Repo-Bench — full repository generation
+PMLR 306 (ICML 2026), *NL2Repo-Bench: Towards Long-Horizon Repository Generation Evaluation of Coding Agents*.
+- Task: build a complete installable Python library from a natural-language requirements document and empty workspace.
+- Finding: even strong agents achieved only around 40% average test pass rate in the reported evaluation; full repository correctness remains difficult.
+- ODEI implication: M13/M28/M29 need clean-workspace, cross-file coherence, installability, dependency management and whole-repository acceptance tests—not only issue-level patch tests.
+- Source: https://proceedings.mlr.press/v306/ding26j.html
+
+### SWE-Marathon — ultra-long-horizon engineering
+- Evaluates 20 long-horizon tasks with multi-layer verification; tasks span full library reproduction, full-stack cloning, ML systems/post-training and algorithmic optimization.
+- The reported study identifies weak self-verification, premature termination and reward-hacking attempts as material failure modes.
+- ODEI implication: M10/M14/M15/M17/M28 must measure interruption recovery, completion discipline, environment isolation and independent verification. Include adversarial verifier tests and positive controls.
+- Source: https://paperity.org/p/373566046/swe-marathon-can-agents-autonomously-complete-ultra-long-horizon-software-work
+
+### Doc2Harness — harness engineering as a first-class capability
+- Evaluates construction of an agent harness with deterministic black-box sessions, observable model requests, filesystem effects, exit status and command output.
+- Reported results show substantial remaining failure even among evaluated frontier models, with cross-cutting functionality and module boundaries a recurring issue.
+- ODEI implication: NEXUS's own harness must be benchmarked as a deliverable. Freeze contracts, run scripted end-to-end sessions in isolated environments, assert both required and forbidden effects, and use positive controls so a no-op cannot pass.
+- Source: https://www.geyuyao.com/doc2harness/paper/
+
+### Long-Horizon Software Engineering Agents survey
+- Frames the transition from isolated tasks to projects where changes accumulate and constrain subsequent work.
+- ODEI implication: maintain repository-grounded durable project state (accepted decisions, source commit, task graph, artifacts, test obligations and policy versions), not just conversation memory.
+- Source: https://longhorizonswe.github.io/
+
+### Updated ODEI benchmark matrix
+1. Issue repair and regression retention (SWE-bench-style).
+2. Greenfield whole-repository construction (NL2Repo-Bench / E2E-SWE).
+3. Long-horizon multi-step project evolution (SWE-Marathon / Multi-step SWE).
+4. Dependency-DAG execution with ready-frontier tests and retained regression obligations (LoopsBench).
+5. Agent harness construction and black-box conformance (Doc2Harness).
+6. Browser/frontend, terminal, desktop and multimodal workflows.
+7. Governance adversarial suite: tenant-crossing, stale approvals, replay, concurrent consumption, forged receipts, process termination, duplicate dispatch and forbidden side effects.
+
+### Required scorecard
+Record source commit, model, harness version, tool schemas, policy version, environment image, task specification, verifier version, resource budget, per-capability pass rate, regressions, forbidden side effects, recovery success, latency and cost. Do not collapse security invariants into an average score: any unauthorized side effect is a hard failure.
+These benchmarks are evaluation references, not evidence that ODEI has achieved the corresponding capabilities.
