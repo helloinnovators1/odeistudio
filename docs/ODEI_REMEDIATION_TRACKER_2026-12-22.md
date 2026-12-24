@@ -876,3 +876,45 @@ PR #371 documentation commits:
 - `370c2d75b63a46a2a4510a0b8143a5445c1d22ab` — record exact-head PR #380 CI evidence in implementation status.
 
 PR #371 remains open/draft/unmerged. Its earlier exact-head Desktop Release workflow failed while API CI and Security Scanning succeeded; the latest documentation commits require fresh workflow evidence. The prior Desktop Release result must not be represented as passing.
+
+
+## Exact-head refresh — 2026-12-24 (03:12 PT)
+
+This appendix supersedes older workflow statements above only for the exact heads listed here. Pull requests remain open/draft/unmerged; successful feature-branch checks are not protected-main integration or production acceptance.
+
+| PR | Exact head | Returned workflows | Result |
+|---|---|---|---|
+| #371 — module catalogue/global research | `370c2d75b63a46a2a4510a0b8143a5445c1d22ab` | API CI, Security Scanning, Desktop Release | All 3 completed successfully |
+| #380 — Companion lease/journal hardening | `8626cde9b53334691ae6fa377b7444352c72c2d8` | API CI, Security Scanning, API Container Build | All 3 completed successfully |
+| #379 — recursive governed tool schemas and scoped MCP | `36f819972fc579c373e14e6591527bd16ce48513` | API CI, Security Scanning, API Container Build | All 3 completed successfully |
+| #376 — durable approval store | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | API CI, Security Scanning, API Container Build | All 3 completed successfully |
+| #377 — dispatch binding regression tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | API CI, Security Scanning, API Container Build | All 3 completed successfully |
+| #367 — remediation tracker | `40c128dac572d655266980a9d04e2d9425e3f098` | Security Scanning | Success; no API CI or container run was returned for this head |
+
+### Current open acceptance ledger
+
+The latest repository search returned 13 open issues:
+
+- #195 — dependency-gated execution-run dispatch.
+- #87 — durable multi-file Companion transactions and crash recovery.
+- #86 — project-scoped repository indexing and code intelligence.
+- #269 — Actions runs pending with zero jobs; investigate scheduler/runner policy without weakening required checks.
+- #88 — governed NEXUS tool loop and automated verification/repair.
+- #175 — DOMPurify dependency remediation from Monaco.
+- #84 — production API/ODID/Vercel provisioning.
+- #265 — MongoDB production readiness, network restriction, least privilege and restore verification.
+- #64 — authenticated browser E2E, accessibility and responsive visual regression.
+- #90 — isolated browser automation, MCP lifecycle and event-driven agents.
+- #89 — parallel agents, worktrees, durable jobs and resumable sessions.
+- #170 — project deletion, Companion lease and GridFS recovery acceptance.
+- #63 — protected-main review and required-check acceptance.
+
+### Interpretation and gates
+
+- PR #371's fresh exact-head API CI, security and desktop release checks now all succeed. This closes the earlier cancelled macOS packaging result for the *newly queried head*; it does not establish merge or production release.
+- PR #380's latest exact-head API CI, security and container workflows all succeed. Its scope is lease timeout/root-key validation, process-termination release and journal validation; issue #87 remains open for exhaustive crash/fault, idempotency, Windows/POSIX and authenticated approval acceptance.
+- PR #379's checks validate recursive schema and scoped read-only MCP increments; dynamic grant lifecycle, remote server identity/schema pinning, egress/redirect defenses and full approval-to-side-effect authorization remain incomplete.
+- PR #376 and #377 validate durable approval persistence and dispatch-binding test slices. They do not connect trusted approval issuance and atomic consumption to the actual live model-tool dispatch boundary with encrypted continuation and restart-safe side-effect reconciliation.
+- PR #367's returned evidence is Security Scanning success only. Do not label its full workflow matrix green without API CI/container evidence.
+- Keep all NEXUS write-capable tools disabled until the live dispatch authorization, durable continuation/recovery, worker fencing, terminal evidence and independent verification gates pass.
+- Keep production NO-GO pending canonical MongoDB confirmation, restricted network access, backup/restore proof, secret rotation, ODID staging acceptance, isolated workers, authenticated E2E and rollback evidence.
