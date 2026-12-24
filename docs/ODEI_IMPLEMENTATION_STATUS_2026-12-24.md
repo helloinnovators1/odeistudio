@@ -1498,3 +1498,11 @@ Newly checked primary guidance reinforces the existing ODEI architecture:
 - E2E-SWE (Sep 29 2026) evaluates 186 whole-repository generation tasks across 11 languages and reports substantial headroom, supporting independent hidden acceptance suites rather than self-reported agent success.
 
 Architecture implications: preserve an independently enforced authorization boundary; bind approvals to exact normalized actions and single-use dispatch; keep MCP server/tool versions pinned; record obligations and retained functionality across tasks; and measure outcomes with independent tests. These are research inputs, not evidence that every corresponding ODEI capability is implemented.
+
+### Follow-up repository-index integrity fix — 2026-12-24
+
+- PR #389: [fail closed on incomplete directory scans](https://github.com/helloinnovators1/odeistudio/pull/389), branch `fix/repository-index-fail-closed-scan-errors-20261224`.
+- Finding: PR #388 bounded directory traversal, but `_walk()` still silently skipped a directory when `os.scandir` failed, and skipped entries whose no-follow stat failed. The caller could then publish an incomplete replacement index and evict previously indexed files as though the scan had completed.
+- Fix: convert directory-open, directory-iteration and entry-stat failures into `RepositoryIndexError`, preventing publication of a partial index. Added regression coverage that denied root enumeration leaves revision and indexed files unchanged.
+- Latest head observed: `d8b263862e557d3f681057a599f0493eec3e9a00`. CI had not yet appeared in the workflow list at inspection. PR is open/draft and stacked on #388; independent review and exact-head CI remain required.
+- This strengthens completeness semantics but does not eliminate filesystem TOCTOU risks; handle-relative traversal and cross-platform adversarial testing remain separate acceptance work.
