@@ -412,3 +412,12 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - Regression test `test_finish_rejects_receipt_with_lone_surrogate_as_validation_error` verifies the invalid receipt is rejected and the durable transaction remains pending for recovery; no false terminal receipt is written.
 - Commits: implementation `595598913bdee5ca2d65d6bf6d982068c017f5c7`; regression test `7134e6151740b5c49934f09d5afb8a203527b9d5`.
 - At evidence refresh, PR #380's new head had no workflow runs returned yet. The code/test change is committed but not CI-verified. The earlier PR workflow results do not validate this head.
+
+
+### Workflow follow-up poll — 2026-12-24
+
+- PR #383 exact head `ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b`: API CI run `51595604262` completed successfully with all eight jobs passed, including both Ubuntu and Windows Python versions, MongoDB integration, web, desktop security and production smoke. Security Scanning `51595604224` and API Container Build `51595604256` also completed successfully. PR remains draft/open/unmerged.
+- PR #385 exact head `d5e82c0cc69356a2694a208dcca68109d128ba85`: API CI `51594825545`, Security Scanning `51594825409`, and API Container Build `51594825417` all completed successfully. PR remains draft/open/unmerged.
+- PR #380 exact head `7134e6151740b5c49934f09d5afb8a203527b9d5`: three workflows were created (`51596458097` Security Scanning, `51596458102` API CI, `51596458113` API Container Build), but all remained pending and returned no jobs at the latest poll. The Companion receipt UTF-8 regression is committed but not yet CI-verified. This resembles the zero-job scheduling symptom tracked in issue #269; no cause is established.
+- PR #371 exact head `a9a701861bba90bbf5b24d58a9aabf4d82a5d558`: API CI and Security Scanning were pending with no jobs returned; Desktop Release had three packaging jobs queued. PR remains draft/open/unmerged.
+- No merge, production deployment, traffic change, or write-capable NEXUS enablement occurred.
