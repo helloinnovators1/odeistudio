@@ -394,3 +394,13 @@ The workflow scheduler is progressing slowly, so queued jobs are not treated as 
 ### Companion Windows hard-link coverage — follow-up
 
 PR #380 received commit \`7a6157d8db514ecbf07419823baa2bb96a8d1802\`, adding a Windows-only regression that creates two hard-link names for one file, attempts a governed patch through the alias, and verifies rejection, unchanged content under both names, unchanged inode identity, and no pending journal transaction. This complements the POSIX hard-link regression. The PR head was confirmed, but no workflow run for this new commit was returned at the time of recording; the new Windows test is therefore not yet CI-verified.
+
+
+### Exact-head workflow refresh — 2026-12-24 (latest poll)
+
+- PR #380 head `7a6157d8db514ecbf07419823baa2bb96a8d1802`: API Container Build run `51595901354` completed successfully. API CI run `51595901402` is pending and returned no jobs at this poll. Security Scanning run `51595901404`: desktop dependency audit passed; CodeQL and Python dependency audit were in progress; web dependency audit and secret scanning were queued. The new Windows hard-link regression is not yet validated by completed API CI.
+- PR #383 head `ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b`: API Container Build `51595604256` and Security Scanning `51595604224` completed successfully. API CI `51595604262`: web, Ubuntu Python 3.10, MongoDB integration, desktop-security and Windows Python 3.12 passed; Ubuntu Python 3.12 was in progress, Windows Python 3.10 passed, and production smoke was queued. Do not call API CI fully complete until the remaining jobs finish.
+- PR #385 head `d5e82c0cc69356a2694a208dcca68109d128ba85`: API CI `51594825545` completed successfully with all eight jobs; Security Scanning `51594825409` completed successfully with all five jobs; API Container Build `51594825417` completed successfully. These are exact-head passes for the current PR head.
+- PR #371 head `2f73338ef0ac038b52c0757686e9a24c78852890`: API CI, Security Scanning and Desktop Release runs `51595956761`, `51595956707`, and `51595956794` were pending/queued at this poll. Earlier workflow results on older heads do not validate this latest head.
+
+All PRs above remain open and unmerged. Workflow state is a snapshot; pending and queued jobs are not treated as passes. No production traffic, protected-main branch or NEXUS write-tool settings were changed.
