@@ -602,3 +602,28 @@ This update records workflow evidence and open acceptance boundaries only. It do
 6. Measure model routing by task class, secure correctness, reliability, cost and latency on ODEI workloads rather than a single aggregate leaderboard.
 
 These findings are research inputs and design requirements, not claims that the corresponding ODEI modules have already passed implementation acceptance.
+
+
+## Exact-head follow-up — PR #391 Companion journal validation (2026-12-24)
+
+Latest PR head: `438bf7cfb300ce4fa53beae7251615aba40cce68`.
+
+- API CI run `51613526447`: completed successfully.
+- Security Scanning run `51613526517`: completed successfully.
+- API Container Build run `51613526464`: completed successfully.
+- Desktop Release run `51613526408`: Linux packaging passed; Windows packaging passed; macOS packaging remained queued at the latest job-level inspection.
+- PR #391 remains open, Draft, unmerged and mergeable. The exact-head macOS package job is not a pass until it completes.
+
+The latest change centralizes strict lowercase 64-character hexadecimal workspace-root-key validation across journal preparation and lookup boundaries, and adds regression coverage for malformed/noncanonical persisted identities. Existing validation error wording is preserved. The PR also carries dependency remediation changes documented in its patch.
+
+This does not complete issue #87. Multi-file transactional application, durable before-images, atomic ordered commit/rollback, crash recovery and the complete Windows/POSIX fault-injection acceptance matrix remain open. No production write capability is enabled by this work.
+
+## Repository-index hardening — PR #390 latest observation (2026-12-24)
+
+PR #390 remains open and Draft at `cc194947c9e52e002efbc8363c0cafd522b950f2`. Its latest exact-head CI evidence previously recorded API CI 8/8, Security Scanning 5/5 and API Container Build passed. Subsequent workflow inspection recorded delayed job materialization; all five Security Scanning jobs materialized, with Python dependency audit passed while CodeQL was in progress and remaining security jobs queued. API CI had desktop security and Windows Python 3.12 passed, with other matrix/integration/web jobs queued or in progress; container build passed. Do not replace this mixed job-level snapshot with an all-green claim until a fresh exact-head workflow poll confirms completion.
+
+PR #390's fail-closed behavior prevents incomplete directory enumeration or entry metadata failures from publishing a partial repository index and preserves the last complete index. It remains a bounded indexing correctness improvement, not persistent incremental indexing, multilingual code intelligence, tenant-scoped durable storage or semantic retrieval acceptance.
+
+## Current release boundary
+
+PR #391 and PR #390 are not merged. Protected-main review and required checks remain in force. Production database network restriction, backup/restore verification, credential rotation, production API/ODID/worker provisioning and the NEXUS durable approval-to-dispatch acceptance gate remain blockers. No deployment or production traffic change is claimed.
