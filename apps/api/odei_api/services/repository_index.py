@@ -360,6 +360,10 @@ class RepositoryIndex:
             except OSError:
                 skipped += 1
                 continue
+            except RepositoryIndexError:
+                # Resource-limit violations are fatal for this scan. This must
+                # precede ValueError because RepositoryIndexError subclasses it.
+                raise
             except ValueError:
                 # A path can become an out-of-root symlink/reparse target after
                 # discovery. Treat failed containment as an excluded entry.
