@@ -45,6 +45,29 @@ class WorkspaceJournalConflict(WorkspaceJournalError):
     """A pending transaction cannot be safely recovered without overwriting edits."""
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects instead of silently accepting the last duplicate key."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON constant: {value}")
+
+
+def _strict_json_loads(value: str) -> Any:
+    """Parse persisted JSON without duplicate keys or non-standard numeric constants."""
+    return json.loads(
+        value,
+        object_pairs_hook=_reject_duplicate_json_keys,
+        parse_constant=_reject_nonfinite_json_constant,
+    )
+
+
 def default_journal_path() -> Path:
     """Return the per-user companion state path without creating it."""
     if os.name == "nt":
@@ -389,7 +412,7 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                payload = _strict_json_loads(row["payload_json"])
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
                 for entry in payload:
@@ -423,9 +446,6 @@ class DurableWorkspaceJournal:
             return None
         if row["state"] not in {"pending", "committed", "recovered", "conflict"}:
             raise WorkspaceJournalError("Workspace transaction receipt has an invalid state")
-        def reject_nonfinite_constant(value: str) -> None:
-            raise ValueError(f"Non-finite JSON constant: {value}")
-
         try:
             receipt_json = row["receipt_json"]
             if receipt_json is not None and not isinstance(receipt_json, str):
@@ -433,7 +453,7 @@ class DurableWorkspaceJournal:
             if receipt_json is not None and len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
                 raise ValueError("Receipt exceeds its size limit")
             receipt = (
-                json.loads(receipt_json, parse_constant=reject_nonfinite_constant)
+                _strict_json_loads(receipt_json)
                 if receipt_json else None
             )
         except (TypeError, ValueError, UnicodeEncodeError, json.JSONDecodeError) as exc:
