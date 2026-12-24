@@ -111,12 +111,12 @@ class MongoGovernedToolApprovalStore:
 
     async def consume(
         self, *, approval_id: str, organization_id: str, project_id: str,
-        task_id: str, run_id: str, actor_issuer: str, actor_subject: str,
+        conversation_id: str, task_id: str, run_id: str, actor_issuer: str, actor_subject: str,
         tool_name: str, arguments_sha256: str, lease_seconds: int = 60,
     ) -> dict[str, Any] | None:
         self._validate_binding(
             organization_id=organization_id, project_id=project_id,
-            task_id=task_id, run_id=run_id, actor_issuer=actor_issuer,
+            conversation_id=conversation_id, task_id=task_id, run_id=run_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, tool_name=tool_name,
             arguments_sha256=arguments_sha256,
         )
