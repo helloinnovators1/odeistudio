@@ -1208,3 +1208,35 @@ PR #379 remains open/unmerged. Exact-head push workflows observed for commit `0a
 - Security Scanning run `51582004404`: pending.
 
 No green status is claimed. Recheck exact-head jobs and logs before relying on this change. This patch does not close MCP DNS rebinding, connection-time resolved-IP enforcement, deployment egress policy, OAuth audience/Origin checks or dynamic grant lifecycle/revocation.
+
+
+## Live repository and workflow refresh — 2026-12-24 04:10 UTC−08
+
+This refresh records the repository state observed during the latest follow-up. PR metadata was checked against the following exact heads:
+
+| PR | Head SHA | State | Current observation |
+|---:|---|---|---|
+| #370 | `cfd1eda4b645a444f1c7ee6fefef9398f9360577` | Open, unmerged | API CI, container build and security scan completed successfully |
+| #371 | `d12652abbcb0661c9b20f51aa31a4b573eee9211` | Open, unmerged | API CI and security scan pending; desktop release queued |
+| #376 | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | Open, unmerged | API CI, container build and security scan completed successfully |
+| #379 | `0addfd60c8dac90a618329da61109499a9f88624` | Open, unmerged | API CI queued; container build passed; security scan in progress |
+| #380 | `03dd74c77f38a2150bf432819ecc8bcbb3427c70` | Open, unmerged | API CI, container build and security scan completed successfully |
+| #381 | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | Open, unmerged | API CI, security scan and desktop release completed successfully |
+| #365 | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | Open, unmerged | Dependency remediation branch; previous exact-head checks passed, refresh before merge |
+| #373 | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | Open, unmerged | Desktop packaging branch; previous exact-head checks passed, refresh before merge |
+
+A completed workflow is evidence only for the exact commit shown. Queued, pending or in-progress workflows are not passes. None of the above PRs is merged in the observed repository state.
+
+### Active acceptance ledger
+
+The current open issue search returned 13 tracked items: #195 dependency-gated execution; #87 Companion multi-file transactions; #86 repository indexing; #269 Actions runs pending with zero jobs; #88 governed NEXUS tool loop and verification/repair; #175 DOMPurify remediation; #84 production deployment; #265 MongoDB production readiness; #64 browser E2E/accessibility; #90 isolated browser automation and MCP; #89 parallel agents/worktrees; #170 project deletion and Companion/GridFS recovery; and #63 protected-main acceptance.
+
+### Next source-level priorities
+
+1. Keep NEXUS write tools disabled until durable approvals are consumed by the actual model-tool dispatcher and recovery/verification tests pass.
+2. Resolve Companion SQLite lease-file race resistance with platform-specific safe-open semantics and adversarial symlink/reparse tests; do not treat a pre-open path check as race-free.
+3. Enforce MCP endpoint trust at connection time, not only during URL parsing or redirect validation.
+4. Complete repository-index deletion propagation, snapshot provenance and tenant-isolation acceptance.
+5. Reconcile workflow scheduler runs that remain pending with zero jobs without weakening required checks.
+
+This refresh is an evidence snapshot, not a declaration that all 30 modules or every repository file have been exhaustively audited. Production remains NO-GO.
