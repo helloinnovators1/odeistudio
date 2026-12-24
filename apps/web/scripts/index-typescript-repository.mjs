@@ -98,7 +98,17 @@ function declarationName(node) {
 /** Offline TypeScript 6 compiler index; not an authorization boundary. */
 export function indexTypescriptRepository(workspaceRoot) {
   const suppliedRoot = path.resolve(workspaceRoot);
-  if (fs.lstatSync(suppliedRoot).isSymbolicLink()) throw new TypeError("Workspace root cannot be a symbolic link.");
+  // Reject symlinks in every path component, not only the final directory.
+  // Otherwise an apparently ordinary child directory can resolve through a
+  // linked parent into a different workspace tree.
+  const parsedRoot = path.parse(suppliedRoot);
+  let currentPath = parsedRoot.root;
+  for (const component of path.relative(parsedRoot.root, suppliedRoot).split(path.sep).filter(Boolean)) {
+    currentPath = path.join(currentPath, component);
+    if (fs.lstatSync(currentPath).isSymbolicLink()) {
+      throw new TypeError("Workspace root cannot contain a symbolic link.");
+    }
+  }
   const root = fs.realpathSync(suppliedRoot);
   if (!fs.statSync(root).isDirectory()) throw new TypeError("Workspace root must be a directory.");
   const discovered = collectSources(root);
