@@ -232,3 +232,29 @@ The recent open PR list also includes #378 checkpoint canonicalization, #377 dis
 5. Reconcile stacked PR bases and require final exact-head checks before merge.
 6. Bring the canonical README, module catalogue and implementation status onto one reviewed mainline snapshot.
 7. Keep production NO-GO until identity, secrets rotation, MongoDB restore, hardened workers, authenticated E2E, signed desktop, monitoring and rollback evidence are accepted.
+
+## Additional exact-head triage — latest queried pass
+
+### Security and MCP hardening
+
+| PR | Change | API CI | Security | Container | Status |
+|---:|---|---|---|---|---|
+| #363 | Reject non-finite governed tool values | pass | pass | pass | open |
+| #364 | Validate approval expiry and identifier metadata | pass | **fail** | pass | open; security remediation required |
+| #360 | Require operator-owned read-only MCP grants | pass | pass | pass | open |
+| #361 | Reject malformed/duplicate remote MCP catalogues | pass | pass | pass | open |
+| #362 | Reject non-finite MCP schema constraints | pass | pass | pass | open |
+| #354 | TypeScript compiler-based repository indexing | pass | pass | not returned | open |
+| #355 | M28/M29 roadmap/specification | pass | **fail** | Desktop Release **fail** | open; reconcile with successor dependency fixes |
+| #367 | Evidence-based remediation tracker | not returned | pass | not returned | open |
+
+### Triage decisions
+
+- #363 is a useful governed-tool numeric hardening patch; merge only after checking overlap with #364 and #379 and ensuring the recursive validator enforces the exact schema shown to the model.
+- #364 has a failing Security Scanning workflow on its queried head. A review comment requests remediation and reconciliation with #363 rather than competing edits to the same registry file.
+- #360–#362 provide a layered MCP improvement: operator-owned read-only grants, strict remote catalogue indexing and finite numeric schema constraints. These are still partial governance foundations, not proof of full MCP lifecycle security. Continue to require trusted caller identity, tenant/project authorization at invocation, revocation, remote schema drift handling and secret rotation.
+- #354 adds a bounded TypeScript compiler-API indexer and tests, but is stacked on the desktop dependency remediation branch. Preserve that base chain and verify resource caps, path/symlink protections, compiler version behavior and actual NEXUS retrieval integration before calling repository intelligence complete.
+- #355 has failing Security Scanning and Desktop Release workflows. Its M28/M29 content is a roadmap/specification, not the complete runtime agent loop. Its dependency changes overlap successor PRs #365/#373; a review comment requests reconciliation or explicit supersession.
+- #367's tracker is documentation evidence, not runtime implementation.
+
+No merge was performed. All statuses above are exact-head workflow observations from the queried commits.
