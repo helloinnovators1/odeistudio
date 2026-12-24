@@ -471,3 +471,55 @@ Source inspection found a further interface mismatch that must be resolved delib
 The implementation needs an explicit async dispatch boundary (or a carefully designed, tested adapter that does not deadlock or bypass the running event loop), with the trusted API/UI supplying server-derived organization, project, conversation, task, run and actor identities. The same boundary must record durable start/completion/failure evidence and handle uncertain side effects without replay. This is a source-level blocker, not a passing integration.
 
 PR #379 latest head `fac97e048c65159424f78d36e87bfe065af106c6` currently has API CI run 11834 queued and Security Scanning run 13416 pending. No result is inferred until both finish.
+
+
+## Global research and parallel workstream refresh — 2026-12-24
+
+### New long-horizon agent research
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects (2026 survey):** explains why isolated issue resolution is a poor proxy for a coding agent maintaining and evolving a repository over time. It emphasizes accumulated project state, task dependencies, memory, coordination, verification and recovery. https://longhorizonswe.github.io/
+- **Multi-step SWE (November 2026):** 69 task chains, each containing 5–15 dependent software-engineering tasks on a continuously evolving codebase. The paper reports that the strongest evaluated model solved 18.5% of the benchmark, illustrating how difficult persistent project work remains. https://arxiv.org/abs/2611.07166
+- **RoadmapBench (May 2026):** evaluates substantial multi-file, multi-version software evolution rather than isolated fixes. https://arxiv.org/abs/2605.15846
+- **DeepSWE (July 2026):** uses original long-horizon tasks and independently authored verifiers to reduce leakage and inherited-test bias. https://arxiv.org/abs/2607.07946
+- **SWE-Bench Pro V2 (September 2026):** uses a network-restricted agent phase and re-grades changes in pristine environments. Its methodology demonstrates why a clean evaluator and control over external network access matter. https://labs.scale.com/leaderboard/swe_bench_pro_public_v2 and https://arxiv.org/abs/2610.24206
+
+### Updated security guidance
+
+- **OWASP AI Agent Security Cheat Sheet:** requires execution-side authorization outside model context, exact-action approval binding, atomic consumption immediately before execution, least privilege, replay protection, risk-tiered human approval and fail-closed behavior. https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- **OWASP MCP Security Cheat Sheet:** recommends execution-time authorization, tool-definition integrity/pinning, consent for installation and definition changes, untrusted tool-output handling, OAuth audience checks, redirect/egress controls and central auditing. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet
+
+**Updated design consequences for ODEI:** retain a durable project state across task chains; store verifiable task/patch/evidence provenance; run independent checks in clean, isolated environments; restrict agent network access; pin tool schemas; and require the execution service—not the model—to enforce approvals and tenant scope.
+
+### Parallel PR evidence refresh
+
+These are open draft branches, not merged mainline capabilities. CI evidence is tied to the exact head listed.
+
+| PR | Latest head | Exact-head evidence observed | Remaining acceptance |
+|---|---|---|---|
+| #370 MCP tenant/project grants | `2fff2ea084475fefe72eb71362e295b719baf453` | API CI 11743 and Security Scanning 13269 passed | Egress firewall/DNS-rebinding controls, dynamic grant lifecycle, production operator config |
+| #380 Companion lease | `027bb4571ce2e8ce966b429580c8f7da916856a6` | API CI 11779 and Security Scanning 13323 passed | Full transaction fault matrix, recovery and conflict acceptance |
+| #314 Google Fonts foundation | `7f2f58982d7573b4b7066c4375ac5abaa028234f` | API CI 10978 and Security Scanning runs 11847/11853 passed | Merge-base/release compatibility and full product-surface visual review |
+| #315 typography coverage | `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03` | API CI 10982 and Security Scanning 11856 passed | Full module inventory coverage and fallback/accessibility acceptance |
+| #377 dispatch binding tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | Security Scanning 13247 passed | Non-skipping MongoDB replica-set CI and API CI |
+| #375 approval retry safety | `2c19185fa7b6cbdc39f4576c126ebd6f32e2720d` | API CI 11700 and Security Scanning 13168/13172 passed | Cross-process durable authorization and dispatcher integration |
+| #381 standalone smoke route | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | API CI 11789 and Security Scanning 13339 passed | Actual deployment/root-path smoke acceptance |
+| #365 dependency remediation | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | API CI 11618 and Security Scanning runs 12999/13021/13051/13166 passed | Reconcile all dependent PRs and verify final lockfiles |
+| #373 desktop node-gyp/tar compatibility | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | API CI 11693 and Security Scanning 13152 passed | Native Windows/macOS/Linux package builds and signed release |
+
+PR #379 remains open/draft at `fac97e048c65159424f78d36e87bfe065af106c6`; API CI 11834 and Security Scanning 13416 were queued at the latest refresh. Earlier passing runs do not apply to this head. PR #376 remains open/draft at `a538bcd15777e9b46b70c8c37c67f0b776df4a29`, with no exact-head pull-request workflow runs returned.
+
+### MCP tenant authorization source review
+
+PR #370's inspection route invokes project authorization using the authenticated principal before exposing MCP tools. The gateway then captures the organization/project pair in the tool handler and rechecks it at invocation. Its current deployment-owned configuration is a static read-only allowlist, not a complete dynamic grant/revocation service. DNS and network egress enforcement remains an external deployment requirement; hostname parsing alone cannot prevent a permitted public hostname from resolving to a private address later.
+
+### Companion lease acceptance boundary
+
+PR #380 adds finite numeric timeout validation and a spawned-process termination test showing the SQLite OS lock can be acquired again after the holder process exits. This is useful lease evidence, but it does not establish full multi-file journal recovery, native Windows/POSIX parity, or fault injection at every write/rename/fsync boundary.
+
+### Typography acceptance boundary
+
+PRs #314/#315 establish shared Google Fonts tokens and expand technical monospace coverage, including an E2E test for operation when Google Fonts are unavailable. They remain unmerged; the ecosystem-wide requirement is not complete until every web, IDE, NEXUS, desktop, MAC and MAD surface is checked on the final merge base.
+
+### Release operations note
+
+A Vercel bot comment on PR #370 recorded the API deployment quota error `api-deployments-free-per-day` on 2026-12-23. No release should be forced through that limit. Continue repo/CI validation and wait for the available deployment allowance; this is not evidence of a successful deployment.
