@@ -448,7 +448,7 @@ def test_directory_enumeration_errors_fail_closed_without_publishing_partial_ind
     original_scandir = os.scandir
 
     def denied_scandir(path):
-        if Path(path) == tmp_path:
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(tmp_path)):
             raise PermissionError("directory access denied")
         return original_scandir(path)
 
