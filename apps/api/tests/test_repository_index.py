@@ -412,3 +412,15 @@ def test_invalid_resource_limits_are_rejected_before_workspace_access(
     monkeypatch.setattr(Path, "lstat", unexpected_lstat)
     with pytest.raises(ValueError, match="outside the supported range"):
         RepositoryIndex(tmp_path / "not-created", **limits)
+
+
+def test_max_files_limit_bounds_examined_candidates_including_skipped_files(tmp_path):
+    (tmp_path / "binary.dat").write_bytes(b"binary\\x00content")
+    (tmp_path / "safe.txt").write_text("safe content", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path, max_files=1)
+
+    with pytest.raises(RepositoryIndexError, match="configured indexing limits"):
+        index.rebuild_or_update()
+
+    assert index.search("safe content") == []
