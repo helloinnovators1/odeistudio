@@ -1,9 +1,9 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-23):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
+> **Current repository state (2026-12-23):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 25 partial and 1 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
 
 
-**Row-level recount:** 2026-12-23 (30 module rows; 4 built foundations, 24 partial, 2 planned)  
+**Row-level recount:** 2026-12-23 (30 module rows; 4 built foundations, 25 partial, 1 planned)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -12,8 +12,8 @@
 | Status | Modules | Share |
 |---|---:|---:|
 | Built foundation | 4 | 13.3% |
-| Partial / in progress | 24 | 80.0% |
-| Planned / not built | 2 | 6.7% |
+| Partial / in progress | 25 | 83.3% |
+| Planned / not built | 1 | 3.3% |
 | **Total** | **30** | **100%** |
 
 No “built foundation” label implies production-ready.
@@ -49,7 +49,7 @@ No “built foundation” label implies production-ready.
 | M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 merged lifecycle API/console; PR #137 merged bounded read-only fixture preview. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage and the TypeScript indexer branch's browser E2E checks exist; authenticated end-to-end conversation/task/patch/Companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain. |
-| M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
+| M28 | Complete autonomous agent loop: tools, verify, repair, review | Partial | Merged specialist execution bridge (#237, #238), reviewer evidence (#240) and governed Anthropic tool calling (#241) advance the agent runtime. Full authenticated plan-to-owner-acceptance lifecycle, durable approval dispatch, Companion apply, independent verification, bounded repair and crash recovery remain incomplete. |
 | M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
 
@@ -74,7 +74,7 @@ This catalog is the canonical module count/status table. Update it in the same P
 - PR #354 head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI and Security Scanning both completed successfully (8/8 and 5/5 jobs). It remains draft/open/unmerged and does not complete issue #86.
 - PR #346 exact current head: API CI, API Container Build and Security Scanning succeeded. PR #350 exact current head: API CI, API Container Build and Security Scanning succeeded. Both remain draft/open/unmerged and do not complete issue #87.
 - PR #296 remains an unmerged NEXUS continuation implementation. Issue #88 remains open; no live write-capable tool is authorized.
-- The module totals remain 4 built foundations, 24 partial and 2 planned. Passing feature-branch checks do not change these module classifications or establish production readiness.
+- The module totals remain 4 built foundations, 25 partial and 1 planned. Passing feature-branch checks do not change these module classifications or establish production readiness.
 
 
 ### NEXUS concurrency regression evidence — 2026-12-21
@@ -99,7 +99,7 @@ Issue #88 also records a separate feature-stack test-engineer/worker integration
 - PR #351 head `1c80a6bdb17589c934a00b3e50752bd418e8ed46` and PR #353 head `1e92d72a6db840af25b1ddcb8d754882420eb84a`: Security Scanning completed successfully for these documentation commits. The new #351 research commit created during this session is newer and must have its own exact-head checks before any green claim.
 - PR #355 head `023159d12a8d547b7ffe4992b298504a47ab8e7c`: Security Scanning failed in Web dependency audit. `npm audit --audit-level=high` reports DOMPurify `<=3.4.18` pulled by the inherited Monaco Editor dependency, including GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. PR #328 contains a remediation branch but is not merged; do not call #355 security-green until the base/dependency state is remediated and exact-head scanning passes.
 
-All listed PRs remain draft/open/unmerged at the time of this audit. Passing feature-branch workflows do not constitute protected-main merge or production acceptance. The catalog remains 4 built foundations, 24 partial and 2 planned.
+All listed PRs remain draft/open/unmerged at the time of this audit. Passing feature-branch workflows do not constitute protected-main merge or production acceptance. The catalog remains 4 built foundations, 25 partial and 1 planned.
 
 
 ### NEXUS live-dispatch source recheck — 2026-12-21
@@ -140,12 +140,12 @@ PR #360 additionally rejects duplicate JSON object keys with a strict `object_pa
 
 ### Count and release rule
 
-The canonical totals remain **4 built foundations, 24 partial and 2 planned**. No open PR, passing feature-branch check or documentation update is counted as a merged implementation. Production release remains **NO-GO** pending ODID/MongoDB acceptance, live NEXUS governed dispatch and recovery, worker isolation, provider integrations, browser/desktop acceptance, monitoring/backup/rollback and branch protection.
+The canonical totals remain **4 built foundations, 25 partial and 1 planned**. No open PR, passing feature-branch check or documentation update is counted as a merged implementation. Production release remains **NO-GO** pending ODID/MongoDB acceptance, live NEXUS governed dispatch and recovery, worker isolation, provider integrations, browser/desktop acceptance, monitoring/backup/rollback and branch protection.
 
 
 ## Exact-head engineering refresh — 2026-12-22 (unmerged branches)
 
-The module totals remain **4 built foundations, 24 partial and 2 planned**. The following evidence is newer than the prior table and does not change mainline status:
+The module totals remain **4 built foundations, 25 partial and 1 planned**. The following evidence is newer than the prior table and does not change mainline status:
 
 - **PR #360 — MCP local read-only capability grants**, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI run [51032549706](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549706), API Container Build [51032549783](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549783), and Security Scanning [51032549674](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549674) completed successfully. Desktop Release [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) was still running at inspection: Linux packaging passed, Windows native PTY rebuild was in progress, and macOS packaging was queued. Do not mark the workflow fully green until all platform jobs finish.
 - **PR #363 — governed NEXUS numeric validation**, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI [51030552938](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552938), Desktop Release [51030552960](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552960), API Container Build [51030552820](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552820), and Security Scanning [51030553611](https://github.com/helloinnovators1/odeistudio/actions/runs/51030553611) completed successfully. The change rejects non-finite governed arguments/schema values and validates size constraints. It does not connect the durable approval consumer to the live NEXUS model-tool loop.
@@ -164,7 +164,7 @@ The module-status PR #353 head is `99e2b654f356e4695fab9d376dc7ad3500e90d83`; Gi
 
 ## Exact-head status refresh — 2026-12-22 (continued session)
 
-This addendum records the connected-repository refresh performed on 2026-12-22. It does not change the module counts: all listed implementation work remains on open, unmerged PRs, so the inventory remains 4 built foundations, 24 partial and 2 planned.
+This addendum records the connected-repository refresh performed on 2026-12-22. It does not change the module counts: all listed implementation work remains on open, unmerged PRs, so the inventory remains 4 built foundations, 25 partial and 1 planned.
 
 - PR #351 head `c57b7a8fddfd9f02558a3191942515f17d4de16f`: API CI run 51033752761 and Security Scanning run 51033752775 completed successfully. PR remains draft/open/unmerged.
 - PR #353 head `1bea3d17c81df22c6b869c4753912e42f13056ae`: API CI run 51033507099 and Security Scanning run 51033507066 completed successfully. PR remains draft/open/unmerged.
@@ -186,7 +186,7 @@ PR #364 exact head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI and API Co
 - Follow-up commit `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` makes the tar-v8 compatibility patch conditional: it patches only the exact known legacy layout, treats a fully unfamiliar upstream layout as not requiring that legacy patch, and still fails closed for a partially matching layout. Exact-head API CI and Security Scanning are pending; Desktop Release must be re-run and pass on all supported platforms before packaging is accepted.
 - PR #365 remains open/draft/unmerged and GitHub reported it non-mergeable at the latest metadata refresh. Do not infer merge readiness from the passing security scan. Resolve the base conflict and complete exact-head checks before review/merge.
 - PR #360 Desktop Release run 51032549838 now has Windows and Linux packaging passed; the macOS job 157579865077 remains queued. The desktop matrix is therefore not fully accepted.
-- PR #351 and #353 remain draft/open/unmerged. Their documentation does not change mainline module counts. Canonical status remains 4 built foundations, 24 partial and 2 planned.
+- PR #351 and #353 remain draft/open/unmerged. Their documentation does not change mainline module counts. Canonical status remains 4 built foundations, 25 partial and 1 planned.
 
 No production deployment, production configuration change, or NEXUS write-capability enablement is represented by this refresh.
 
@@ -268,7 +268,7 @@ A passing feature-branch workflow is not proof of merged implementation or produ
 
 ## Exact-head and source reconciliation — 2026-12-23
 
-The 30-module count remains **4 built foundations, 24 partial and 2 planned**. None of the feature branches below changes a module's mainline classification until merged and independently accepted.
+The 30-module count remains **4 built foundations, 25 partial and 1 planned**. None of the feature branches below changes a module's mainline classification until merged and independently accepted.
 
 | PR | Latest inspected head | Current evidence | Classification impact |
 |---|---|---|---|
@@ -378,7 +378,7 @@ This section supersedes earlier workflow-status notes above where the same pull 
 
 ### Current implementation and production boundaries
 
-- The module catalogue remains 4 built foundations, 24 partial and 2 planned. Open PRs and green feature-branch checks do not increase the built count.
+- The module catalogue remains 4 built foundations, 25 partial and 1 planned. Open PRs and green feature-branch checks do not increase the built count.
 - NEXUS write-capable tools remain disabled until the complete authenticated approval-to-dispatch lifecycle, durable continuation/recovery, independent side-effect verification and security/fault-injection acceptance are integrated and proven.
 - Production remains NO-GO pending confirmation of the canonical Atlas target, verified backup/restore and migrations, transaction-capable topology, narrowed network/database access, and verified API/ODID/worker configuration. Do not seed or mutate an uncertain production database.
 - Desktop Release PR validation proves packaging jobs only; it is not a signed public release or production deployment.
@@ -418,7 +418,7 @@ This section records a fresh connected-source recheck. These are branch-level fa
 
 ### Status accounting rule
 
-The canonical inventory remains 30 modules: 4 built foundations, 24 partial and 2 planned. No module status is upgraded by a draft PR, a documentation change, or a passing feature-branch workflow. Every new code head must be checked at its exact SHA; production acceptance requires a separate staged operational proof.
+The canonical inventory remains 30 modules: 4 built foundations, 25 partial and 1 planned. No module status is upgraded by a draft PR, a documentation change, or a passing feature-branch workflow. Every new code head must be checked at its exact SHA; production acceptance requires a separate staged operational proof.
 
 
 ## Connected repository recheck — 2026-12-23 (current PR heads; not mainline)
@@ -481,7 +481,7 @@ PR #371 exact head `d2a69105a5af355c1e676ed80abbc30f5a999d53`:
 - Issue #170: project deletion remains disabled pending execution drain, Companion write barriers, snapshot/GridFS recovery, audit atomicity and tenant-isolation fault tests.
 - Issue #63: protected-main review and required-check enforcement must be demonstrated; do not bypass branch protection.
 
-The canonical inventory remains **30 modules: 4 built foundations, 24 partial and 2 planned**. Open PRs and green feature-branch checks are not counted as merged/mainline or production-accepted capabilities.
+The canonical inventory remains **30 modules: 4 built foundations, 25 partial and 1 planned**. Open PRs and green feature-branch checks are not counted as merged/mainline or production-accepted capabilities.
 
 
 
@@ -587,7 +587,7 @@ The connected repository search returned 13 open issues. Keep each open until it
 - #170 — project deletion lifecycle, Companion lease and GridFS recovery.
 - #63 — protected main with required reviews and CI/security checks.
 
-The issue list is a point-in-time repository search, not a claim that these are the only possible defects. Continue code, workflow, security, dependency, UX and operational audits. The module count remains 4 built foundations, 24 partial and 2 planned; production readiness remains NO-GO.
+The issue list is a point-in-time repository search, not a claim that these are the only possible defects. Continue code, workflow, security, dependency, UX and operational audits. The module count remains 4 built foundations, 25 partial and 1 planned; production readiness remains NO-GO.
 
 
 ## Latest exact-head CI refresh — 2026-12-24 05:30 UTC
