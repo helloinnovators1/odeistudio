@@ -201,3 +201,14 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - PR #371 exact head 596bae57fd21da5e2b3ac0a8130ff8898e681860: API CI run 51587513666 passed; Security Scanning run 51587513653 passed; Desktop Release run 51587513654 queued. PR remains open/unmerged.
 - Repository-index issue #86 already documents incremental update and deletion propagation in its existing service; outstanding acceptance remains language-aware parsing, references/dependency graph, exclusions, measured retrieval quality, authenticated UI provenance and integration/security coverage. No duplicate implementation claim is made here.
 - Companion issue #87 remains open: multi-file transactions require durable before-images, ordered commit/rollback, crash recovery and fault injection beyond the current journal/path-guard foundations.
+
+
+### Merged NEXUS implementation and current PR #380 validation refresh — 2026-12-24
+- PR #237 (`abb56dd25b590e80ae2dd68ec2e806da839b8933`): closed/merged; API CI, Security Scanning and API Container Build passed. Adds owner-approved, immutable snapshot/plan-step-bound test-engineer run binding.
+- PR #238 (`f36237ec3cae8f6c80320a1963c5f60dcbd6b2c4`): closed/merged; API CI, Security Scanning and API Container Build passed. Adds isolated approved specialist execution-worker bridge.
+- PR #240 (`d48b9acdd997e602a416957d7bf522042378f70d`): closed/merged; API CI, Security Scanning, API Container Build and Desktop Release passed. Reviewer evidence is filtered to eligible same-task/same-snapshot test-engineer run IDs with bounded selection.
+- PR #241 (`57a2bda1e49d84440af58697bd0af9576db2a6cc`): closed/merged; API CI, Security Scanning and API Container Build passed. Adds governed tool calling on Anthropic routes.
+- PR #219 (`c00c5586f694e5daa3162d957772ab50413cc5bc`): closed/merged; API CI, Security Scanning, API Container Build and Desktop Release passed. Propagates disconnect cancellation into streaming provider calls with timeout bounds.
+- These merged increments justify reclassifying M28 from Planned to Partial. They do not close issue #88 or prove the full plan -> approval -> worker -> proposal -> owner-approved Companion apply -> fresh snapshot -> verify -> repair -> owner acceptance lifecycle.
+- PR #380 exact head `310fe38741ec015a6c977cf86a1b7e4508096b05`: API CI run `51588220906` passed; Security Scanning run `51588220697` passed; API Container Build run `51588220840` passed. PR remains open, mergeable and unmerged.
+- PR #371 documentation branch was updated in this session; after sequential documentation commits, re-query its exact head and workflows before treating any checks as current. The docs PR remains open/unmerged.
