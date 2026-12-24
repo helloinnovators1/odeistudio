@@ -77,8 +77,7 @@ class McpServerConfig:
             raise ValueError("MCP endpoint hostname is invalid") from exc
         if normalized_hostname.endswith(".."):
             raise ValueError("MCP endpoint hostname is invalid")
-        if normalized_hostname.endswith("."):
-            normalized_hostname = normalized_hostname[:-1]
+        normalized_hostname = normalized_hostname.removesuffix(".")
         if (
             parsed.scheme != "https" or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.port not in {None, 443}
