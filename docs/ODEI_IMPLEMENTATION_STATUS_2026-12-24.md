@@ -340,3 +340,37 @@ A focused code change was committed to the existing PR #379 head branch `fix/nex
 This is a proposed fix on an unmerged PR branch, not a verified passing change. The connector returned no workflow runs for exact head `7f705b2f7b83f72e412a45827110c3059fad5da8`; tests have not been run in this session. Review for compatibility with all registered tool schemas and execute the full API/security suite before merge.
 
 This patch does not fix durable approval-to-live-dispatch integration, conversation binding, MongoDB replica-set concurrency or production readiness.
+
+
+## Additional runtime remediation — 2026-12-24
+
+### PR #376: durable approval conversation binding
+
+Source review identified that the approval store bound organization, project, task, run, actor, tool and argument digest but did not bind the approval to a conversation. This is now addressed on the PR #376 branch:
+
+- `9aff92eb556cf29f741cf292516e35e541d8fde9`: add required, validated `conversation_id` to the approval binding and persisted document.
+- `83f3da2d70f055095c00bae815c458c2730f9515`: add a regression test rejecting consumption from another conversation.
+- `a538bcd15777e9b46b70c8c37c67f0b776df4a29`: ensure the consume method requires conversation_id, validates it and includes it in the atomic MongoDB match predicate.
+
+The current PR #376 head is `a538bcd15777e9b46b70c8c37c67f0b776df4a29`. No workflow runs were returned for that exact head at audit time. This patch is committed but not test-verified.
+
+A review comment was posted (ID `8024007137`) documenting the change and remaining blockers.
+
+### PR #379: recursive governed schema enforcement
+
+The current exact head remains `7f705b2f7b83f72e412a45827110c3059fad5da8`. Latest workflow lookup:
+- API CI: in progress (run 11812).
+- Security Scanning: in progress (run 13390).
+- API Container Build: completed successfully (run 3650).
+
+The passing container build does not establish that API tests or security scanning passed. The schema changes remain unmerged pending exact-head checks and review.
+
+### Live-dispatch integration remains unproven
+
+The approval-store PR adds the persistence service and recovery worker, but source inspection of its `main.py` patch does not show the service being connected to the actual `run_nexus_agent` model-tool loop. Default-branch code search also returned no matching live dispatcher integration. This is a critical gap: persistence alone does not enforce approval at the point of side effect.
+
+The current approval-store tests use fake collection/session implementations. A true MongoDB replica-set job is still required to demonstrate transaction semantics and concurrent one-winner consumption across processes. Conversation identity must be sourced from trusted server-side conversation state, not a model argument.
+
+### Explicit status
+
+These changes are committed to existing unmerged PR branches. No test result is inferred from a commit, no PR was merged, and no production deployment or write-capability enablement occurred.
