@@ -74,6 +74,8 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="root key"):
         journal.prepare("not-a-root-key", [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare("z" * 64, [_patch("main.py", "old", "new")], ["old"])
     with pytest.raises(ValueError, match="between 1 and 20"):
         journal.prepare("d" * 64, [], [])
 
@@ -486,3 +488,32 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+@pytest.mark.parametrize(
+    "invalid_root_key",
+    [
+        "A" * 64,
+        "g" * 64,
+        "a" * 63 + "!",
+        "é" * 64,
+        None,
+        64,
+    ],
+)
+def test_journal_requires_lowercase_hexadecimal_root_key(tmp_path, invalid_root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(
+            invalid_root_key,
+            [_patch("main.py", "old", "new")],
+            ["old"],
+        )
+
+
+@pytest.mark.parametrize("invalid_root_key", ["", "not-a-root-key", "A" * 64, "g" * 64, None, 64])
+def test_journal_lookup_methods_reject_noncanonical_root_keys(tmp_path, invalid_root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(invalid_root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(invalid_root_key, "transaction-id")
