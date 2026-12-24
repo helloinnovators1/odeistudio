@@ -393,3 +393,46 @@ def test_incomplete_or_non_strict_nested_schemas_are_rejected_at_registration(sc
             name="inspect_manifest", capability="workspace.read",
             schema=schema, handler=lambda _: "ok", approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"x": {"type": "string", "pattern": "^[a-z]+$"}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string", "format": "uri"}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string", "default": "safe"}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "object", "properties": {"y": {"type": "string", "pattern": "x"}}, "required": ["y"], "additionalProperties": False}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "array", "items": {"type": "string", "format": "uri"}}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string", "oneOf": [{"const": "a"}]}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string", "unknownConstraint": True}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"], "additionalProperties": False, "description": "ignored by validator"},
+])
+def test_unsupported_schema_keywords_are_rejected_before_model_exposure(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="unsupported"):
+        registry.register(ToolDefinition(
+            name="inspect_schema", capability="workspace.read",
+            schema=schema, handler=lambda _: "ok", approval_required=False,
+        ))
+    assert registry.schemas() == []
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"x": {"type": "string", "enum": []}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "string", "enum": [1]}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "number", "enum": [float("nan")]}}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {"type": "boolean", "enum": [True, 1]}}, "required": ["x"], "additionalProperties": False},
+])
+def test_invalid_enum_values_are_rejected_at_registration(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum"):
+        registry.register(ToolDefinition(
+            name="inspect_enum", capability="workspace.read",
+            schema=schema, handler=lambda _: "ok", approval_required=False,
+        ))
