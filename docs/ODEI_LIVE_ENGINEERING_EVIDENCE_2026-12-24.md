@@ -378,3 +378,14 @@ The prior exact-head API CI run \`51593905003\` failed in the Ruff lint step on 
 - New push API CI run: \`51595594277\`, queued.
 - New push Security Scanning run: \`51595594354\`, queued.
 - No exact-head pass is claimed until both workflows finish.
+
+
+### Exact-head CI refresh — 2026-12-24 (follow-up)
+
+A fresh poll of the repository workflow jobs established the following:
+
+- PR #385 head \`d5e82c0cc69356a2694a208dcca68109d128ba85\`: API CI run \`51594816992\` completed with all eight jobs successful, including MongoDB integration and all four OS/Python test combinations. Security Scanning run \`51594817052\` had secret scanning and web/desktop dependency audits successful; CodeQL and Python dependency audit remained queued at the time of inspection. API Container Build run \`51594825417\` had previously completed successfully.
+- PR #380 head \`52e6a870930539a03f0f767d6a9132c61aa54412\`: API CI run \`51595192496\` had six jobs successful; Ubuntu Python 3.10 and 3.12 remained queued. Security Scanning run \`51595192509\` had web/Python dependency audits and secret scanning successful; CodeQL and desktop dependency audit remained queued. Do not claim full exact-head CI acceptance yet.
+- PR #383 correction head \`ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b\`: API CI run \`51595594277\` had desktop-security successful, two Windows tests in progress, and remaining jobs queued. Security Scanning run \`51595594354\` had CodeQL in progress and remaining audits queued. No exact-head pass yet.
+
+The workflow scheduler is progressing slowly, so queued jobs are not treated as passed or failed. These results describe the observed job state at the time of this refresh.
