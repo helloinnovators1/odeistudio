@@ -706,3 +706,23 @@ These are branch-head workflow results, not merged-mainline acceptance. Dependen
 - The open durable approval-store work remains a persistence foundation, not the live authorization-to-side-effect boundary. Keep model-visible tools read-only and write-capable tools disabled until conversation-bound atomic consume, process-independent replay prevention, restart reconciliation and independent verification are integrated and tested.
 
 These updates are branch-level engineering evidence only. They do not represent a merge, production deployment, production readiness or completion of the full module acceptance ledger.
+
+
+## Exact-head verification refresh — 2026-12-24 (12:10 PT)
+
+### PR #392 — actual child-process termination coverage
+
+- Latest head: `f2ca139645a8c4859f593cc305e0a5adc010ddb2`.
+- Added `test_subprocess_termination_recovers_native_namespace_mutation`, parameterized over create, update and delete.
+- A child Python process performs the native patch operation and then calls `os._exit(73)` before the batch can write its terminal commit state. The parent asserts the child exit code, confirms the intermediate namespace state, opens a fresh registry and verifies journal recovery restores the original state.
+- This is a genuine process-termination test, unlike the earlier in-process KeyboardInterrupt simulation. It does not simulate power loss or storage-device cache loss.
+- Exact-head runs: API CI `51658590343` queued; Security Scanning `51658590480` queued; API Container Build `51658590368` in progress; Desktop Release `51658590345` queued at the last poll. No result is claimed for the new test until CI completes.
+- The PR description and issue #87 were updated to record the scope and acceptance boundary.
+
+### Desktop compatibility and macOS workflow status
+
+- Prior #392 head `1a98d4794f81247c8600efe60e462c6c189e0314`: API CI, Security Scanning and API Container Build passed. Linux and Windows packaging jobs passed; macOS packaging job `159671812815` was cancelled. The overall Desktop Release workflow therefore failed despite the node-gyp correction working on the two runners that completed.
+- PR #371 documentation head `0ce9bc62b75c8f3513ef584ac94ae7e4c58b09f5`: API CI and Security Scanning passed; Linux and Windows packaging passed; macOS packaging job `159672247597` was cancelled.
+- Cancellation is not evidence of a macOS packaging defect or success. macOS packaging remains unverified on these heads.
+
+No merge, production deployment or production acceptance is implied. PR #392 remains Draft pending exact-head validation and independent review; the full issue #87 acceptance matrix remains open.
