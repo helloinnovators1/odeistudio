@@ -81,6 +81,31 @@ def _validate_transaction_id(transaction_id: str) -> None:
         raise ValueError("Transaction ID is invalid")
 
 
+def _reject_symlinked_path_components(path: str | os.PathLike[str]) -> None:
+    """Reject existing symlink/reparse components before creating or opening state paths.
+
+    This is a static-path guard, not a race-free substitute for descriptor-relative
+    opens. Callers revalidate after directory creation as well.
+    """
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    components = absolute.parts[1:]
+    for index, component in enumerate(components):
+        current = current / component
+        try:
+            metadata = os.lstat(current)
+        except FileNotFoundError:
+            # A missing component means no later descendant can exist yet.
+            break
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        if stat.S_ISLNK(metadata.st_mode) or (
+            os.name == "nt" and getattr(metadata, "st_file_attributes", 0) & reparse_flag
+        ):
+            raise WorkspaceJournalError("State path cannot contain a symbolic link or reparse point")
+        if index < len(components) - 1 and not stat.S_ISDIR(metadata.st_mode):
+            raise WorkspaceJournalError("State path ancestor is not a directory")
+
+
 class DurableWorkspaceLease:
     """Cross-process, crash-released exclusive lease for one selected workspace.
 
@@ -99,11 +124,12 @@ class DurableWorkspaceLease:
             raise ValueError("Workspace lease timeout is invalid")
         self.directory = Path(directory).expanduser()
         self.timeout_seconds = timeout_seconds
+        _reject_symlinked_path_components(self.directory)
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _reject_symlinked_path_components(self.directory)
+        if not self.directory.is_dir():
+            raise WorkspaceJournalError("Workspace lease directory is not safe")
         if os.name != "nt":
-            metadata = os.lstat(self.directory)
-            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-                raise WorkspaceJournalError("Workspace lease directory is not safe")
             os.chmod(self.directory, 0o700)
 
     @contextmanager
@@ -169,11 +195,12 @@ class DurableWorkspaceJournal:
 
     def _prepare_parent(self) -> None:
         parent = self.path.parent
+        _reject_symlinked_path_components(parent)
         parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _reject_symlinked_path_components(parent)
+        if not parent.is_dir():
+            raise WorkspaceJournalError("Journal state directory is not a safe directory")
         if os.name != "nt":
-            metadata = os.lstat(parent)
-            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-                raise WorkspaceJournalError("Journal state directory is not a safe directory")
             os.chmod(parent, 0o700)
         if self.path.is_symlink():
             raise WorkspaceJournalError("Journal database must not be a symbolic link")
