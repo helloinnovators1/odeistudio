@@ -318,7 +318,7 @@ A follow-up top-level review comment was posted on PR #379 (comment ID `80239208
 
 ### Current mainline/documentation divergence
 
-The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the 2026-12-03 / 2026-11-29 snapshot and counts 4 built, 23 partial, 3 planned. The updated 30-row 4/24/2 inventory and 25-domain global research are still proposed on PR #371. Do not present the proposed count as the current mainline count until the PR is merged and the mainline files are reconciled.
+The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the 2026-12-03 / 2026-11-29 snapshot and counts 4 built, 23 partial, 3 planned. The updated 30-row 4/25/1 inventory and 25-domain global research are still proposed on PR #371. Do not present the proposed count as the current mainline count until the PR is merged and the mainline files are reconciled.
 
 ### Critical implementation boundary
 
@@ -833,7 +833,7 @@ This is the result set from the repository search at the time of the refresh, no
 2. Reconcile #364 with #365 and inspect the final combined web/desktop dependency tree; require a fresh audit on the exact merge candidate.
 3. Rebase #355 onto the current desktop packaging/dependency foundation (#373/#365), then run Windows, Linux and macOS packaging plus security checks on the new exact head.
 4. Investigate issue #269 independently; queued or zero-job Actions runs must not be mistaken for code failures or green checks.
-5. Preserve the 4-built / 24-partial / 2-planned logical inventory as a proposal on this documentation branch only. Mainline remains the older merged snapshot until this PR is reviewed and merged.
+5. Preserve the 4-built / 25-partial / 1-planned logical inventory as a proposal on this documentation branch only. Mainline remains the older merged snapshot until this PR is reviewed and merged.
 6. Do not enable NEXUS write tools, merge stacked security-sensitive PRs, or deploy production from this refresh.
 
 
@@ -890,7 +890,7 @@ Its gateway tests cover wrong organization/project, dispatch-time scope rejectio
 
 ### Mainline versus proposal
 
-The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the older 4-built / 23-partial / 3-planned baseline. The 4-built / 24-partial / 2-planned catalogue remains a proposed classification on PR #371 until it is reviewed and merged. Neither classification implies production readiness.
+The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the older 4-built / 23-partial / 3-planned baseline. The 4-built / 25-partial / 1-planned catalogue remains a proposed classification on PR #371 until it is reviewed and merged. Neither classification implies production readiness.
 
 ### Continued engineering actions
 
@@ -1244,7 +1244,7 @@ This refresh is an evidence snapshot, not a declaration that all 30 modules or e
 
 ## Follow-up repository snapshot — 2026-12-24 04:25 local
 
-A fresh repository search returned 13 open tracked acceptance issues and the following active PRs. The module inventory remains 4 built foundations, 24 partial and 2 planned; no open PR is counted as merged implementation.
+A fresh repository search returned 13 open tracked acceptance issues and the following active PRs. The module inventory remains 4 built foundations, 25 partial and 1 planned; no open PR is counted as merged implementation.
 
 ### Current active PR sample
 
