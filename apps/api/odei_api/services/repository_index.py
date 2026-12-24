@@ -202,7 +202,28 @@ class RepositoryIndex:
         max_total_bytes: int = _MAX_TOTAL_BYTES,
     ) -> None:
         supplied = Path(workspace_root)
-        if supplied.is_symlink() or not supplied.is_dir():
+        # Reject symlinks and Windows reparse points in every lexical component,
+        # not only the final directory. Otherwise a trusted-looking child path
+        # can still be reached through a linked parent directory.
+        absolute_supplied = Path(os.path.abspath(supplied))
+        current = Path(absolute_supplied.anchor)
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        try:
+            for component in absolute_supplied.parts[1:]:
+                current = current / component
+                component_info = current.lstat()
+                if (
+                    stat.S_ISLNK(component_info.st_mode)
+                    or getattr(component_info, "st_file_attributes", 0) & reparse_flag
+                ):
+                    raise RepositoryIndexError(
+                        "workspace root cannot contain a symbolic link or reparse point"
+                    )
+        except OSError as exc:
+            raise RepositoryIndexError(
+                "workspace root must be an existing real directory"
+            ) from exc
+        if not supplied.is_dir():
             raise RepositoryIndexError("workspace root must be an existing real directory")
         self.root = supplied.resolve(strict=True)
         root_info = self.root.stat()
