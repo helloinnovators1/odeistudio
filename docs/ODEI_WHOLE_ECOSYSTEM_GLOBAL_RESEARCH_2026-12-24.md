@@ -115,7 +115,7 @@ ODEI acceptance: tool permissions must be enforced outside model context; reposi
 
 ## Current repository implementation inventory
 
-The current proposed catalogue is **30 modules: 4 built foundations, 24 partial, 2 planned**. “Built” means a merged foundation with baseline tests, not production acceptance. Open PRs and passing feature-branch workflows do not change mainline module status.
+The current proposed catalogue is **30 modules: 4 built foundations, 25 partial, 1 planned**. “Built” means a merged foundation with baseline tests, not production acceptance. Open PRs and passing feature-branch workflows do not change mainline module status. “Built” means a merged foundation with baseline tests, not production acceptance. Open PRs and passing feature-branch workflows do not change mainline module status.
 
 See [MODULE_CATALOG.md](./MODULE_CATALOG.md) for the row-level 30-module inventory and acceptance criteria.
 
@@ -667,3 +667,59 @@ This refresh adds current evidence on end-to-end repository generation, long-hor
 6. Use multi-agent execution only behind isolated workspaces, dependency gates, worker fencing, bounded budgets and independently verifiable deliverables.
 
 These sources inform the research and acceptance design. They are not evidence that ODEI has implemented or passed the corresponding capabilities.
+
+## Research refresh — 24 December 2026: repository autonomy, retrieval and secure tool execution
+
+### Whole-repository and roadmap benchmarks
+
+- **NL2Repo-Bench (ICML 2026)** evaluates long-horizon repository generation from a requirements document and empty workspace. The paper reports that even the strongest evaluated agents achieve only about 40% average test pass rate, with premature termination, loss of global coherence, fragile cross-file dependencies and weak planning over hundreds of interactions. https://proceedings.mlr.press/v306/ding26j.html
+- **E2E-SWE** evaluates 186 complete repository-generation tasks across 11 languages; reported pass@1 spans 11.7%–67.7% across 13 evaluated models. https://arxiv.org/abs/2609.38335
+- **RoadmapBench** evaluates 115 long-horizon version-upgrade tasks across 17 repositories and five languages; the reported strongest model resolves 39.1%. https://arxiv.org/abs/2605.15846
+- **LoLBench** evaluates 100 proposal-driven tasks across 29 large software systems. It tests both intent-to-specification and implementation; the best reported agent resolves 14%, while repository file trees and API specifications improve results in the reported experiments. https://arxiv.org/abs/2609.37143
+
+**ODEI decision:** NEXUS must measure requirement recovery, file localization, plan coverage, cross-file correctness, retained behavior and full-task completion separately. Add roadmap and clean-workspace tasks to ODEI's evaluation corpus; do not treat a sequence of green unit tests as proof of repository-scale autonomy.
+
+### Long-horizon continuity and agent evolution
+
+The 2026 *Long-Horizon Software Engineering Agents: From Tasks to Projects* survey emphasizes that real project changes accumulate and constrain future work. The *Self-Evolving Coding Agents* survey studies how agents adapt memory, tools, skills and workflows from executable feedback, while highlighting risks around feedback reliability, benchmark overfitting, safety and maintainability.
+
+Sources:
+- https://longhorizonswe.github.io/
+- https://arxiv.org/abs/2608.03392
+
+**ODEI decision:** preserve a server-authoritative project-obligation ledger, architecture decisions, regression requirements, accepted patch snapshots, verifier evidence and recovery checkpoints. Any learning or skill evolution must be versioned, evaluated on held-out tasks and unable to widen tool authority.
+
+### Retrieval and repository context
+
+The 2026 coding-agent survey describes complementary roles for exact search, structural symbol/dependency indexes, semantic retrieval and long-context models. It cautions that simply adding more context does not guarantee the model will use the right evidence and can increase cost or bury relevant material.
+
+Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
+
+**ODEI decision:** M13 should combine bounded lexical search, language-aware symbols/references, dependency edges and semantic retrieval with exact file/hash/line provenance. Evaluate retrieval recall and precision on held-out ODEI tasks, and ensure deletions, renames, tenant changes and stale hashes invalidate old evidence.
+
+### Agent and MCP security
+
+OWASP's 2026 AI Agent and MCP security guidance recommends least agency, deny-by-default permissions, isolated execution, human confirmation for high-impact actions, independent pre-execution checks, auditable calls and policy-as-code. The OWASP MCP cheat sheet highlights tool poisoning, schema changes, confused-deputy risks, over-scoped tokens, replay and sandbox escapes.
+
+Sources:
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+
+**ODEI decision:** enforce policy immediately before each side effect; bind approvals to principal, organization, project, conversation, run, exact tool identity, schema digest, canonical arguments and expiry. Pin MCP definitions, validate redirects and resolved IPs at connection time, restrict egress and persist audit/recovery evidence outside model control.
+
+### Multi-agent orchestration and verification
+
+The research supports parallel agents only when subtasks are separable, independently verifiable and isolated. Coordination adds failure modes: shared-worktree races, duplicated work, conflicting patches, privilege inheritance and weak parent-level verification.
+
+**ODEI decision:** retain ODEI's MongoDB-backed task, approval, worker and audit architecture. Use separate worktrees, durable child-run identities, fenced leases, dependency gates, bounded budgets and parent-level independent verification. Do not add a competing orchestration framework merely to imitate a benchmark system.
+
+### Current exact-head validation evidence refresh
+
+- PR #385 (`9794690f796b6db1d1d3f4c1844dbb0ee6a5b96c`): API CI, Security Scanning and API Container Build completed successfully.
+- PR #354 (`bdd5fdca61c0fd373274199245ffe2c1c506d352`): API CI and Security Scanning completed successfully. This validates the guarded TypeScript indexing slice, not full M13 acceptance.
+- PR #315 (`ee61d6a100c0b75b45f9b4e890f2d41d187600aa`): API CI and Security Scanning completed successfully. This validates the documented web typography slice, not all native/hosted interfaces.
+- PR #383 (`d0c5b5bea64f6b29c17e962b193eb68955389581`): API Container Build passed; API CI and Security Scanning were still running/queued at the latest inspection. This is hostname canonicalization only, not connection-time DNS/IP enforcement.
+- PR #371 latest documentation commit: API CI and Security Scanning runs were cancelled; Desktop Release was queued. Do not treat the latest documentation head as fully validated until fresh exact-head checks finish.
+
+All listed PRs remain open/draft and unmerged at this inspection. Workflow status is not production acceptance.
