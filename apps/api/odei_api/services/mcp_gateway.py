@@ -231,12 +231,16 @@ def _validate_tool_arguments(arguments: dict[str, Any], schema: dict[str, Any]) 
         )
         if not valid_type:
             raise McpGatewayError("MCP tool argument type does not match the approved schema")
-        if kind == "string":
-            if len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048):
-                raise McpGatewayError("MCP tool string argument is outside approved bounds")
-        if kind in {"integer", "number"}:
-            if value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000):
-                raise McpGatewayError("MCP tool numeric argument is outside approved bounds")
+        if (
+            kind == "string"
+            and (len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048))
+        ):
+            raise McpGatewayError("MCP tool string argument is outside approved bounds")
+        if (
+            kind in {"integer", "number"}
+            and (value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000))
+        ):
+            raise McpGatewayError("MCP tool numeric argument is outside approved bounds")
         if "enum" in spec and not any(type(value) is type(choice) and value == choice for choice in spec["enum"]):
             raise McpGatewayError("MCP tool argument is outside its approved enum")
 
