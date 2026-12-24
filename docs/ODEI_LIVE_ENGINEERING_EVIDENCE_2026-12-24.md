@@ -31,13 +31,16 @@
 ### PR #384 — Python repository-index workspace-root ancestor guard
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/384
-- Head: `a496eeae6c809551e609e7267132bb01513ded37`
-- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; add a regression test for a symlinked parent.
-- API CI run `51585031263`: queued/running at the latest poll; desktop-security and production-smoke jobs passed, MongoDB integration and Windows Python 3.10 were running, remaining jobs queued.
-- Security Scanning run `51585031293`: queued at the latest poll.
-- API Container Build run `51585031320`: in progress at the latest poll.
-- PR state: open, draft, unmerged, mergeable at metadata refresh.
-- Scope limitation: component-wise lstat checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior requires exact-head CI and platform review.
+- Latest head: `433738212881c23b65c2154a8fa2a3e793d41ff1`
+- Branch: `fix/python-index-root-ancestor-symlink-guard-20261224`
+- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; regression coverage now includes both a direct symlinked root directory and a symlinked parent.
+- PR base is stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so the dependency remediation is included in the validation base. PR #365 remains open/unmerged; #384 must be revalidated after the dependency branch lands on main.
+- The previous #384 API CI run `51585031263` completed successfully on the old main-based merge ref; its Security Scanning run `51585031293` failed the web dependency audit because main still resolved vulnerable DOMPurify `<=3.4.18` through Monaco. This is the known reason for stacking on #365, which updates DOMPurify to `3.5.1`.
+- Previous container run `51585031320`: success.
+- The new exact-head workflow runs for `4337382...` had not appeared at the latest poll after the test-only push.
+- PR state: open, draft, unmerged; mergeability was recalculating after base retarget.
+- Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior still requires platform CI and review.
+
 
 ## Current module classification
 
