@@ -376,9 +376,18 @@ class DurableWorkspaceJournal:
             return None
         if row["state"] not in {"committed", "recovered", "conflict"}:
             raise WorkspaceJournalError("Workspace transaction receipt has an invalid state")
+        def reject_nonfinite_constant(value: str) -> None:
+            raise ValueError(f"Non-finite JSON constant: {value}")
+
         try:
-            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            receipt_json = row["receipt_json"]
+            if receipt_json is not None and len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
+                raise ValueError("Receipt exceeds its size limit")
+            receipt = (
+                json.loads(receipt_json, parse_constant=reject_nonfinite_constant)
+                if receipt_json else None
+            )
+        except (TypeError, ValueError, UnicodeEncodeError, json.JSONDecodeError) as exc:
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if receipt is not None and not isinstance(receipt, dict):
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
