@@ -101,6 +101,7 @@ def values(**changes):
     result = {
         "organization_id": "org-1",
         "project_id": "project-1",
+        "conversation_id": "conversation-1",
         "task_id": "task-1",
         "run_id": "run-1",
         "actor_issuer": "https://identity.example/",
@@ -123,6 +124,9 @@ async def test_approval_is_durable_scope_bound_and_one_use():
 
     assert await store.consume(
         approval_id=approval["approval_id"], **values(actor_subject="other")
+    ) is None
+    assert await store.consume(
+        approval_id=approval["approval_id"], **values(conversation_id="other-conversation")
     ) is None
     assert await store.consume(
         approval_id=approval["approval_id"], **values(tool_name="delete_project")
