@@ -671,3 +671,8 @@ The durable approval store and conversation binding do not yet equal an integrat
 5. Run clean-room, network-restricted evaluations with no production credentials and independent artifact re-grading.
 6. Include MCP tool poisoning, schema changes, malicious outputs, redirect chains, DNS rebinding and approval bypass in adversarial suites.
 
+
+
+### PR #379 corrective-head CI completion
+
+For corrective head bf3bef0006de7e06e767284965d4a50fb0671e80, all three exact-head workflows have now completed successfully: API CI 11846, API Container Build 3658 and Security Scanning 13435. This confirms the route/runtime conversation_id propagation regression fix on this PR head. PR #379 remains open/draft/unmerged pending independent review and integration acceptance.
