@@ -865,3 +865,25 @@ This refresh adds recent evidence on project-scale continuity, specification-dri
 6. Keep authorization, tenant isolation, approval consumption and audit enforcement in trusted services outside model control.
 
 Research source recency does not itself prove ODEI implementation. Each implication remains a planned or partial engineering obligation until the repository contains implementation and passing acceptance evidence.
+
+## Additional research verification — 24 December 2026
+
+The following primary or research-hosted sources were checked during this refresh. They strengthen the project's existing focus on long-horizon coherence, independent acceptance, harness reliability and security evaluation.
+
+- **NL2Repo-Bench (ICML 2026, PMLR 306):** repository generation from a natural-language requirements document remains difficult; the study reports weak complete-repository outcomes and failures involving global coherence, cross-file dependencies, premature stopping and planning over long interaction sequences. ODEI implication: evaluate complete repository outcomes, not only localized issue resolution, and retain cross-file dependency/obligation tracking. https://proceedings.mlr.press/v306/ding26j.html
+- **Spec2Repo / SpecBench (December 2026):** 150 repository-generation tasks, five languages and 16,597 test cases; the study reports a large gap between passing individual capabilities and completing whole problems, including failures at component hand-offs and self-authored test-oracle limitations. ODEI implication: build contract tests across module boundaries and use independent hidden/held-out acceptance checks. https://www.harness-hub.org/papers/specbench-evaluating-coding-agents-on-specification-driven-repository-generation
+- **SWE-Marathon (June 2026):** 20 multi-hour tasks spanning library reproduction, full-stack application cloning, ML systems and optimization. Its evaluation uses complementary correctness signals rather than one test. ODEI implication: combine tests, audit scripts, output parity, performance and task-specific judges for high-risk acceptance. https://arxiv.org/abs/2606.07682
+- **Doc2Harness (December 2026):** evaluates agents building the harness itself, then drives the resulting harness in isolated end-to-end environments. ODEI implication: treat NEXUS harness changes as first-class security-sensitive engineering, with black-box behavior tests for requests, filesystem effects, exit status and output. https://www.geyuyao.com/doc2harness/paper/
+- **Empirical study of developer-facing agent frameworks (22 December 2026):** identifies recurring construction practices and code smells across agent-framework ecosystems. ODEI implication: use a local architecture checklist and measurable lifecycle invariants; do not add an orchestration framework simply because it scores well in an aggregate comparison. https://arxiv.org/abs/2612.36371
+- **Last Secure Code Benchmark (December 2026):** evaluates functional and security outcomes separately across 450 tasks and 24 CWE categories. ODEI implication: functional tests and security acceptance must remain separate required gates; successful behavior alone is not a security certificate. https://arxiv.org/abs/2610.14766
+
+### Updated engineering acceptance principles
+
+1. Score both whole-task completion and previously accepted behavior retained after subsequent changes.
+2. Maintain requirement/obligation provenance from user request through plan, patch, tests, approvals and verification.
+3. Verify component hand-offs with contracts and end-to-end tests that do not merely mirror the implementation.
+4. Evaluate the NEXUS harness independently from the model it hosts.
+5. Keep functional, security, privacy and production-readiness outcomes as distinct acceptance dimensions.
+6. Record benchmark version, task split, model, harness, budgets and test-oracle provenance for reproducible ODEI evaluations.
+
+These are research-informed requirements, not claims that the corresponding ODEI capabilities are already implemented.
