@@ -26,7 +26,7 @@ MAX_TOTAL_BYTES = 5 * 1024 * 1024
 def _validate_root_key(root_key: Any) -> str:
     """Require the canonical opaque workspace identity used by journal and lease records."""
     if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
-        raise ValueError("Workspace root key is invalid")
+        raise ValueError("Workspace root identity is invalid (root key)")
     return root_key
 
 
