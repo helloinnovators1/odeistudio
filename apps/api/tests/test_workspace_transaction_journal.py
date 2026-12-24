@@ -998,3 +998,16 @@ def test_finish_rejects_receipt_with_lone_surrogate_as_validation_error(tmp_path
     pending = journal.pending(root_key)
     assert len(pending) == 1
     assert pending[0]["transaction_id"] == transaction_id
+
+
+
+def test_prepare_rejects_lone_surrogate_in_manifest_path_before_persistence(tmp_path):
+    """A path that cannot be encoded as UTF-8 must never reach SQLite persistence."""
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "c" * 64
+    patch = _patch("src/invalid-\\ud800.py", "before", "after")
+
+    with pytest.raises(ValueError, match="valid UTF-8"):
+        journal.prepare(root_key, [patch], ["before"])
+
+    assert journal.pending(root_key) == []
