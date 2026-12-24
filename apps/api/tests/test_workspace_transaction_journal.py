@@ -428,7 +428,7 @@ def test_batch_compensates_when_native_namespace_operation_mutates_then_raises(
 def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_raises(
     tmp_path, monkeypatch, operation,
 ):
-    from odei_api.services import workspace_patch_apply
+    from odei_api.services import windows_file_handles, workspace_patch_apply
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
     from odei_api.services.workspace_patch_apply import WorkspacePatchBatchError
 
@@ -495,7 +495,7 @@ def test_windows_restart_recovers_crash_after_native_namespace_mutation(
     tmp_path, monkeypatch, operation,
 ):
     """A process loss after a native namespace change must recover from the durable journal."""
-    from odei_api.services import windows_file_handles
+    from odei_api.services import workspace_patch_apply
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
     project = tmp_path / "project"
@@ -537,9 +537,7 @@ def test_windows_restart_recovers_crash_after_native_namespace_mutation(
 
     # The native operation has completed, but the durable transaction remains
     # pending because the process stopped before its commit record was written.
-    if operation == "create":
-        assert target.read_text(encoding="utf-8") == after
-    elif operation == "update":
+    if operation in {"create", "update"}:
         assert target.read_text(encoding="utf-8") == after
     else:
         assert not target.exists()
