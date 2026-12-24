@@ -42,3 +42,20 @@ async def test_recovery_worker_rejects_invalid_bounds():
         await run_governed_approval_recovery(Store(), interval_seconds=0)
     with pytest.raises(ValueError):
         await run_governed_approval_recovery(Store(), batch_size=True)
+
+
+
+@pytest.mark.parametrize(
+    "interval_seconds",
+    [True, float("nan"), float("inf"), float("-inf"), "1", 0, -1, 3601],
+)
+@pytest.mark.asyncio
+async def test_recovery_worker_rejects_nonfinite_or_out_of_range_intervals(interval_seconds):
+    class Store:
+        async def mark_expired_claims_for_recovery(self, *, limit):
+            raise AssertionError("store must not be called for invalid worker bounds")
+
+    with pytest.raises(ValueError, match="worker bounds"):
+        await run_governed_approval_recovery(
+            Store(), interval_seconds=interval_seconds,
+        )
