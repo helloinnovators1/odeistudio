@@ -879,3 +879,45 @@ def test_state_path_rejects_reparse_point_metadata_before_creating_descendants(
 
     assert not (state_root / "leases").exists()
     assert not (state_root / "journal").exists()
+
+
+@pytest.mark.parametrize("state_kind", ["lease", "journal"])
+def test_database_files_reject_windows_reparse_metadata_before_sqlite_use(
+    tmp_path, monkeypatch, state_kind,
+):
+    """A regular-looking database path with Windows reparse metadata must fail closed."""
+    from types import SimpleNamespace
+
+    import odei_api.services.workspace_transaction_journal as journal_module
+
+    database = tmp_path / "state" / "journal.sqlite3"
+    lease_directory = tmp_path / "leases"
+    root_key = "a" * 64
+
+    if state_kind == "lease":
+        lease = DurableWorkspaceLease(lease_directory)
+        with lease.acquire(root_key):
+            pass
+        database = lease_directory / f"{root_key}.sqlite3"
+    else:
+        DurableWorkspaceJournal(database)
+
+    actual_lstat = journal_module.os.lstat
+
+    def simulated_lstat(path):
+        metadata = actual_lstat(path)
+        if os.fspath(path) == os.fspath(database):
+            return SimpleNamespace(
+                st_mode=metadata.st_mode,
+                st_file_attributes=0x400,
+            )
+        return metadata
+
+    monkeypatch.setattr(journal_module.os, "lstat", simulated_lstat)
+
+    with pytest.raises(WorkspaceJournalError, match="regular non-reparse file"):
+        if state_kind == "lease":
+            with lease.acquire(root_key):
+                pytest.fail("reparse-point lease database must not be opened")
+        else:
+            DurableWorkspaceJournal(database)
