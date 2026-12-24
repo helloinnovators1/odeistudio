@@ -900,3 +900,13 @@ The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the older 4-bui
 4. Continue NEXUS durable approval issuance/continuation/dispatch/recovery design; the green #379 MCP/schema checks do not close issue #88 or #195.
 5. Continue Companion transaction journal work against issue #87 and repository index acceptance against issue #86.
 6. Preserve production NO-GO until issue #265/#84 and the remaining release gates are accepted.
+
+
+### PR #371 latest workflow job detail (head `0e871668339fb2e18cfb7758a642e29c4624554d`)
+
+At the latest job-level inspection:
+- API CI: MongoDB integration, Ubuntu 3.12, Windows 3.12, production smoke script, web, desktop-security and Ubuntu 3.10 jobs passed; Windows 3.10 was still in progress.
+- Security Scanning: Python dependency audit, secret scanning, web dependency audit and desktop dependency audit passed; CodeQL Python/TypeScript analysis was still in progress.
+- Desktop Release: Linux packaging and artifact upload passed; Windows packaging was in progress; macOS packaging was queued.
+
+These are partial job results, not final green workflow conclusions. Recheck the exact head before review/merge.
