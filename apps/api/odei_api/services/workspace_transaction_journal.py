@@ -81,6 +81,21 @@ def _validate_transaction_id(transaction_id: str) -> None:
         raise ValueError("Transaction ID is invalid")
 
 
+def _reject_unsafe_database_file(path: str | os.PathLike[str], label: str) -> None:
+    """Reject an existing database path unless it is a regular non-reparse file."""
+    try:
+        metadata = os.lstat(path)
+    except FileNotFoundError:
+        return
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if stat.S_ISLNK(metadata.st_mode):
+        raise WorkspaceJournalError(f"{label} must not be a symbolic link")
+    if not stat.S_ISREG(metadata.st_mode) or (
+        getattr(metadata, "st_file_attributes", 0) & reparse_flag
+    ):
+        raise WorkspaceJournalError(f"{label} must be a regular non-reparse file")
+
+
 def _reject_symlinked_path_components(path: str | os.PathLike[str]) -> None:
     """Reject existing symlink/reparse components before creating or opening state paths.
 
@@ -137,13 +152,13 @@ class DurableWorkspaceLease:
         if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
             raise ValueError("Workspace lease root identity is invalid")
         path = self.directory / f"{root_key}.sqlite3"
-        if path.is_symlink():
-            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+        _reject_unsafe_database_file(path, "Workspace lease database")
         connection = None
         try:
             connection = sqlite3.connect(
                 path, timeout=self.timeout_seconds, isolation_level=None
             )
+            _reject_unsafe_database_file(path, "Workspace lease database")
             connection.execute(
                 f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}"
             )
@@ -202,13 +217,12 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Journal state directory is not a safe directory")
         if os.name != "nt":
             os.chmod(parent, 0o700)
-        if self.path.is_symlink():
-            raise WorkspaceJournalError("Journal database must not be a symbolic link")
+        _reject_unsafe_database_file(self.path, "Journal database")
 
     def _connect(self) -> sqlite3.Connection:
-        if self.path.is_symlink():
-            raise WorkspaceJournalError("Journal database must not be a symbolic link")
+        _reject_unsafe_database_file(self.path, "Journal database")
         connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        _reject_unsafe_database_file(self.path, "Journal database")
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.execute("PRAGMA foreign_keys = ON")
