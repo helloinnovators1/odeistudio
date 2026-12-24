@@ -1432,3 +1432,21 @@ A follow-up lookup using the `push` event (rather than only `pull_request`) foun
 - The prior pull-request event lookup returned no runs.
 
 This corrects the earlier statement that no exact-head workflows had been created: push-triggered runs exist, but are not yet passed. Recheck the PR event and job state before acceptance.
+
+### Live PR/CI re-audit
+
+Repository PR metadata confirms the following remain open, draft and unmerged: #385, #376, #380, #386, #371, #383, #379 and #370.
+
+Exact-head workflow observations:
+
+- PR #385, head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`: pull-request API CI pending (run `51603372266`), Security Scanning queued (`51603372371`), API Container Build in progress (`51603372249`). Push API CI and Security runs `51603361145` / `51603361155` were queued at recheck. Jobs API for the earlier push runs returned empty arrays; do not count as passes.
+- PR #376, head `fc1325dda58b806edf3785c772e55856884d3567`: API CI `51602735977`, Security `51602736069`, and Container Build `51602735958` completed successfully on pull_request event.
+- PR #380, head `dec63d13ac366a97edf105408360230843186aa9`: API CI `51601199413`, Security `51601199352`, and Container Build `51601199354` completed successfully.
+- PR #386, head `cc60cd1d913b357e46f7b9498d65c0e30c877993`: API CI `51600232537`, Security `51600232501`, and Container Build `51600232498` completed successfully.
+- PR #371, current documentation head `de37446b4a2b69e1da824e92d25aab9c2b3b4539`: API CI `51603545762` pending, Security `51603545692` pending, Desktop Release `51603545719` queued.
+
+Issue #269 remains an Actions scheduling investigation, not permission to bypass required checks. Its historical evidence shows delayed job materialization can resolve on subsequent runs; current PR #385 still needs jobs to materialize and finish on its corrected head.
+
+Issue #86 remains open. Existing indexing has project-scoped chunks, snapshot provenance, stale-index checks and exact/semantic search pathways; Python AST symbols are a slice, not complete multi-language references/dependency graph coverage. Do not claim configured semantic indexing without a live provider/index and measured tests.
+
+All PRs remain unmerged. These workflow results do not close their full issue acceptance criteria or authorize production changes.
