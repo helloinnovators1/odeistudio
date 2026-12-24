@@ -1464,3 +1464,18 @@ Validation status at observation:
 - No passing CI claim. PR #387 is intentionally stacked on #385 and remains draft/unmerged.
 
 This finding reinforces that configured scan budgets must fail closed; it does not establish complete filesystem traversal bounds or race-free Windows handle-relative traversal.
+
+### Repository-index directory-enumeration budget — PR #388
+
+Opened stacked Draft PR [#388](https://github.com/helloinnovators1/odeistudio/pull/388), branch `fix/repository-index-bound-directory-enumeration-20261224`, exact head `5a3088c95e8144b60be3b4a3723a9d58d666f23d`, based on PR #385 head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`.
+
+Code review found that the Python repository indexer's file-candidate budget did not bound directory traversal. The previous `os.walk` implementation materialized directory entries before yielding and empty/ignored directory trees did not consume the indexed-file budget. PR #388 replaces it with incremental `os.scandir` traversal, caps all encountered filesystem entries (including directories), fails closed on excess, and adds a regression test for empty directory trees.
+
+Validation status at observation:
+- PR #388 push API CI run `51604190326`: pending.
+- PR #388 push Security Scanning run `51604190254`: pending.
+- PR #387 push API CI `51603899477` and Security Scanning `51603899385`: pending.
+- PR #385 earlier push API CI `51603361145`: passed; Security Scanning `51603361155`: passed. Newer security runs `51603871114` and `51604141799` remain queued; PR-event API CI `51603372266` passed and Container Build `51603372249` passed, while PR-event Security `51603372371` remains queued.
+- These PRs remain draft/unmerged; no full repository-index acceptance is claimed.
+
+The new traversal bounds total encountered entries but still requires cross-platform CI and adversarial filesystem testing, including Windows reparse-point behavior and concurrent mutation.
