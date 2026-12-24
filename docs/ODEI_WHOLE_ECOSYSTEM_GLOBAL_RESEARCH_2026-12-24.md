@@ -519,3 +519,55 @@ The OpenHands Software Agent SDK paper likewise emphasizes durable state, sandbo
 Source: https://proceedings.mlsys.org/paper_files/paper/2026/file/8ae9cf363ea625161f885b798c1f1f78-Paper-Conference.pdf
 
 **ODEI evaluation policy:** maintain separate scores for task completion, regression rate, security-policy violations, recovery after interruption, independent verifier coverage, cost and human review effort. Do not compare model leaderboards as if they were controlled comparisons unless tasks, harnesses, budgets and verifiers match.
+
+
+## Research refresh — 24 December 2026: persistent project state, secure coding and runtime consent
+
+### Long-horizon agents must preserve project behavior, not just conversation context
+
+The 2026 Long-Horizon Software Engineering Agents survey focuses on the transition from isolated tasks to evolving projects. It highlights that agents perform worse when later work must build on their own earlier changes, and that retaining conversation history alone does not close the gap. It proposes evaluating retained functionality and conformance to active requirements across successive changes.
+
+Source: https://longhorizonswe.github.io/
+
+**ODEI implications:**
+1. Persist an authoritative project/task state: accepted requirements, plan version, dependency graph, patch history, verifier evidence, unresolved risks and rollback points.
+2. Re-run regression and requirement-conformance checks against prior accepted behavior after each later change.
+3. Distinguish durable project state from conversational memory; rebuild context from repository and verified records after restart.
+4. Add multi-stage benchmark chains where later tasks depend on earlier ODEI-generated changes.
+
+### Secure code generation needs joint functional and security oracles
+
+SecureVibeBench (ACL 2026) reconstructs 105 C/C++ secure-coding tasks from 41 OSS-Fuzz projects and evaluates both functionality and security with static and dynamic oracles. Its reported best secure-and-correct result was 23.8% in the evaluated setup. This is a benchmark-specific result, not a universal estimate of agent quality.
+
+Source: https://aclanthology.org/2026.acl-long.1107/
+
+**ODEI implications:**
+- Evaluate functional correctness and security jointly; a passing test suite is not sufficient.
+- Include static analysis, dependency review, fuzzing or dynamic checks where relevant, and regression tests for known vulnerability classes.
+- Track security regressions introduced by agent changes to tests, CI configuration, dependencies and build scripts.
+- Add secure multi-language tasks to the ODEI evaluation corpus rather than extrapolating from Python-only results.
+
+### Agent security must be enforced at the execution boundary
+
+The November 2026 focused survey of code-agent security synthesizes 82 studies and describes attacks that chain across tools, memory and software supply chains. OWASP's current agent guidance emphasizes exact-action approval binding, atomic one-use consumption immediately before execution, fail-closed policy enforcement, least privilege, and approval controls outside the agent's writable context.
+
+Sources:
+- https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+**ODEI implications:**
+1. Keep tool discovery, consent, authorization and execution as distinct transitions.
+2. Bind approval to authenticated principal, organization, project, conversation, run, exact tool, normalized target and arguments, expiry and unique nonce.
+3. Atomically consume approval at the side-effect dispatch boundary; reject replay, changed arguments and cross-scope use.
+4. Persist security decisions and observed side effects across restart and continuation.
+5. Pin MCP tool identity/schema, treat descriptions and returned content as untrusted, and enforce DNS/IP/redirect/egress policy at connection time.
+6. Keep high-impact production operations, merges, deployments, credential changes and destructive actions behind separate policy gates.
+
+### Research-to-engineering additions
+
+- Add retained-functionality and active-requirement conformance metrics to NEXUS multi-step evaluation.
+- Add joint secure-and-correct tasks and held-out security oracles.
+- Add multi-stage attack-chain testing across tool calls, memory, MCP, dependencies and agent handoffs.
+- Measure approval replay rejection, scope mismatch rejection, crash recovery and audit completeness.
+- Report model, harness, tool schemas, task snapshot, budgets, verifier versions, costs, latency, regression rate and security violations for every benchmark result.
