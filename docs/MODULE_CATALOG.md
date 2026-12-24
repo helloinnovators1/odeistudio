@@ -121,7 +121,7 @@ This update supersedes the earlier source-head reference for the direct-dispatch
 
 ## Current exact-head status refresh — 2026-12-22
 
-This refresh supplements the 2026-12-21 row-level inventory. It does not change the 4 built-foundation / 24 partial / 2 planned counts because the new work remains on open, unmerged branches.
+This refresh supplements the 2026-12-21 row-level inventory. It does not change the 4 built-foundation / 25 partial / 1 planned counts because the new work remains on open, unmerged branches.
 
 | PR | Latest inspected head | Evidence / status |
 |---|---|---|
@@ -220,7 +220,7 @@ PR #365's exact-head API CI, Security Scanning, API Container Build and Desktop 
 
 ## Evidence refresh — 2026-12-22
 
-The canonical 30-module count remains **4 built foundations / 24 partial / 2 planned**. This is a branch-local status snapshot; no open PR is counted as merged or production accepted.
+The canonical 30-module count remains **4 built foundations / 25 partial / 1 planned**. This is a branch-local status snapshot; no open PR is counted as merged or production accepted.
 
 ### Exact-head validation
 
@@ -328,7 +328,7 @@ No merge, production deployment, production database mutation, secret change or 
 
 ## Exact-head verification refresh — 2026-12-23 (02:40 UTC)
 
-This addendum supersedes the earlier pending desktop-matrix note for PR #371 and records the new checkpoint-validation slice. The module count remains **4 built foundations / 24 partial / 2 planned** because these changes are unmerged and do not complete module-level acceptance.
+This addendum supersedes the earlier pending desktop-matrix note for PR #371 and records the new checkpoint-validation slice. The module count remains **4 built foundations / 25 partial / 1 planned** because these changes are unmerged and do not complete module-level acceptance.
 
 | Workstream | Exact head | Evidence | Boundary |
 |---|---|---|---|
@@ -366,7 +366,7 @@ All listed PRs remain separate from mainline until reviewed and merged. A green 
 
 ## Fresh repository evidence refresh — 2026-12-23
 
-This section supersedes earlier workflow-status notes above where the same pull request has a newer exact-head result. It does not change the 30-module classification (4 built foundations, 24 partial, 2 planned), and none of the listed feature branches is counted as merged mainline implementation.
+This section supersedes earlier workflow-status notes above where the same pull request has a newer exact-head result. It does not change the 30-module classification (4 built foundations, 25 partial, 1 planned), and none of the listed feature branches is counted as merged mainline implementation.
 
 ### Latest exact-head checks
 
@@ -423,7 +423,7 @@ The canonical inventory remains 30 modules: 4 built foundations, 25 partial and 
 
 ## Connected repository recheck — 2026-12-23 (current PR heads; not mainline)
 
-This section supersedes older feature-branch evidence where the same PR has a newer head. It does not change the 30-module classification (4 built foundations, 24 partial, 2 planned). All listed PRs below were observed open, draft and unmerged at this recheck; exact-head workflow success is not a merge or production acceptance.
+This section supersedes older feature-branch evidence where the same PR has a newer head. It does not change the 30-module classification (4 built foundations, 25 partial, 1 planned). All listed PRs below were observed open, draft and unmerged at this recheck; exact-head workflow success is not a merge or production acceptance.
 
 | PR | Exact head | Latest observed validation | Remaining boundary |
 |---|---|---|---|
@@ -507,7 +507,7 @@ Follow-up commit `ee8ab72006eb88d2034006ba1d3ba123c25be6c0` updates `apps/api/te
 - Declares `minItems: 1` in the test that expects empty arrays to be rejected.
 - Exact-head workflows for this correction were not yet returned at the time of this catalogue update. Do not mark PR #379 green until API CI (all four Python jobs and MongoDB integration), API Container Build and Security Scanning pass on this exact commit.
 
-PR #379 remains draft/open/unmerged, stacked on #376. No live approval issuance/consumption route integration, write-capability activation or production changes are included. Module inventory remains 30 (4 built foundations, 24 partial, 2 planned).
+PR #379 remains draft/open/unmerged, stacked on #376. No live approval issuance/consumption route integration, write-capability activation or production changes are included. Module inventory remains 30 (4 built foundations, 25 partial, 1 planned).
 
 
 ## Exact-head validation correction — PR #379 (2026-12-23, rechecked)
@@ -671,4 +671,4 @@ The PR #376 approval document also lacks `conversation_id`. Add conversation bin
 
 ### Inventory and release decision
 
-The proposed canonical inventory remains 30 modules: **4 built foundations, 24 partial, 2 planned**. This is branch documentation; it does not alter mainline. All PRs above remain unmerged at this revalidation. Production remains **NO-GO** pending identity, MongoDB, approval/recovery, sandbox, Companion, authenticated browser, backup/restore, branch protection and rollback acceptance.
+The proposed canonical inventory remains 30 modules: **4 built foundations, 25 partial, 1 planned**. This is branch documentation; it does not alter mainline. All PRs above remain unmerged at this revalidation. Production remains **NO-GO** pending identity, MongoDB, approval/recovery, sandbox, Companion, authenticated browser, backup/restore, branch protection and rollback acceptance.
