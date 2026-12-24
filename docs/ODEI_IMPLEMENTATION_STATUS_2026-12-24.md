@@ -425,3 +425,40 @@ The 25-domain catalogue is the ecosystem's research taxonomy, not a claim that e
 ### Additional integration warning
 
 The governed registry's existing `ToolApproval` object and constructor still express organization/project/actor/tool/argument binding without a conversation field. The durable store now requires conversation binding, but the two abstractions are not yet proven to be connected. Do not treat the store-level conversation fix as end-to-end conversation binding until the dispatcher and trusted API/UI approval issuance both pass the same conversation ID from authenticated server state.
+
+
+## Further engineering and research refresh
+
+### Approval binding aligned across store and registry
+
+The schema-validation feature branch now carries conversation binding in both sides of the approval boundary:
+
+- `ToolApproval` carries `conversation_id`.
+- `GovernedToolRegistry` requires and validates the conversation identifier and compares it to the approval before dispatch.
+- The registry audit event includes the conversation identifier.
+- `MongoGovernedToolApprovalStore.create` persists the conversation identifier.
+- `MongoGovernedToolApprovalStore.consume` requires it and includes it in the atomic MongoDB match predicate.
+- Regression tests cover cross-conversation approval rejection in both the registry and persistence store, plus malformed conversation identifiers.
+
+Commits on PR #379 branch:
+- `5ade96aff2f7dd86f892e54893177da6323dd9d8` — registry binding.
+- `f311af2ab2fd656f64f40b0d1ad522aa797d1a71` — initial registry test alignment.
+- `2d584de0aed1bb91629c9f4f1149776524a8efb1` — persistence binding.
+- `d2ec4fde3dfb22495746fce3007f6730e532a8dd` — store regression test.
+- `5ea9b090a63b391e1c7ae9994cd63785021b91b8` — require conversation during consume.
+- `2267c4b5d750f88c69fb4a74b4e3c4b50432f56d` — fix remaining registry test constructors.
+- `9b56f8dc4fb5bfb192eef77ada206f4311b67f0b` — cross-conversation registry test.
+- `1400e41913e83498a50c9d0364da459746272c2a` — align conversation ID validation with persistence.
+- `fac97e048c65159424f78d36e87bfe065af106c6` — malformed conversation identifier regression tests.
+
+Exact latest PR #379 head: `fac97e048c65159424f78d36e87bfe065af106c6`. API CI run 11834 and Security Scanning run 13416 are pending at this refresh. The earlier passing runs were for the earlier schema-only head and must not be represented as passing for this newer head.
+
+**Remaining integration boundary:** this change aligns the registry and persistence abstractions, but does not establish that the live NEXUS model-tool dispatcher or trusted API/UI approval issuance supplies the authenticated conversation ID. No write-capable tool should be enabled until that end-to-end integration is implemented and tested.
+
+### Additional benchmark research
+
+- **SWE-Bench Pro V2 (September 2026):** refreshes repository-level engineering tasks, removes invalid/inconsistent instances, restricts agent network access to the model endpoint, and re-grades patches in pristine environments. The authors also document residual verifier trust boundaries. References: https://labs.scale.com/leaderboard/swe_bench_pro_public_v2 and https://arxiv.org/abs/2610.24206
+- **SWE-Bench Pro Verified (September 2026):** studies reward hacking and task-quality defects and reports that unverified benchmark scores can overstate agent capability. Reference: https://arxiv.org/abs/2609.08149
+- **Multi-step SWE (2026):** evaluates dependent sequences of 5–15 engineering tasks on a codebase that carries forward each previous change. Reference: https://multistepswe.com/paper.pdf
+
+**ODEI consequence:** add sequential task-chain evaluations to NEXUS, preserve prior patch provenance, run hidden tests in pristine isolated environments, and independently inspect both the patch and the test harness. Do not use a single benchmark score as a production readiness metric.
