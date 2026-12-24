@@ -206,8 +206,6 @@ def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
     tmp_path, monkeypatch, entry_kind
 ):
     """Simulate Windows reparse metadata so traversal policy is testable on POSIX CI."""
-    import os
-    import stat
     from pathlib import Path
     from types import SimpleNamespace
 
