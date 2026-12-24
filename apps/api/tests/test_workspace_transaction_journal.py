@@ -177,6 +177,38 @@ def test_journal_creates_private_state_directory_and_database(tmp_path):
     assert (database.stat().st_mode & 0o777) == 0o600
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink ancestor test")
+def test_workspace_lease_rejects_symlinked_state_directory_ancestor(tmp_path):
+    actual_parent = tmp_path / "actual-parent"
+    actual_parent.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(actual_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        DurableWorkspaceLease(linked_parent / "leases")
+
+    assert not (actual_parent / "leases").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink ancestor test")
+def test_journal_rejects_symlinked_state_directory_ancestor(tmp_path):
+    actual_parent = tmp_path / "actual-parent"
+    actual_parent.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(actual_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        DurableWorkspaceJournal(linked_parent / "state" / "journal.sqlite3")
+
+    assert not (actual_parent / "state").exists()
+
+
 def test_journal_refuses_symlink_database(tmp_path):
     target = tmp_path / "target.sqlite3"
     target.touch()
