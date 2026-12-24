@@ -57,15 +57,15 @@
 ### PR #385 — nested filesystem reparse-point traversal guard
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/385
-- Latest head: `d28399cba70d46301565880f0f46eb0ac7fcb082`
+- Latest head: `3482fd7998ca210561e88e7c9f9b25010dee3011`
 - Branch: `fix/python-index-nested-reparse-point-guard-20261224`
-- Base: PR #384's branch; this follow-up covers nested entries below an accepted root.
+- Base: PR #384's workspace-root guard branch.
 - Change: skip Windows reparse-point directories and files during discovery, recheck file metadata before reading, and add focused detector coverage.
-- Exact-head API CI run `51586403000`: queued at audit time.
-- Exact-head API Container Build run `51586402920`: queued at audit time.
-- Exact-head Security Scanning run `51586402909`: queued at audit time.
+- Additional dependency correction: exact-head CI exposed that this stacked branch did not inherit PR #365's DOMPurify remediation. Carried the verified `dompurify: 3.5.1` override and matching lockfile entries into this branch. The previous failed audit was against head `d28399cba70d46301565880f0f46eb0ac7fcb082`; it must not be represented as a passing check.
+- New head validation: no workflow runs returned yet for `3482fd7998ca210561e88e7c9f9b25010dee3011`.
 - PR state: open, draft, unmerged, mergeable at latest metadata refresh.
 - Scope limitation: this is not race-free handle-relative Windows traversal; platform-specific integration testing and exact-head validation remain required.
+
 
 ### PR #371 — refreshed catalogue/research documentation head
 
