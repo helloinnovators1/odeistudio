@@ -415,7 +415,7 @@ def test_invalid_resource_limits_are_rejected_before_workspace_access(
 
 
 def test_max_files_limit_bounds_examined_candidates_including_skipped_files(tmp_path):
-    (tmp_path / "binary.dat").write_bytes(b"binary\\x00content")
+    (tmp_path / "binary.dat").write_bytes(b"binary\x00content")
     (tmp_path / "safe.txt").write_text("safe content", encoding="utf-8")
 
     index = RepositoryIndex(tmp_path, max_files=1)
