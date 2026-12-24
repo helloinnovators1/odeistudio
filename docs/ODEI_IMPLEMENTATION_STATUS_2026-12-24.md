@@ -947,3 +947,44 @@ PR #380 remains open/draft/unmerged. Companion work remains a bounded lease/jour
 NEXUS write-capable tools remain disabled until durable approval-to-dispatch is integrated into the actual model-tool loop and passes real MongoDB concurrency, crash/restart, exact identity/scope binding and terminal evidence tests. PR #376 persistence work alone is not the complete lifecycle.
 
 Production remains NO-GO pending identity, MongoDB security/restore, worker/sandbox, deployment, browser QA, credential rotation and protected-main acceptance.
+
+
+## Live repository audit — 2026-12-24 (continued)
+
+### PR #380 — Companion journal/lease hardening
+
+Corrective head `019384da707ca34b5a4c3b4b3a7eea7162434a39` now has exact-head API CI run `51574222193` completed successfully. All listed jobs passed, including Ubuntu/Windows Python 3.10 and 3.12, MongoDB integration, web checks, production smoke script and desktop security. Security Scanning run `51574222129` was still in progress at the latest inspection: web dependency audit, Python dependency audit, secret scanning and desktop dependency audit passed; CodeQL was still running. PR #380 remains open/draft/unmerged. This is not full issue #87 acceptance.
+
+### PR #370 — MCP complete tool-definition pinning
+
+Added a security hardening slice to `fix/mcp-tenant-project-scoped-grants-20261222`:
+- Pin a canonical SHA-256 digest of the entire MCP tool definition, not only `inputSchema`.
+- Re-fetch and compare the full definition before dispatch.
+- Reject changed description, output schema, annotations or input schema before the remote `tools/call`.
+- Reject non-canonical/non-finite or oversized tool definitions.
+
+Commits:
+- `6d1ffc2d95b2c4303ba936ee99072833d7affeeb` — source hardening.
+- `b642b38d615562156e6a0ad17e3f1a37cd6b2e3c` — regression tests for description, output-schema and annotation drift.
+
+Fresh exact-head checks for `b642b38d615562156e6a0ad17e3f1a37cd6b2e3c`:
+- API CI `51574643404` — pending.
+- Security Scanning `51574643494` — pending.
+No pass is claimed yet.
+
+### PR #379 — cross-branch call-site recheck
+
+Re-inspected the current PR #379 route and PR #370 gateway signature. The current route calls `agent_tools` with keyword arguments `organization_id=organization_id` and `project_id=project_id`; the previously noted missing-scope-arguments concern is not present in the currently inspected route version. Keep the issue closed only after validating the merged dependency chain and exact combined branch.
+
+### Documentation checks
+
+PR #371's current documentation branch has Security Scanning run `51536032750` completed successfully. No API CI run was returned for the inspected documentation head; exact-head release checks still need reconciliation before merge.
+
+### Updated delivery boundary
+
+- PR #380: API CI green on exact head; security scan still running at last inspection.
+- PR #370: new MCP integrity hardening committed; exact-head CI and security pending.
+- PR #371: security scan green; API CI not returned for inspected head.
+- PR #376 approval persistence is not the live NEXUS authorization-to-dispatch lifecycle.
+- NEXUS write-capable tools remain disabled.
+- Production remains NO-GO until identity, database security/restore, credentials, worker/sandbox, deployment, browser QA and protected-main gates pass.
