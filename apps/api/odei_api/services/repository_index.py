@@ -297,8 +297,12 @@ class RepositoryIndex:
         skipped = 0
         changed = 0
         unchanged = 0
+        examined_files = 0
 
         for path in self._walk():
+            examined_files += 1
+            if examined_files > self.max_files:
+                raise RepositoryIndexError("repository exceeds configured indexing limits")
             relative = path.relative_to(self.root).as_posix()
             try:
                 # Resolve once for an early containment check, then read through
