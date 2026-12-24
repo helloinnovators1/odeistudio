@@ -300,7 +300,7 @@ class RepositoryIndex:
                         and not _is_reparse_point(info)
                     ):
                         yield candidate
-            pending_directories.extend(reversed(sorted(child_directories)))
+            pending_directories.extend(sorted(child_directories, reverse=True))
 
     def rebuild_or_update(self) -> IndexUpdate:
         discovered: dict[str, IndexedFile] = {}
