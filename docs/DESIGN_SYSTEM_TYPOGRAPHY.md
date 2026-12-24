@@ -30,3 +30,10 @@ The shared Vite web entry point loads Inter and JetBrains Mono, and the global C
 - [ ] Verify code, terminal and diff surfaces use the mono token.
 - [ ] Verify responsive, accessibility and desktop packaging workflows.
 - [ ] Confirm independently hosted ecosystem apps adopt the shared family mapping.
+
+
+## Repository stylesheet audit — 2026-12-24
+
+A tracked-stylesheet scan on the typography branch found four web stylesheets: `styles.css`, `studio-home.css`, `nexus-chat-panel.css` and `downloads-dialog.css`. The only explicit `font-family` declarations found in the scan are the shared root sans/mono token definitions and the Studio Home use of `var(--odei-font-sans)`; technical surfaces inspected use the shared mono token where fixed-width content is styled. No additional hard-coded competing font-family declaration was found in those four files.
+
+This is a stylesheet-level audit of the current web app branch, not proof that every independently hosted ODEI ecosystem application or native desktop surface has adopted the fonts. Browser font-load/offline checks and independently hosted app audits remain outstanding.
