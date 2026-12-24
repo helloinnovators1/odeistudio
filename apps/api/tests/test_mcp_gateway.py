@@ -15,6 +15,8 @@ def config():
         "id": "docs",
         "endpoint": "https://mcp.example.com/mcp",
         "allowed_tools": ["search_docs"],
+        "read_only_tools": ["search_docs"],
+        "scopes": [{"organization_id": "org-1", "project_id": "project-1"}],
     }]))
 
 
@@ -51,7 +53,7 @@ def test_mcp_gateway_initializes_lists_and_calls_only_configured_read_only_tools
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     gateway = McpGateway(config(), client=client)
-    definitions = gateway.agent_tools()
+    definitions = gateway.agent_tools(organization_id="org-1", project_id="project-1")
     assert [item["name"] for item in definitions] == ["mcp_docs_search_docs"]
     assert definitions[0]["parameters"]["required"] == ["query"]
     assert definitions[0]["handler"]({"query": "release"}) == "Found three documents"
@@ -81,7 +83,7 @@ def test_mcp_gateway_rejects_unannotated_or_mutating_tools():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     with pytest.raises(McpGatewayError):
-        McpGateway(config(), client=client).agent_tools()
+        McpGateway(config(), client=client).agent_tools(organization_id="org-1", project_id="project-1")
     client.close()
 
 
@@ -113,7 +115,7 @@ def test_mcp_gateway_rejects_schema_changes_between_discovery_and_call():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     gateway = McpGateway(config(), client=client)
-    definition = gateway.agent_tools()[0]
+    definition = gateway.agent_tools(organization_id="org-1", project_id="project-1")[0]
     with pytest.raises(McpGatewayError, match="schema changed"):
         definition["handler"]({"query": "test"})
     client.close()
@@ -131,19 +133,20 @@ def test_mcp_configuration_rejects_insecure_endpoints(endpoint):
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
+        "read_only_tools": ["search_docs"],
         }]))
 
 
 def test_mcp_configuration_rejects_duplicate_server_ids_and_tool_names():
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([
-            {"id": "docs", "endpoint": "https://one.example/mcp", "allowed_tools": ["search"]},
-            {"id": "docs", "endpoint": "https://two.example/mcp", "allowed_tools": ["search"]},
+            {"id": "docs", "endpoint": "https://one.example/mcp", "allowed_tools": ["search"], "read_only_tools": ["search"]},
+            {"id": "docs", "endpoint": "https://two.example/mcp", "allowed_tools": ["search"], "read_only_tools": ["search"]},
         ]))
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": "https://one.example/mcp",
-            "allowed_tools": ["search", "search"],
+            "allowed_tools": ["search", "search"], "read_only_tools": ["search"],
         }]))
 
 
@@ -168,5 +171,117 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     with pytest.raises(McpGatewayError):
-        McpGateway(config(), client=client).agent_tools()
+        McpGateway(config(), client=client).agent_tools(organization_id="org-1", project_id="project-1")
+    client.close()
+
+def test_mcp_configuration_rejects_duplicate_json_object_keys():
+    # Duplicate keys are ambiguous: parsers commonly keep only the last value.
+    with pytest.raises(ValueError, match="duplicate object keys"):
+        load_mcp_servers('[{"id":"docs","id":"other","endpoint":"https://mcp.example.com/mcp","allowed_tools":["search_docs"],"read_only_tools":["search_docs"]}]')
+    with pytest.raises(ValueError, match="duplicate object keys"):
+        load_mcp_servers('[{"id":"docs","endpoint":"https://mcp.example.com/mcp","allowed_tools":["search_docs"],"read_only_tools":["search_docs"],"read_only_tools":["write_file"]}]')
+
+
+def test_mcp_configuration_requires_operator_owned_read_only_grant():
+    base = {
+        "id": "docs",
+        "endpoint": "https://mcp.example.com/mcp",
+        "allowed_tools": ["search_docs"],
+    }
+    # A remote readOnlyHint cannot create local authority when no local grant exists.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([base]))
+    # Local grants must cover every exposed tool; partial grants fail closed.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([{**base, "read_only_tools": []}]))
+    # Unknown local grants are rejected rather than silently ignored.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([{**base, "read_only_tools": ["search_docs", "write_file"]}]))
+
+
+def test_mcp_gateway_exposes_tools_only_for_configured_organization_project_pair():
+    calls = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        calls.append(body.get("method"))
+        if body.get("method") == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        return httpx.Response(200, json={
+            "jsonrpc": "2.0", "id": body["id"],
+            "result": {"tools": [{
+                "name": "search_docs",
+                "inputSchema": {"type": "object"},
+                "annotations": {"readOnlyHint": True},
+            }]},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    assert gateway.agent_tools(organization_id="org-1", project_id="project-1")
+    assert gateway.agent_tools(organization_id="org-2", project_id="project-1") == []
+    assert gateway.agent_tools(organization_id="org-1", project_id="project-2") == []
+    assert calls.count("initialize") == 1
+    client.close()
+
+
+def test_mcp_gateway_rechecks_scope_at_dispatch():
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(500)), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="organization/project"):
+        gateway.call_tool(
+            "docs", "search_docs", {"query": "test"},
+            organization_id="org-2", project_id="project-1",
+        )
+    client.close()
+
+
+@pytest.mark.parametrize("scopes", [
+    None,
+    [],
+    [{"organization_id": "org-1"}],
+    [{"organization_id": "org-1", "project_id": "project-1", "extra": "denied"}],
+    [{"organization_id": "", "project_id": "project-1"}],
+    [{"organization_id": "org-1", "project_id": "../other"}],
+    [
+        {"organization_id": "org-1", "project_id": "project-1"},
+        {"organization_id": "org-1", "project_id": "project-1"},
+    ],
+])
+def test_mcp_configuration_rejects_invalid_or_duplicate_tenant_project_scopes(scopes):
+    value = {
+        "id": "docs",
+        "endpoint": "https://mcp.example.com/mcp",
+        "allowed_tools": ["search_docs"],
+        "read_only_tools": ["search_docs"],
+        "scopes": scopes,
+    }
+    with pytest.raises(ValueError, match="scope"):
+        load_mcp_servers(json.dumps([value]))
+
+
+@pytest.mark.parametrize("arguments", [
+    {"measurement": float("nan")},
+    {"measurement": float("inf")},
+    {"nested": {"measurements": [0, float("-inf")]}},
+    {"unsupported": object()},
+])
+def test_mcp_gateway_rejects_non_canonical_json_arguments_before_network_dispatch(arguments):
+    calls = []
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(500)),
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="canonical JSON"):
+        gateway.call_tool(
+            "docs", "search_docs", arguments,
+            organization_id="org-1", project_id="project-1",
+        )
+    assert calls == []
     client.close()
