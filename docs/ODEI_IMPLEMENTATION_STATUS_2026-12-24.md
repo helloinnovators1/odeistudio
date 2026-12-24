@@ -163,3 +163,13 @@ The repository currently exposes open work across production smoke routing (#381
 ### Merge discipline
 
 All PRs listed above remain unmerged in the queried state. Passing CI is not a merge, and merge is not production acceptance. Reconcile dependency bases before merging stacked PRs; require exact-head checks on the final target branch and preserve independent review for authorization, worker and deployment changes.
+
+### Follow-up source review: recursive tool-schema keyword parity
+
+Review of PR #379's exact patch found an additional contract risk: the recursive validator checks supported types and several constraints but does not appear to reject unsupported schema keywords. A schema can therefore carry constraints such as `pattern` or `format` to the model while the local governed validator silently ignores those semantics. The PR review requests an explicit per-type keyword allowlist, rejection of unsupported keywords (or complete implementation), and bounded/type-compatible enum validation with tests that fail registration before tool exposure. This is a review finding on the open patch, not a claim that the change is merged.
+
+### Additional portfolio-level in-flight items
+
+The branch search also confirms dedicated typography work remains open: PR #314 establishes the global Google Fonts system and PR #315 extends font-token coverage to technical surfaces. These must be reconciled with the explicit ecosystem-wide Google Fonts requirement and verified across web, IDE, NEXUS, desktop, MAC/MAD and any shared design-system packages before being called complete. Both PRs were observed open/unmerged; their stacked base relationship must be preserved or deliberately reconciled.
+
+PR #370's patch now enforces organization/project pairs at both tool exposure and invocation via a scope-capturing handler, with tests for mismatched organization and project. This is a stronger boundary than visibility filtering alone; still require final exact-head tests and review how caller identity is sourced from trusted request authorization context.
