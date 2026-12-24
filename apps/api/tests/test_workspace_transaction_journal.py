@@ -956,6 +956,7 @@ def test_companion_refuses_windows_hard_link_patch_target_without_modifying_eith
 ):
     """The Windows handle-based reader must reject aliases to the same inode."""
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+    from odei_api.services.windows_file_handles import UnsafeWindowsPath
 
     project = tmp_path / "project"
     project.mkdir()
@@ -969,7 +970,7 @@ def test_companion_refuses_windows_hard_link_patch_target_without_modifying_eith
     patch = _patch("alias.py", "trusted original", "untrusted replacement")
 
     try:
-        with pytest.raises(ValueError, match="Hard-linked patch targets are not permitted"):
+        with pytest.raises(UnsafeWindowsPath, match="Hard-linked patch targets are not permitted"):
             registry.apply_patch_batch(workspace_id, [patch])
 
         assert original.read_text(encoding="utf-8") == "trusted original"
