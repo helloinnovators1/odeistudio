@@ -374,7 +374,14 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        if row["state"] not in {"committed", "recovered", "conflict"}:
+            raise WorkspaceJournalError("Workspace transaction receipt has an invalid state")
+        try:
+            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
+        if receipt is not None and not isinstance(receipt, dict):
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:
