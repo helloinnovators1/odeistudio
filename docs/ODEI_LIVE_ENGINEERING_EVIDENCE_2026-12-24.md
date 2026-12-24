@@ -181,3 +181,15 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - Latest PR head: 405200b93029e7f70233e2aa1d6181f31c22f3c9.
 - Latest exact-head workflow lookup returned no workflow runs yet. Mergeability metadata was false at the time of lookup; do not infer a conflict cause without a refreshed diff/base comparison.
 - The earlier exact-head container build pass belongs to 3482fd7998ca210561e88e7c9f9b25010dee3011, not this new head, and does not transfer. API CI, Security Scanning and API Container Build must be checked again on the new head.
+
+
+### PR #385 exact-head workflow refresh after follow-up tests
+- Latest head 405200b93029e7f70233e2aa1d6181f31c22f3c9 is open and mergeable at refresh.
+- API CI run 51587431125: pending.
+- API Container Build run 51587431344: pending.
+- Security Scanning run 51587431124: queued.
+- No result from the earlier head is carried forward as a pass for this head.
+
+### PR #371 documentation branch refresh
+- Latest evidence commit 97acacca4a43288b539f9f9aa5422da995438d5c.
+- PR metadata reports mergeable=false and no exact-head workflow runs returned at refresh. Reconcile base/branch state before proposing merge.
