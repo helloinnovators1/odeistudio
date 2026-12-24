@@ -297,7 +297,7 @@ class DurableWorkspaceJournal:
         if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
         if not isinstance(receipt, dict):
-            raise ValueError("Transaction receipt must be a JSON object")
+            raise TypeError("Transaction receipt must be a JSON object")
         try:
             receipt_json = json.dumps(
                 receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
