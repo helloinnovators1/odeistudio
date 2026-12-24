@@ -1064,3 +1064,20 @@ No exact-head pass is claimed. Pull-request-event workflow lookup returned no se
 ### Research-to-implementation refresh
 
 Added 24 December research on Multi-step SWE, DeepSWE, E2E-SWE, the 2026 MCP specification, OWASP MCP guidance and least-agency execution policy to the global research document. Key design consequence: maintain durable multi-step acceptance evidence and independent verifiers, and treat connection, discovery and tool invocation as separate consent/security boundaries.
+
+
+## Additional MCP dispatch-boundary correction — 24 December 2026
+
+A further source review found that the MCP gateway exposed a narrowed JSON schema to the model but did not revalidate the actual argument object against that schema immediately before network dispatch. The JSON serialization check prevented non-JSON values, but did not reject extra properties, missing required fields, wrong primitive types, out-of-range values or unapproved enum values.
+
+Implemented on `fix/mcp-tenant-project-scoped-grants-20261222`:
+- `6701153adc453f1f25919bc28cc1f89a07ef9aac`: retain optional primitive properties in the narrowed schema, validate schema bounds and finite numeric values, store the discovered schema for the session, and revalidate exact argument keys, required fields, primitive types, bounds and enum membership at the dispatch boundary. Calls fail closed if the tool has not been discovered in the current session.
+- `85d57a5d88cce71ecb9edf5d9a198120e8928068`: add negative tests for extra properties, missing required values, incorrect types, string/numeric bounds and enum violations, plus a positive optional-property dispatch test.
+
+PR #370 exact head: `85d57a5d88cce71ecb9edf5d9a198120e8928068`.
+Exact-head push workflows:
+- API CI `51575717007`: pending.
+- Security Scanning `51575716899`: pending.
+No test pass is claimed until the workflows complete and their jobs/logs are inspected.
+
+**Remaining MCP limitations:** schema enforcement is a local dispatch boundary, not a complete authorization lifecycle. DNS rebinding/connection-time resolved-IP enforcement, deployment egress allowlisting, OAuth audience/Origin checks, durable grant issuance/revocation, and end-to-end human consent remain open acceptance work.
