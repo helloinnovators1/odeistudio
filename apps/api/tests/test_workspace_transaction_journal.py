@@ -794,9 +794,8 @@ def test_workspace_lease_rejects_noncanonical_root_key_before_database_creation(
     lease_directory = tmp_path / "leases"
     lease = DurableWorkspaceLease(lease_directory)
 
-    with pytest.raises(ValueError, match="root identity"):
-        with lease.acquire("../outside"):
-            pytest.fail("invalid root identity must never acquire a lease")
+    with pytest.raises(ValueError, match="root identity"), lease.acquire("../outside"):
+        pytest.fail("invalid root identity must never acquire a lease")
 
     assert list(lease_directory.iterdir()) == []
 
@@ -811,8 +810,7 @@ def test_workspace_lease_refuses_symlink_database_without_touching_target(tmp_pa
     target.write_bytes(sentinel)
     (lease_directory / f"{root_key}.sqlite3").symlink_to(target)
 
-    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
-        with lease.acquire(root_key):
-            pytest.fail("a symlinked lock database must never be opened")
+    with pytest.raises(WorkspaceJournalError, match="symbolic link"), lease.acquire(root_key):
+        pytest.fail("a symlinked lock database must never be opened")
 
     assert target.read_bytes() == sentinel
