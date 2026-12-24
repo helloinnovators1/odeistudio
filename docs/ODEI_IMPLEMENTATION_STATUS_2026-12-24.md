@@ -587,3 +587,66 @@ Source review of the PR #376 live route confirms it constructs GovernedToolRegis
 - PR #377 exact head `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324`: API CI 11730, API Container Build 3635 and Security Scanning 13248 all completed successfully; its PR evidence reports 34/34 MongoDB 7.0 replica-set integration tests.
 - PR #379 exact head `fac97e048c65159424f78d36e87bfe065af106c6`: API Container Build 3657 completed successfully; API CI 11835 and Security Scanning 13417 were still in progress at this refresh.
 - Documentation PR #371 was updated at commit `20e21a13a337907b4201dfc39e50fb2e8888d2a3`; no pull_request-triggered workflow runs were returned for that exact commit. Do not claim the documentation update is CI-verified.
+
+
+## Latest continuation audit — 2026-12-24
+
+### Exact-head status refresh
+
+| PR | Area | Exact-head result observed | Current interpretation |
+|---|---|---|---|
+| #376 | Durable governed approvals | API CI, API Container Build and Security Scanning passed | Store branch is green; live model-tool dispatch integration remains incomplete |
+| #377 | Execution dispatch binding | API CI, API Container Build and Security Scanning passed | PR reports 34/34 MongoDB 7.0 replica-set integration tests; retain broader fault-injection backlog |
+| #379 | Recursive governed schemas | Previous head API CI failed; container and security passed | Failure traced to required conversation_id propagation and stale runtime test constructor; corrective commits added, new exact-head workflows queued |
+| #370 | MCP tenant/project grants | API CI, API Container Build and Security Scanning passed | Static operator-owned read-only scope enforcement; dynamic grant lifecycle and network egress controls remain |
+| #380 | Companion lease hardening | API CI, API Container Build and Security Scanning passed | Lease timeout and process-crash release slice; not full transaction journal acceptance |
+| #371 | Ecosystem catalogue | API CI in progress, Security Scanning pending, Desktop Release queued | Latest documentation head is not yet validated |
+| #367 | Research/remediation tracker | Security Scanning passed | Documentation and research branch remains open |
+| #200 | Project lifecycle/deletion | API CI, API Container Build, Security Scanning and Desktop Release passed | Broad lifecycle stack; deletion drain, cross-resource ordering and crash recovery still require full acceptance |
+| #354 | TypeScript repository indexing | API CI and Security Scanning passed | Compiler-backed TypeScript indexer slice; no claim of complete multi-language semantic index |
+| #296 | Durable NEXUS worker stop/resume | API CI, API Container Build and Security Scanning passed | Worker fencing/stop acknowledgement slice; complete approval/execution/verification lifecycle remains |
+| #357 | Atomic one-use approval concurrency | API CI, API Container Build and Security Scanning passed | Real MongoDB competing-consumer test slice; not proof of end-to-end live tool approval |
+| #264 | MAC deployment readiness | API CI, API Container Build, Security Scanning and Desktop Release passed | Credentialless readiness/provider control-plane foundation; production provider integrations and operator acceptance remain |
+| #191 | MAD rollback telemetry/workspace watcher | API CI, API Container Build, Security Scanning and Desktop Release passed | Telemetry/watcher foundation; production SLOs, alerting and rollback reconciliation remain |
+| #277 | Image quarantine verification | API CI, API Container Build and Security Scanning passed | Quarantine/clean-promotion pipeline slice; end-to-end multimodal acceptance remains |
+| #279 | Usage metering | No exact-head workflow runs returned | CI evidence must be produced before acceptance |
+| #280 | Provider cancellation | No exact-head workflow runs returned | CI evidence must be produced before acceptance |
+| #381 | Standalone ODEI smoke route | API CI, Security Scanning and Desktop Release passed | Removes Zuri OS host-root coupling; does not prove live production deployment |
+
+All entries remain open/draft/unmerged in this audit snapshot. A green exact-head workflow validates only the code and tests on that head; it does not establish merge, production readiness or completion of adjacent capabilities.
+
+### PR #379 failure analysis and corrective commits
+
+The failing API CI run on previous head fac97e048c65159424f78d36e87bfe065af106c6 failed across Linux/Windows and Python 3.10/3.12. The test log identified:
+- The authenticated inspection route constructed GovernedToolRegistry without the now-required trusted conversation_id, causing the route test to receive NEXUS_INSPECTION_UNAVAILABLE.
+- The runtime registry test fixture also omitted conversation_id.
+- The invalid-conversation scope check was combined with generic scope validation, so the expected conversation_id-specific validation error was not emitted.
+
+Corrective changes committed to PR #379:
+- b694f4c700305e5816bff953abd67563fbaeb0ba — split conversation validation from generic actor/resource validation.
+- 3e28c4272e413768169bbc9eb4bf7a2f1e4d58ed — pass the trusted route conversation ID into the governed registry.
+- bf3bef0006de7e06e767284965d4a50fb0671e80 — update the runtime test fixture with a valid conversation ID.
+
+The new exact-head API CI, API Container Build and Security Scanning workflows were queued at the time of this report update. Do not call this fix verified until those workflows complete successfully.
+
+### Live authorization architecture boundary remains
+
+The durable approval store and conversation binding do not yet equal an integrated authorization-to-execution lifecycle. Trusted approval issuance, approval inbox/resume handoff, async durable consumption at the actual model-tool dispatch boundary, side-effect outcome reconciliation and independent terminal verification must be joined. No write-capable tool is to be enabled before those gates pass.
+
+### Whole-ecosystem parallel backlog
+
+1. Identity and tenancy (M02–M03): issuer/audience/JWKS rotation, principal propagation, tenant/project resource fencing and operator recovery.
+2. IDE and NEXUS experience (M05–M06, M29): responsive IDE, streaming/history/queueing/steering, settings, plan/agent/debug modes, CLI and background agent lifecycle.
+3. Conversations/context/tools (M07–M08): persistent history, safe file references, bounded context, source provenance, context deletion and tenant-safe retrieval.
+4. Task and agent lifecycle (M09–M10, M14, M28): durable task graph, approval issuance, one-use dispatch, continuation, cancellation, recovery, verification and bounded repair.
+5. Patch and Companion (M04, M11–M12): immutable proposals, base-hash conflict detection, transactional apply, journal recovery, before-images and rollback receipts.
+6. Repository intelligence (M13): TypeScript compiler index plus supported-language adapters, incremental invalidation, deletion propagation, tenant isolation and query budgets.
+7. Execution and parallelism (M15–M17): OCI sandbox, network/secret restrictions, resource budgets, worker fencing, isolated worktrees and restart recovery.
+8. MAC/MAD (M18–M21): operator RBAC, provider capability discovery, credential vault lifecycle, immutable deployment revisions, telemetry, SLOs and observed rollback evidence.
+9. MCP and GitHub (M22–M23): operator grants, schema pinning, dispatch revalidation, OAuth audience/Origin checks, redirect/DNS-aware egress and repository actions.
+10. Desktop and browser (M24, M27): signed Windows/macOS/Linux packages, secure update, authenticated browser E2E, accessibility and native Companion lifecycle.
+11. Governance and release (M25–M26, M30): consent, retention/deletion, SBOM/provenance, exact-head CI, branch protection, MongoDB backup/restore and production rollback drills.
+12. Design system: Google Fonts and shared tokens verified across web, IDE, NEXUS, desktop, MAC and MAD, including offline fallback and accessibility.
+13. Multimodal: image/screenshot quarantine and verified retrieval, then voice dictation, live voice, video and camera/screen sharing; no silent security downgrade.
+14. Model operations/training: provider capability registry, cost/latency budgets, local Ollama/LM Studio/vLLM support, model evaluation, isolated training jobs and signed model artifacts.
+
