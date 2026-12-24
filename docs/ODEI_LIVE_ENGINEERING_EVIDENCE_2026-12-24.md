@@ -530,3 +530,11 @@ The current GitHub open-PR search includes additional active remediation beyond 
 - MAC/MAD, desktop, ODID and release work: #317–#328 and related feature PRs.
 - Documentation and roadmap: #351, #353, #355, #367 and #371.
 This search is a point-in-time open-PR snapshot, not a declaration that every listed branch is current, mergeable, or validated. Each must be assessed against its own head SHA and acceptance evidence.
+
+
+### PR #390 exact-head workflow scheduling refresh
+At source head `cc194947c9e52e002efbc8363c0cafd522b950f2`:
+- API CI run `51608053002` materialized eight jobs. Desktop security passed; Windows Python 3.10 and 3.12 were in progress; production smoke, Ubuntu Python 3.10/3.12, MongoDB integration and web were queued at observation.
+- API Container Build run `51608052872` materialized its build-and-smoke job, in progress.
+- Security Scanning run `51608052911` still returned zero jobs.
+This is mixed/delayed scheduling recovery, not a green check set. The observation was added to repository issue #269. Do not weaken required checks or treat queued/running workflows as passing.
