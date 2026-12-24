@@ -726,3 +726,16 @@ These updates are branch-level engineering evidence only. They do not represent 
 - Cancellation is not evidence of a macOS packaging defect or success. macOS packaging remains unverified on these heads.
 
 No merge, production deployment or production acceptance is implied. PR #392 remains Draft pending exact-head validation and independent review; the full issue #87 acceptance matrix remains open.
+
+
+## Exact-head CI correction — PR #392 (2026-12-24 12:15 PT)
+
+The first subprocess-test head `f2ca139645a8c4859f593cc305e0a5adc010ddb2` started API CI and exposed one Ruff F821: the parent-side recovery assertion used `WorkspaceHandleRegistry` without importing it in the test function. This was a test-only lint failure, not a runtime or recovery assertion result.
+
+Added the local import in commit `31805590053b4b5c7de95333f0ffd3e8f0593417`. New exact-head checks:
+- API CI `51658717014`: pending.
+- Security Scanning `51658716975`: pending.
+- API Container Build `51658716935`: queued.
+- Desktop Release `51658717024`: queued.
+
+The PR body and issue #87 now state this correction and the new exact-head check IDs. Do not count the subprocess regression as passed until the new API CI matrix executes it on Windows and POSIX.
