@@ -446,3 +446,13 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - PR #371 documentation branch exact head `65eb08048678f8782bfa66468762247f480e7591`: API CI `51596928781` pending, Security Scanning `51596928797` pending, Desktop Release `51596928858` queued.
 - Research document refresh committed separately as `4ea96347289d681739ebe6fa9563c6ba12d21fbd`; adds current Vals Index, INTELLECT-4, code-agent security survey, DeepMind stateful oversight and framework-evaluation findings. These sources inform design, not implementation status.
 - No PR merged, production traffic changed, or NEXUS write-capable tools enabled.
+
+
+### PR #380 Windows hard-link regression correction — 2026-12-24
+
+- Exact-head API CI run `51596902579` completed its Linux Python 3.10/3.12 tests, MongoDB integration, web E2E, desktop IPC security and production-smoke jobs successfully. Both Windows Python 3.10 and 3.12 test jobs failed on the same Windows-only hard-link regression.
+- The failure was an incorrect test expectation, not a bypass: the implementation raises the dedicated `UnsafeWindowsPath` exception (a subclass of `OSError`) when a patch target has multiple hard links, while the test incorrectly expected `ValueError`.
+- Corrected only the Windows-specific test to import and expect `UnsafeWindowsPath`; retained the assertions that both hard-link names remain unchanged and no transaction is left pending.
+- Test correction commit on PR #380: `44df3b88694b79b2113490c030077cfc77631f59`.
+- The correction must be revalidated by fresh Windows CI on the new exact head. No test pass is claimed for this correction until those runs complete.
+- API Container Build and all five Security Scanning jobs passed on the previous head `962ca7cd6258334dd885053e8f5fd1eb21d0e069`; these results do not validate the newer test-only commit.
