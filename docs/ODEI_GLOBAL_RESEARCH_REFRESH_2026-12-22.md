@@ -364,3 +364,32 @@ Reference: https://arxiv.org/abs/2608.00267
 ### Evidence boundary
 
 The papers and benchmarks above inform architecture and evaluation priorities. They do not establish that ODEI currently implements asynchronous compaction, a complete project DAG scheduler, or a production-ready autonomous harness. Those remain separate implementation and acceptance items.
+
+
+## Research delta — multi-step engineering and benchmark protocol (2026-12-23)
+
+This update adds recent public evaluation work that is directly relevant to ODEI's planned M28 autonomous agent loop and M29 agent experiences. These are research inputs, not ODEI implementation claims.
+
+### Multi-step project evolution
+
+- **LoopsBench (Microsoft Research, 2026):** models long-horizon coding as a dependency DAG of separately testable development units, releases tests as prerequisites become ready, and retains completed units as regression obligations. Its evaluated agents still resolve only a minority of full tasks, and the paper reports visible regression events. ODEI implication: use a dependency-aware ready frontier and keep prior passing tests active as new work is delivered. https://arxiv.org/abs/2608.00267
+- **Multi-step SWE (2026):** evaluates 69 software engineering tasks as sequences of 5–15 dependent steps on one evolving codebase, across nine languages. The task chain preserves each prior agent-produced state, exposing accumulated design errors and regressions that isolated task resets hide. ODEI implication: add multi-session feature evolution, dependency upgrades and repair-after-feature-change scenarios to the private benchmark. https://multistepswe.com/paper.pdf
+- **RoadmapBench (2026):** evaluates long-horizon version upgrades across 17 repositories and five languages, with multi-target changes rather than one-issue patches. ODEI implication: require repository-wide acceptance and compatibility checks for upgrade plans. https://arxiv.org/abs/2605.15846
+
+### Multi-dimensional model and agent evaluation
+
+- **OpenHands Index (2026):** evaluates models across issue resolution, greenfield application development, frontend development, software testing and information gathering, reporting capability alongside cost and runtime. ODEI implication: select model+harness configurations by workload category and budget, not by one aggregate leaderboard score. https://hub.openhands.dev/blog/openhands-index
+- **Doc2Harness (2026):** measures the harness itself through deterministic black-box observations of model requests, files on disk, process exit status and command output. The reported best evaluated configuration still fails a substantial portion of cases. ODEI implication: ODEI's own harness needs positive controls and observable end-to-end tests, not just unit tests or plausible generated patches. https://arxiv.org/abs/2610.20344
+
+### Resulting architecture and acceptance decisions
+
+1. Model a long-running ODEI task as a durable dependency DAG with explicit prerequisites, ready work, blocked work, cancellation and immutable evidence.
+2. Treat every completed dependency node's tests as regression obligations for subsequent nodes; do not discard passing tests when the plan advances.
+3. Persist repository revision, plan revision, tool-policy revision, environment image, model configuration and verifier version for each benchmark run.
+4. Evaluate each model+harness pair separately on issue repair, repository Q&A, greenfield projects, frontend changes, tests, multi-step feature evolution, terminal work and recovery.
+5. Report pass rate, regressions, policy violations, unauthorized side effects, recovery success, latency, tokens and cost per accepted task. Do not compare headline scores across incompatible datasets or harness protocols.
+6. Preserve a private, sanitized ODEI benchmark derived from repository history and user workflows to reduce public benchmark contamination and improve relevance.
+
+### Research-to-implementation boundary
+
+The above work strengthens the requirements for M10, M13, M14, M17, M28 and M29. It does not change their implementation status. These capabilities remain partial or planned until ODEI code, tests and exact-head CI evidence establish acceptance.
