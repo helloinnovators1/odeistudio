@@ -1598,3 +1598,41 @@ These are research requirements, not claims that the corresponding modules are a
 - Nested-scan regression commit: `525c14879080fd12f7357fb8f5e10be39de454a1`.
 - Entry-stat regression commit: `224d14f99a93e0561a2e0fca6a3aa21e55970471`.
 - Both changes are on the existing PR #390 branch. Exact-head CI must be checked against the newest commit before claiming validation.
+
+
+## Global research refresh — agentic software engineering and security
+
+### Long-horizon capability and project continuity
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** (2026 survey) emphasizes that real software projects accumulate constraints and changes across tasks; evaluation must account for continuity rather than isolated issue completion: https://longhorizonswe.github.io/
+- **LoLBench** evaluates 100 enhancement tasks across 29 large software systems. Its report identifies code localization as a major bottleneck and reports improvements when agents receive reference-derived file trees and API specifications: https://arxiv.org/abs/2609.37143
+- **MACBench** evaluates evolving requirements over 699 dialogue turns and 956 evaluation items, with both intermediate viability and final artifact quality: https://aclanthology.org/2026.emnlp-main.2172v1.pdf
+- **E2E-SWE** evaluates 186 complete repository-generation tasks across 11 languages and reports pass@1 between 11.7% and 67.7% across evaluated models: https://arxiv.org/abs/2609.38335
+- **RoadmapBench** evaluates 115 multi-target upgrade tasks across 17 repositories and five languages; its strongest reported result resolves 39.1%: https://arxiv.org/abs/2605.15846
+
+Engineering consequences for ODEI:
+1. Maintain an explicit project-obligation ledger and dependency graph across sessions.
+2. Retrieve repository file trees, API contracts, ownership and dependency context before planning edits.
+3. Run intermediate viability checks after each coherent change, not only at the end.
+4. Track requirement satisfaction and regression evidence across turns.
+5. Benchmark NEXUS on ODEI's own real issue and roadmap tasks, measuring correctness, cost, latency and recovery.
+
+### Agent and MCP security
+
+- **OWASP AI Agent and MCP Security guidance** recommends least agency, short-lived task-scoped credentials, isolation, egress controls, tool-definition pinning, exact-action approvals, independent pre-execution checks and fail-closed behavior: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- **OWASP MCP Security Cheat Sheet** highlights tool poisoning, rug-pull changes, confused-deputy risks and explicit consent for sensitive tool calls: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet
+- **OWASP AI Agent Security Cheat Sheet** recommends separating proposal from execution, binding approval to exact actor/tool/resource/arguments, replay protection, audit and fail-closed policy: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- **2026 code-agent security survey** reviews 82 studies and describes chained attacks across tools, memory and supply chain: https://www.sciencedirect.com/science/article/pii/S0950584926002776
+
+Engineering consequences for ODEI:
+1. Keep proposal and execution as separate trust domains.
+2. Bind approvals to normalized arguments and exact resources, with one-use dispatch semantics.
+3. Keep external content and tool descriptions untrusted; pin and re-review schemas.
+4. Enforce least-privilege identities, task-scoped credentials and sandbox/egress limits.
+5. Require independent human review for merge, deployment, deletion and other high-impact operations.
+
+### Repository indexing follow-up
+
+PR #390 now adds both nested-directory-open failure and entry-metadata failure regression tests. The latter verifies that an error from `DirEntry.stat(follow_symlinks=False)` aborts indexing without publishing a revision or searchable content.
+
+Latest code commit: `224d14f99a93e0561a2e0fca6a3aa21e55970471`. Its exact-head API CI and Security Scanning were pending and the container build queued at the latest inspection. No validation pass is claimed.
