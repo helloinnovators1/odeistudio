@@ -538,3 +538,19 @@ At source head `cc194947c9e52e002efbc8363c0cafd522b950f2`:
 - API Container Build run `51608052872` materialized its build-and-smoke job, in progress.
 - Security Scanning run `51608052911` still returned zero jobs.
 This is mixed/delayed scheduling recovery, not a green check set. The observation was added to repository issue #269. Do not weaken required checks or treat queued/running workflows as passing.
+
+
+### Additional exact-head validation — MCP and repository filesystem hardening
+The following open draft PR heads were rechecked through GitHub Actions job results:
+- PR #379, head `e2259f421cafee2c8bd9c6c6df2cfbb999bbb5d0`: API CI 8/8, Security Scanning 5/5, API Container Build 1/1 passed.
+- PR #383, head `ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b`: API CI 8/8, Security Scanning 5/5, API Container Build 1/1 passed.
+- PR #385, head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`: API CI 8/8, Security Scanning 5/5, API Container Build 1/1 passed.
+- PR #387, head `65807f4c7ab18706a02b2cc81e03256d9c793f27`: API CI 8/8, Security Scanning 5/5, API Container Build 1/1 passed.
+These are exact-head feature-branch validation results, not merges or production acceptance.
+
+### PR #390 scheduling progress — follow-up
+At exact head `cc194947c9e52e002efbc8363c0cafd522b950f2`:
+- API CI: desktop security passed; Windows Python 3.12 passed; Windows Python 3.10 in progress; Ubuntu Python 3.10/3.12, MongoDB integration, production smoke and web queued.
+- API Container Build: build-and-smoke passed.
+- Security Scanning: all five jobs now materialized and queued.
+No full API CI or Security Scanning pass is claimed yet.
