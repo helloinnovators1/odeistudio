@@ -322,3 +322,12 @@ Latest head: \`5659c83f49222651c874888c176b7362d7787a68\`.
 - The PR also contains the preceding stale-content eviction tests for symlink replacement, newly detected secret content and binary content.
 - Exact-head CI, Security Scanning and API Container Build have not yet been observed for this new head. Do not claim validation until the workflows create jobs and complete.
 - This is still not race-free descriptor-relative Windows traversal. PR #385 remains draft/open/unmerged.
+
+
+### PR #385 follow-up — scan continuity regression
+
+Latest head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
+- Extended the post-discovery path-escape regression to include an unaffected file in the same workspace.
+- The expected outcome is that the escaping path is skipped and its stale indexed content removed, while the unaffected file remains indexed and searchable.
+- Exact-head API CI, Security Scanning and API Container Build are currently pending/queued. No pass is claimed.
+- PR #385 remains draft/open/unmerged and still does not claim race-free descriptor-relative Windows traversal.
