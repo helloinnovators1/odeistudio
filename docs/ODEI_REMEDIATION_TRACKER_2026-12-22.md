@@ -774,3 +774,45 @@ Issue #89 documents a substantial NEXUS specialist-agent implementation integrat
 
 Issue #269 remains an infrastructure investigation. Historical runs show pending workflow runs with zero jobs. Do not change branch protection, disable required checks, or treat missing jobs as successful. Repository/organization Actions settings and GitHub service-side runner/policy telemetry require administrator/support visibility not provided by this integration.
 
+
+
+## Global research refresh — 2026-12-24
+
+This research update translates current benchmark and security guidance into ODEI engineering requirements. Benchmarks are evaluation references, not ODEI performance claims.
+
+### Long-horizon repository engineering
+
+- **RoadmapBench (2026):** 115 repository-upgrade tasks across 17 repositories and five languages; the paper reports the strongest evaluated model resolving 39.1% of tasks. Implication: evaluate roadmap execution across multiple files and modules, not only isolated issue fixes.
+- **Multi-step SWE (2026):** 69 task chains with 5–15 dependent steps; the strongest evaluated model solves 18.5%. Implication: preserve task state, design decisions, dependencies, tests and recovery across successive requests.
+- **LoLBench (2026):** 100 proposal-to-implementation tasks over 29 large systems; the best reported agent resolves 14%. Providing file trees and API specifications improved results in the study. Implication: prioritize repository localization, architecture maps, API contracts and provenance before increasing autonomy.
+- **E2E-SWE (2026):** 186 whole-repository generation tasks across 11 languages; reported pass@1 varies substantially across evaluated models. Implication: use installable-project and hidden-test evaluation to measure end-to-end correctness, and keep model capability claims evidence-based.
+- **NL2Repo-Bench (ICML/PMLR 2026):** long-horizon repository generation from requirements and an empty workspace; the paper reports that even strong agents frequently fail to produce fully correct repositories. Implication: require installability, complete test suites and dependency coherence rather than counting generated files.
+
+### Security and agent governance
+
+- **OWASP AI Agent Security Cheat Sheet:** least privilege per tool, user/admin-controlled policy, explicit high-impact approvals, exact-action binding, replay resistance, fail-closed authorization/audit, bounded loops and adversarial testing.
+- **OWASP MCP Security Cheat Sheet:** do not trust server tool annotations or descriptions as authorization; validate every protected request, pin tool definitions, enforce OAuth audience/Origin controls, isolate servers, apply quotas and treat all tool outputs as untrusted.
+- **OWASP DevSecOps AI Agent and MCP guidance:** separate agent identity from personal developer credentials; use short-lived scoped credentials; isolate execution; restrict egress; validate every action outside the model; review skills and instruction files as supply-chain inputs.
+
+### Architecture decisions reinforced for ODEI
+
+1. Keep planning and model reasoning separate from policy enforcement and side-effect execution.
+2. Bind approval to actor, organization, project, conversation, task/run, tool, canonical arguments, policy version and expiry; consume it atomically at the actual dispatch boundary.
+3. Treat ambiguous side-effect outcomes as reconciliation-required, not automatically retryable.
+4. Keep external data, repository instructions, issue text, MCP metadata and tool results untrusted.
+5. Use isolated workers with deployment-owned command profiles and egress restrictions; never give the public API or browser process arbitrary shell authority.
+6. Pin immutable repository snapshots and tool schemas; verify provenance and freshness at retrieval and execution time.
+7. Score agents on task correctness, fail-to-pass/pass-to-pass regression, dependency adherence, security, recovery, cost, latency and human review burden.
+8. Keep a human approval boundary for merge, deploy, destructive operations, data disclosure, credential changes and production actions.
+
+### Research references
+
+- RoadmapBench: https://arxiv.org/abs/2605.15846
+- Multi-step SWE: https://arxiv.org/abs/2611.07166
+- LoLBench: https://arxiv.org/abs/2609.37143
+- E2E-SWE: https://arxiv.org/abs/2609.38335
+- NL2Repo-Bench: https://proceedings.mlr.press/v306/ding26j.html
+- OWASP AI Agent Security: https://cheatsheets.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- OWASP MCP Security: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- OWASP DevSecOps AI Agent and MCP: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
