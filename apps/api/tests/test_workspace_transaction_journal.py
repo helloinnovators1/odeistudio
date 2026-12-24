@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -486,3 +489,161 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native namespace crash-recovery boundary")
+@pytest.mark.parametrize("operation", ["create", "update", "delete"])
+def test_windows_restart_recovers_crash_after_native_namespace_mutation(
+    tmp_path, monkeypatch, operation,
+):
+    """A process loss after a native namespace change must recover from the durable journal."""
+    from odei_api.services import workspace_patch_apply
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "target.py"
+    before = "before"
+    after = "after"
+    if operation != "create":
+        target.write_text(before, encoding="utf-8")
+
+    content = after if operation != "delete" else None
+    patch = {
+        "path": "target.py",
+        "operation": operation,
+        "base_sha256": hashlib.sha256(before.encode()).hexdigest() if operation != "create" else None,
+        "result_sha256": hashlib.sha256(after.encode()).hexdigest() if content is not None else None,
+        "content": content,
+    }
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    first_registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = first_registry.register_selected_root(project, allow_patch_apply=True)
+    calls = {"count": 0}
+    original_apply = workspace_patch_apply.apply_single_file_patch
+
+    def apply_then_interrupt(grant, item):
+        result = original_apply(grant, item)
+        if calls["count"] == 0:
+            calls["count"] += 1
+            raise KeyboardInterrupt("simulated process loss after native namespace mutation")
+        return result
+
+    monkeypatch.setattr(
+        workspace_patch_apply, "apply_single_file_patch", apply_then_interrupt
+    )
+    with pytest.raises(KeyboardInterrupt):
+        first_registry.apply_patch_batch(workspace_id, [patch])
+    first_registry.close()
+    monkeypatch.undo()
+
+    # The native operation has completed, but the durable transaction remains
+    # pending because the process stopped before its commit record was written.
+    if operation in {"create", "update"}:
+        assert target.read_text(encoding="utf-8") == after
+    else:
+        assert not target.exists()
+
+    restarted_registry = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = restarted_registry.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        if operation == "create":
+            assert not target.exists()
+        elif operation == "update":
+            assert restarted_registry.read_text(recovered_id, "target.py") == before
+        else:
+            assert restarted_registry.read_text(recovered_id, "target.py") == before
+    finally:
+        restarted_registry.close()
+
+
+@pytest.mark.parametrize("operation", ["create", "update", "delete"])
+def test_subprocess_termination_recovers_native_namespace_mutation(
+    tmp_path, operation,
+):
+    """A real child-process exit after mutation must be recovered from the journal."""
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "target.py"
+    before = "before"
+    after = "after"
+    if operation != "create":
+        target.write_text(before, encoding="utf-8")
+
+    content = after if operation != "delete" else None
+    patch = {
+        "path": "target.py",
+        "operation": operation,
+        "base_sha256": hashlib.sha256(before.encode()).hexdigest() if operation != "create" else None,
+        "result_sha256": hashlib.sha256(after.encode()).hexdigest() if content is not None else None,
+        "content": content,
+    }
+    database = tmp_path / "state" / "journal.sqlite3"
+    api_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        value for value in (api_root, env.get("PYTHONPATH", "")) if value
+    )
+    child = r"""
+import json
+import os
+import sys
+
+from odei_api.services import workspace_patch_apply
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+project, database, encoded_patch = sys.argv[1:4]
+patch = json.loads(encoded_patch)
+original_apply = workspace_patch_apply.apply_single_file_patch
+
+def apply_then_exit(grant, item):
+    result = original_apply(grant, item)
+    if item["path"] == patch["path"]:
+        os._exit(73)
+    return result
+
+workspace_patch_apply.apply_single_file_patch = apply_then_exit
+registry = WorkspaceHandleRegistry(
+    journal=DurableWorkspaceJournal(database)
+)
+workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+registry.apply_patch_batch(workspace_id, [patch])
+os._exit(74)
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", child, str(project), str(database), json.dumps(patch)],
+        cwd=api_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 73, completed.stderr
+
+    # The child exited after the native operation returned, before the batch
+    # could record its terminal commit state.
+    if operation in {"create", "update"}:
+        assert target.read_text(encoding="utf-8") == after
+    else:
+        assert not target.exists()
+
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    restarted = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(database)
+    )
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        if operation == "create":
+            assert not target.exists()
+        else:
+            assert restarted.read_text(recovered_id, "target.py") == before
+    finally:
+        restarted.close()
