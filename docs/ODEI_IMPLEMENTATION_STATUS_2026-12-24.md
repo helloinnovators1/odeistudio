@@ -1149,3 +1149,24 @@ PR #371 documentation refresh head `784ef60306490dedbca2b41ee86f5ce8b442ca05` ha
 - **Evaluation/release:** address Actions pending-with-zero-jobs, required branch protections, SBOM/provenance, restore drills and held-out end-to-end acceptance.
 
 Production remains NO-GO until the MongoDB network exposure/backup/restore readiness issue, credential rotation, identity/JWKS, worker/sandbox recovery, browser E2E and release-control gates are verified.
+
+
+### Latest autonomous engineering refresh — 24 December 2026
+
+**Research documentation commit:** `616bb493eadddf20996ba2ef5dbf79a9b5bdb0f6` adds the Long-Horizon Software Engineering Agents survey, SecureVibeBench, and updated code-agent/MCP security findings to `docs/ODEI_WHOLE_ECOSYSTEM_GLOBAL_RESEARCH_2026-12-24.md`. Key additions: retained-functionality and active-requirement conformance across sequential tasks; joint functional/security evaluation; and exact-action, actor-bound, one-use approval enforced at dispatch. The research commit is on the open documentation PR branch, not mainline. No workflow run was returned for this new head at lookup time.
+
+**Companion source-test commit:** `d7d56364f3f1cd29efef432ec4543e69da10389a` adds regression coverage to `apps/api/tests/test_workspace_transaction_journal.py`:
+- invalid/noncanonical workspace lease root identity is rejected before a lease database is created;
+- a POSIX symlinked lease database is rejected without modifying the symlink target.
+
+PR #380 remains open and unmerged. Exact-head Security Scanning run `51579397209` succeeded; API CI run `51579397174` was still in progress at the latest lookup. No test pass is claimed until API CI completes and the relevant test job is inspected. These tests do not close issue #87.
+
+**Exact-head workflow refresh:**
+- PR #370 head `cfd1eda4b645a444f1c7ee6fefef9398f9360577`: API CI `51578513329`, API Container Build `51578513212`, Security Scanning `51578513271` all succeeded. PR remains open/unmerged. MCP DNS rebinding, connection-time destination enforcement and deployment egress policy remain open.
+- PR #379 head `36f819972fc579c373e14e6591527bd16ce48513`: API CI, container and security workflows previously succeeded. PR remains open/unmerged; the full approval/dispatch and MCP lifecycle is incomplete.
+- PR #371 prior head `ab0f96b19eb37abb5d7a9f0232a6f54cd329ea60`: API CI and Security Scanning succeeded; Desktop Release was queued at last observation. New research commit `616bb493eadddf20996ba2ef5dbf79a9b5bdb0f6` supersedes that head and needs its own workflow results.
+- PR #380 current head `d7d56364f3f1cd29efef432ec4543e69da10389a`: Security Scanning succeeded; API CI was in progress. Both results are exact-head observations, not issue acceptance.
+
+**Open issue inventory refreshed:** #195 dependency-gated execution; #87 Companion multi-file transactions; #86 repository indexing; #269 Actions pending/zero jobs; #88 governed NEXUS tool loop; #175 DOMPurify remediation; #84 production API/ODID/Vercel; #265 MongoDB production readiness; #64 browser E2E/accessibility; #90 browser automation/MCP/event agents; #89 parallel agents/worktrees/resumable jobs; #170 project deletion/lease/GridFS recovery; #63 protected-main review and required checks.
+
+**Safety status:** no production traffic, production credentials, protected-main branch, paid infrastructure or NEXUS write-capable tool permissions were changed. No PR was merged. Production remains NO-GO pending the previously recorded acceptance gates.
