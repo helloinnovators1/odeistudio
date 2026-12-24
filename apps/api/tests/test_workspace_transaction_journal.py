@@ -93,7 +93,8 @@ def test_finish_rejects_non_object_or_non_finite_receipts_without_finalizing(tmp
     root_key = "f" * 64
     transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
 
-    with pytest.raises(ValueError, match="receipt"):
+    expected_error = TypeError if not isinstance(receipt, dict) else ValueError
+    with pytest.raises(expected_error, match="receipt"):
         journal.finish(transaction_id, state="committed", receipt=receipt)
 
     assert len(journal.pending(root_key)) == 1
