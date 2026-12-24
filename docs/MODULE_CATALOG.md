@@ -588,3 +588,25 @@ The connected repository search returned 13 open issues. Keep each open until it
 - #63 — protected main with required reviews and CI/security checks.
 
 The issue list is a point-in-time repository search, not a claim that these are the only possible defects. Continue code, workflow, security, dependency, UX and operational audits. The module count remains 4 built foundations, 24 partial and 2 planned; production readiness remains NO-GO.
+
+
+## Latest exact-head CI refresh — 2026-12-24 05:30 UTC
+
+### PR #371 — this module catalogue
+Head: 7174895da89323df2aacfe41d720beca3df0f93c (draft/open/unmerged).
+
+- API CI run 51517725758: all 9 jobs passed, including production-smoke-script, Python tests, web, desktop-security and MongoDB integration.
+- Security Scanning run 51517725803: all 5 jobs passed (secret scanning, web/desktop/Python dependency audits and CodeQL).
+- Desktop Release run 51517725828: Windows and Linux packaging passed; macOS packaging job 159213936344 was still queued at the time checked. Do not call the cross-platform release fully green until macOS completes.
+
+### PR #367 — global research refresh
+Head: 4b3221f698c0f1b60677daad3e5de659c69230fe (draft/open/unmerged).
+Security Scanning runs 51517733445 and 51517725308 passed all 5 jobs, including CodeQL, secret scanning and all dependency audits. API CI and any live deployment checks are not implied by this security result.
+
+### PR #381 — production smoke and desktop remediation
+Head: 3b29d193dcc4ffda155d1a915ca644b0761ea81e (draft/open/unmerged).
+API CI run 51512119644 passed all 9 jobs; Security Scanning run 51512119649 passed all 5 jobs; Desktop Release run 51512119390 passed Windows, Linux and macOS packaging. The original web dependency audit failure on base SHA aceae134... is fixed by the DOMPurify 3.5.1 override and verified on this PR head. Script validation is not a live production smoke run.
+
+### Production acceptance remains NO-GO
+
+No PR status or CI result changes production readiness. Live ODEI route acceptance, ODID production issuer/JWKS, MongoDB readiness, NEXUS approval dispatch and restart recovery, OCI isolation, Companion transactions, browser E2E, main protection, backup/restore and rollback still require explicit evidence.
