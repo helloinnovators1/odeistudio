@@ -139,4 +139,24 @@ describe("indexTypescriptRepository", () => {
     );
   });
 
+
+  it("rejects a workspace reached through a symbolic-link parent directory", () => {
+    const parent = workspace();
+    const actualParent = path.join(parent, "actual-parent");
+    const linkedParent = path.join(parent, "linked-parent");
+    const actualRoot = path.join(actualParent, "project");
+    fs.mkdirSync(actualRoot, { recursive: true });
+    fs.writeFileSync(path.join(actualRoot, "main.ts"), "export const safe = true;");
+    try {
+      fs.symlinkSync(actualParent, linkedParent, "dir");
+    } catch {
+      // Some Windows runners do not grant symlink creation to the test process.
+      return;
+    }
+
+    expect(() => indexTypescriptRepository(path.join(linkedParent, "project"))).toThrow(
+      /Workspace root cannot contain a symbolic link/,
+    );
+  });
+
 });
