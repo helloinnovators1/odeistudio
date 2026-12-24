@@ -28,6 +28,19 @@
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
 - Scope limitation: IDNA/trailing-dot canonicalization closes a static hostname denylist bypass only. It does not pin DNS resolution at connection time, prevent DNS rebinding, validate every redirect destination at the socket boundary, or replace deployment egress restrictions. No write-capable MCP tools are enabled.
 
+### PR #380 — Companion lease/journal boundary hardening
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/380
+- Latest head: `a314cf232f6e87e6acbd2d2d912e2447f2b23af8`
+- Branch: `fix/companion-lease-timeout-mainline-20261223`
+- New change: reject existing symbolic-link and Windows reparse-point components in the Companion lease and journal state paths before and after directory creation.
+- Added regression tests for lease and journal state directories reached through symlinked ancestors; the tests assert no target state directory is created through the link.
+- Existing PR #380 changes also validate finite lease timeouts, canonical root/transaction identifiers, JSON-safe bounded receipts, persisted manifest integrity and process-termination lease release.
+- The previous exact-head API CI run `51579673444`, container run `51579673450` and Security Scanning run `51579673784` passed before this latest path-ancestor change.
+- New exact-head workflow runs for `a314cf2...` had not appeared at the latest poll. Do not carry forward previous pass claims to this new head.
+- PR state: open, draft, unmerged, mergeable at metadata refresh.
+- Scope limitation: component checks are not race-free descriptor-relative opens. Windows reparse-point behavior requires platform CI; issue #87's full crash-injection acceptance remains open.
+
 ### PR #384 — Python repository-index workspace-root ancestor guard
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/384
