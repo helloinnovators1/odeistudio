@@ -524,3 +524,37 @@ PMLR 306 (ICML 2026), *NL2Repo-Bench: Towards Long-Horizon Repository Generation
 ### Required scorecard
 Record source commit, model, harness version, tool schemas, policy version, environment image, task specification, verifier version, resource budget, per-capability pass rate, regressions, forbidden side effects, recovery success, latency and cost. Do not collapse security invariants into an average score: any unauthorized side effect is a hard failure.
 These benchmarks are evaluation references, not evidence that ODEI has achieved the corresponding capabilities.
+
+## Research addendum — requirement recovery, trajectory quality and skill effectiveness (2026-12-24)
+
+The following work extends the benchmark matrix beyond final test pass/fail. These findings reinforce that an autonomous development OS must preserve requirements, process evidence and project state across repeated changes.
+
+### SWE-RPG — clarify, plan, implement and submit
+- Repository-level benchmark with 163 tasks from 31 Python and Java repositories; it evaluates requirement clarification and implementation planning alongside executable patch results.
+- The reported evaluated agents achieved a 31.5% average resolved rate; implicit requirement recovery was a major source of failure.
+- ODEI implication: NEXUS must persist requirement assumptions, unresolved questions, acceptance criteria and plan-to-diff traceability. A plan should be testable against the final patch rather than treated as disposable chat text.
+- Source: https://arxiv.org/abs/2608.09072
+
+### AgentLens — process quality, not only lucky test passes
+- Analysis of 2,614 OpenHands trajectories identifies passing outcomes that still contain regression cycles, blind retries, missing verification or poor ordering of exploration, implementation and verification.
+- ODEI implication: store structured action/evidence traces and score process quality separately from correctness. Require independent verification and regression checks; a passing final test suite alone is insufficient.
+- Source: https://arxiv.org/abs/2605.12925
+
+### SWE-Skills-Bench — measure marginal value of skills
+- The benchmark reports that most tested skills produced no pass-rate improvement on average, while a small number of specialized skills helped and some degraded results due to mismatched guidance.
+- ODEI implication: skills need versioning, applicability metadata, compatibility checks and paired evaluation. Do not inject every installed skill into every task or treat skill count as capability.
+- Source: https://arxiv.org/abs/2603.15401
+
+### DeepSWE — reduce benchmark contamination and verifier bias
+- Uses original long-horizon tasks across active repositories and human-written verifiers rather than relying solely on public merged fixes and their original tests.
+- ODEI implication: maintain private/rotating internal acceptance tasks and independent behavior verifiers. Avoid tuning solely to public benchmark fixtures or the tests authored alongside one reference patch.
+- Source: https://academ.us/article/2607.07946/
+
+### Updated architecture and evaluation decisions
+1. Add a durable requirement ledger to each task/run: user intent, assumptions, acceptance criteria, unresolved risks, approved scope and final evidence.
+2. Add trajectory-quality checks: phase ordering, bounded retries, regression detection, tool policy compliance and verification completeness.
+3. Evaluate each skill with paired runs and record version, applicability, cost and measured benefit.
+4. Use private, independently authored acceptance tasks and verifiers alongside public benchmark suites.
+5. Preserve project-level obligations across sequential tasks and re-run retained regression suites after later changes.
+
+These are research-derived design requirements. They do not imply that the corresponding ODEI features are already implemented.
