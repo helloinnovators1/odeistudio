@@ -424,3 +424,15 @@ def test_max_files_limit_bounds_examined_candidates_including_skipped_files(tmp_
         index.rebuild_or_update()
 
     assert index.search("safe content") == []
+
+def test_max_total_bytes_limit_is_not_swallowed_as_path_value_error(tmp_path):
+    target = tmp_path / "large.txt"
+    target.write_text("content exceeds configured byte budget", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path, max_total_bytes=1)
+
+    with pytest.raises(RepositoryIndexError, match="configured indexing limits"):
+        index.rebuild_or_update()
+
+    assert index.revision == 0
+    assert index.search("content") == []
