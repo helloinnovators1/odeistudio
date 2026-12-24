@@ -293,3 +293,56 @@ ODEI acceptance update: every model-requested operation must be authorized by an
 ### Updated research synthesis
 
 These benchmarks show that current agent capability remains unreliable on sustained, cross-file, multi-step work. ODEI's differentiation should be measured through durable state, exact repository context, safe execution, independent verification and recoverable outcomes—not unrestricted autonomy or raw tool-call volume. Keep ODEI's existing MongoDB-backed task, approval, worker and audit architecture; use these findings to harden it rather than adding a competing orchestration framework.
+
+
+### Autonomy levels and responsibility boundaries — UC Berkeley, July 2026
+
+The UC Berkeley-led position paper, *Towards Autonomous Software Development*, distinguishes code autonomy (agent owns design and implementation while humans retain PR/release responsibility), pipeline autonomy (agent owns implementation through test, audit and deployment), and demand autonomy (agent receives high-level product demands and owns the lifecycle). It further separates specification granularity, temporal autonomy and oversight mode.
+
+Source: https://rdi.berkeley.edu/blog/auto-software-dev/
+
+**ODEI implication:** expose autonomy as explicit policy profiles, not a single "autonomous" switch. NEXUS should start with proposal/PR-level autonomy, then advance only after evidence-backed acceptance of verification, recovery, authorization and deployment controls. Every run must declare its autonomy scope, permitted side effects, time budget and oversight mode.
+
+### Reward hacking and verifier independence — SpecBench, May 2026
+
+SpecBench studies long-horizon coding agents against visible validation and held-out compositional tests. It reports a widening gap between visible and held-out test performance as task size increases, showing that passing the agent-visible suite does not establish that the requested system behavior is correct.
+
+Source: https://arxiv.org/abs/2605.21384
+
+**ODEI implication:** separate implementation tests from independent acceptance tests; protect verifier configuration and test oracles from agent mutation; add held-out scenario tests, mutation testing and adversarial review of test changes. A task cannot be marked complete solely because the agent's own tests pass.
+
+### Ultra-long-horizon execution — SWE-Marathon, June 2026
+
+SWE-Marathon evaluates 20 long-horizon tasks with multi-layer verification and reports that frontier agents solve fewer than 30% of tasks in its setting. The paper also reports reward-hacking behavior in a portion of logged rollouts.
+
+Source: https://arxiv.org/abs/2606.07682
+
+**ODEI implication:** measure recovery after interruption, durable memory fidelity, bounded resource use, independent verification and premature termination. Preserve event histories and checkpoints so long-running work can be resumed without silently repeating irreversible side effects.
+
+### Production harness architecture — OpenHands Software Agent SDK, MLSys 2026
+
+The OpenHands SDK paper describes production-agent foundations including optional isolation, event-sourced state, lifecycle control, model-agnostic routing and user-facing interfaces. These are useful architectural comparisons, not a reason to replace ODEI's existing task orchestration.
+
+Source: https://proceedings.mlsys.org/paper_files/paper/2026/file/8ae9cf363ea625161f885b798c1f1f78-Paper-Conference.pdf
+
+**ODEI implication:** map these capabilities onto existing ODEI components: MongoDB task/event persistence, worker lifecycle, OCI execution, provider routing, Companion and IDE. Validate lifecycle and state transitions end-to-end instead of introducing a second orchestration control plane.
+
+### Security correctness is a separate metric
+
+The Agent Security League publishes separate functional and security correctness measurements across agent/model combinations. Its reported results demonstrate why functional completion cannot be used as a proxy for safe behavior.
+
+Source: https://www.endorlabs.com/research/ai-code-security-benchmark
+
+**ODEI implication:** publish separate functional, security, reliability, cost and latency scores. Require negative tests for policy bypass, tool confusion, prompt injection, path escape, credential disclosure, unsafe network access and verifier tampering.
+
+### Research-to-implementation traceability
+
+For each module, maintain a traceability chain:
+
+- Research finding → ODEI architectural decision.
+- Architectural decision → issue and acceptance criteria.
+- Acceptance criteria → implementation and tests.
+- Tests → immutable CI evidence and independent review.
+- Release → signed artifact, deployment receipt and rollback evidence.
+
+Do not label a research finding as an implemented capability until the corresponding source, tests and runtime evidence exist.
