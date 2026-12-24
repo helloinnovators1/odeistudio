@@ -346,3 +346,36 @@ For each module, maintain a traceability chain:
 - Release → signed artifact, deployment receipt and rollback evidence.
 
 Do not label a research finding as an implemented capability until the corresponding source, tests and runtime evidence exist.
+
+
+### Secure code generation must be independently evaluated — Last Secure Code Benchmark, October 2026
+
+Last Secure Code Benchmark evaluates 450 tasks grounded in 150 real vulnerabilities across seven languages and three construction scopes. Its abstract reports a large gap between functional success and code that is both functional and secure: the strongest evaluated configuration achieved 25.1% on the combined measure.
+
+Source: https://arxiv.org/abs/2610.14766
+
+**ODEI implication:** every NEXUS change must be evaluated on two independent axes: functional correctness and security correctness. Add hidden/negative security tests to the acceptance design; do not let passing visible tests authorize a patch.
+
+### Agent and MCP security maturity — OWASP DevSecOps guidance, 2026
+
+OWASP's agent/MCP guidance describes a maturity progression from explicit approvals and approved-server inventories, through sandboxed agents, egress allowlists and pinned MCP servers, to dedicated short-lived identities, policy-as-code, centralized audit and red-team exercises.
+
+Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI implication:** prioritize scoped short-lived credentials, server identity/schema pinning, dispatch-time authorization, network egress restrictions and continuous adversarial tests. These controls reinforce the existing ODEI governance architecture; they do not justify bypassing it with another orchestration framework.
+
+### Stateful runtime security oversight — Google DeepMind, December 2026
+
+The published security-oversight-agent work describes deterministic enforcement for routine actions, live environment checks, selective semantic escalation and session-scoped state that preserves security-relevant dataflow and intent across long coding-agent sessions.
+
+Source: https://deepmind.google/documents/63/SecurityOversightAgent.pdf
+
+**ODEI implication:** evaluate a layered runtime policy design for NEXUS: deterministic policy checks first, trusted environment checks second, narrowly scoped semantic review only for unresolved cases. Preserve taint/provenance and approval state across turns and recovery. This is a research direction, not a claim that ODEI already implements such an oversight agent.
+
+### Repository-specific evaluation and cost — Uber SWE Benchmark, December 2026
+
+Uber's benchmark replays 1,075 merged pull-request tasks across three internal repositories and evaluates 19 models, measuring task quality alongside cost. Its authors emphasize that model rankings and cost trade-offs depend on the actual repository and workload.
+
+Source: https://www.uber.com/af/en/blog/uber-swe-benchmark/
+
+**ODEI implication:** build an ODEI-owned benchmark from accepted repository changes, with sandboxed replay, build and hidden-test verification, security checks, latency and cost per accepted task. Do not select model providers from generic leaderboards alone.
