@@ -633,3 +633,42 @@ Focused review of PR #376 and dependent PR #379 confirms an important acceptance
 - The governed registry still contains process-local consumed-ID tracking and a synchronous approval-consumer contract. The live dispatcher must use the durable atomic Mongo consume path as its authority.
 - PR #379 adds recursive schema validation, but schema correctness is not authorization and does not close the dispatch gate.
 Review comments were posted to PRs #376 and #379. Write-capable model tools remain disabled until exact model-loop integration, conversation binding, cross-process one-use tests, crash/restart reconciliation and forbidden-side-effect tests pass. Issue #88 remains open.
+
+## Global research and live repository revalidation — 2026-12-24
+
+### Research-to-engineering findings
+
+The latest research review adds four important acceptance requirements:
+
+- **Long-horizon project continuity:** preserve project obligations, decisions, dependency state, regression tests and recovery checkpoints across tasks. A transcript alone is not durable project memory. See the 2026 survey, *Long-Horizon Software Engineering Agents: From Tasks to Projects*: https://longhorizonswe.github.io/
+- **Independent, multi-layer verification:** SWE-Marathon reports fewer than 30% pass@1 on its 20 long-horizon tasks for the strongest evaluated configuration; tasks require multiple files and complementary correctness signals, not a single final test. See https://www.swe-marathon.org/ and https://arxiv.org/abs/2606.07682
+- **Requirements and planning must be evaluated separately:** SWE-RPG evaluates clarification and implementation planning in addition to patches; its study reports 31.5% average resolution across evaluated agents and identifies requirement recovery as a major bottleneck. See https://arxiv.org/abs/2608.09072
+- **Least-agency tool authority:** CapScope research shows why typed, task-scoped capabilities should be enforced outside model context and separately per agent. Approval rules themselves must be narrowly scoped and resistant to malicious repository context. See https://arxiv.org/abs/2609.08371 and https://arxiv.org/abs/2610.22987
+
+Apply these findings to M02/M03/M08/M10/M13/M14/M15/M17/M26/M28/M29. Benchmark results are research evidence, not ODEI performance claims.
+
+### Exact-head repository revalidation — 2026-12-24
+
+The following open PR heads were re-read directly and their workflow runs queried by exact head SHA:
+
+| PR | Exact head | Workflow evidence observed | Boundary |
+|---|---|---|---|
+| #376 durable governed approvals | `2162994c87dbb868658cf371e4edd7a22a2885de` | API CI, API Container Build, Security Scanning: success | Draft/open/unmerged; no live model-tool-loop integration |
+| #379 recursive tool schemas | `ee8ab72006eb88d2034006ba1d3ba123c25be6c0` | API CI, API Container Build, Security Scanning: success | Draft/open/unmerged; validation is not authorization |
+| #370 MCP org/project scope | `2fff2ea084475fefe72eb71362e295b719baf453` | API CI, API Container Build, Security Scanning: success | Draft/open/unmerged; deployment-owned grant lifecycle still incomplete |
+| #381 ODEI smoke route | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | API CI, Security Scanning, Desktop Release: success | Draft/open/unmerged; script/CI evidence is not live production smoke acceptance |
+| #354 TypeScript indexer | `33eb723499d1e0cc3c4785220393e67a478a08e5` | API CI, Security Scanning: success | Draft/open/unmerged; persistent indexing and tenant-aware retrieval remain incomplete |
+| #371 module catalogue | `2ca341be9a9b5f6df6e5fa21e8a0c089ad854a90` | API CI and Security Scanning: success; Desktop Release still in progress | Draft/open/unmerged; do not claim desktop matrix completion |
+| #367 global research | `90abae064374f13ea4531388bf8ab390129da2b7` | Security Scanning: success | Draft/open/unmerged; this is not API CI or production acceptance |
+
+PR #380's latest head in the prior repository snapshot is `027bb4571ce2e8ce966b429580c8f7da916856a6`; its API CI, Security Scanning and API Container Build had passed. Recheck that head before merge.
+
+### Direct source review: live NEXUS boundary
+
+Mainline `apps/api/odei_api/services/nexus_inspection.py` constructs `GovernedToolRegistry` without an approval consumer and registers attached-excerpt/MCP inspection tools with `approval_required=False`. The registry's approval consumer interface is synchronous and process-local replay tracking remains present. PR #376 initializes the Mongo approval store and expiry-recovery worker, but its patch does not connect that store to the actual `run_nexus_agent` tool-call dispatch.
+
+The PR #376 approval document also lacks `conversation_id`. Add conversation binding before the lifecycle can be accepted. Required next slice: trusted approval issuance, encrypted continuation, durable atomic consume at the dispatch boundary, process-independent replay rejection, independently verified result persistence and crash reconciliation. No write-capable model tool may be registered until those tests pass.
+
+### Inventory and release decision
+
+The proposed canonical inventory remains 30 modules: **4 built foundations, 24 partial, 2 planned**. This is branch documentation; it does not alter mainline. All PRs above remain unmerged at this revalidation. Production remains **NO-GO** pending identity, MongoDB, approval/recovery, sandbox, Companion, authenticated browser, backup/restore, branch protection and rollback acceptance.
