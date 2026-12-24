@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -65,6 +66,61 @@ def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> 
     return hashlib.sha256(material).hexdigest()
 
 
+def _validate_root_key(root_key: str) -> None:
+    """Require the canonical SHA-256 workspace identity at every journal boundary."""
+    if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+        raise ValueError("Workspace root key is invalid")
+
+
+def _validate_transaction_id(transaction_id: str) -> None:
+    """Require the canonical opaque identifier before any journal lookup or mutation."""
+    if (
+        not isinstance(transaction_id, str)
+        or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", transaction_id) is None
+    ):
+        raise ValueError("Transaction ID is invalid")
+
+
+def _reject_unsafe_database_file(path: str | os.PathLike[str], label: str) -> None:
+    """Reject an existing database path unless it is a regular non-reparse file."""
+    try:
+        metadata = os.lstat(path)
+    except FileNotFoundError:
+        return
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if stat.S_ISLNK(metadata.st_mode):
+        raise WorkspaceJournalError(f"{label} must not be a symbolic link")
+    if not stat.S_ISREG(metadata.st_mode) or (
+        getattr(metadata, "st_file_attributes", 0) & reparse_flag
+    ):
+        raise WorkspaceJournalError(f"{label} must be a regular non-reparse file")
+
+
+def _reject_symlinked_path_components(path: str | os.PathLike[str]) -> None:
+    """Reject existing symlink/reparse components before creating or opening state paths.
+
+    This is a static-path guard, not a race-free substitute for descriptor-relative
+    opens. Callers revalidate after directory creation as well.
+    """
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    components = absolute.parts[1:]
+    for index, component in enumerate(components):
+        current = current / component
+        try:
+            metadata = os.lstat(current)
+        except FileNotFoundError:
+            # A missing component means no later descendant can exist yet.
+            break
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        if stat.S_ISLNK(metadata.st_mode) or (
+            getattr(metadata, "st_file_attributes", 0) & reparse_flag
+        ):
+            raise WorkspaceJournalError("State path cannot contain a symbolic link or reparse point")
+        if index < len(components) - 1 and not stat.S_ISDIR(metadata.st_mode):
+            raise WorkspaceJournalError("State path ancestor is not a directory")
+
+
 class DurableWorkspaceLease:
     """Cross-process, crash-released exclusive lease for one selected workspace.
 
@@ -75,15 +131,20 @@ class DurableWorkspaceLease:
     """
 
     def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
-        if not 0.1 <= timeout_seconds <= 300:
+        if (
+            type(timeout_seconds) not in (int, float)
+            or not 0.1 <= timeout_seconds <= 300
+            or not math.isfinite(timeout_seconds)
+        ):
             raise ValueError("Workspace lease timeout is invalid")
         self.directory = Path(directory).expanduser()
         self.timeout_seconds = timeout_seconds
+        _reject_symlinked_path_components(self.directory)
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _reject_symlinked_path_components(self.directory)
+        if not self.directory.is_dir():
+            raise WorkspaceJournalError("Workspace lease directory is not safe")
         if os.name != "nt":
-            metadata = os.lstat(self.directory)
-            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-                raise WorkspaceJournalError("Workspace lease directory is not safe")
             os.chmod(self.directory, 0o700)
 
     @contextmanager
@@ -91,13 +152,13 @@ class DurableWorkspaceLease:
         if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
             raise ValueError("Workspace lease root identity is invalid")
         path = self.directory / f"{root_key}.sqlite3"
-        if path.is_symlink():
-            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+        _reject_unsafe_database_file(path, "Workspace lease database")
         connection = None
         try:
             connection = sqlite3.connect(
                 path, timeout=self.timeout_seconds, isolation_level=None
             )
+            _reject_unsafe_database_file(path, "Workspace lease database")
             connection.execute(
                 f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}"
             )
@@ -149,19 +210,19 @@ class DurableWorkspaceJournal:
 
     def _prepare_parent(self) -> None:
         parent = self.path.parent
+        _reject_symlinked_path_components(parent)
         parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _reject_symlinked_path_components(parent)
+        if not parent.is_dir():
+            raise WorkspaceJournalError("Journal state directory is not a safe directory")
         if os.name != "nt":
-            metadata = os.lstat(parent)
-            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-                raise WorkspaceJournalError("Journal state directory is not a safe directory")
             os.chmod(parent, 0o700)
-        if self.path.is_symlink():
-            raise WorkspaceJournalError("Journal database must not be a symbolic link")
+        _reject_unsafe_database_file(self.path, "Journal database")
 
     def _connect(self) -> sqlite3.Connection:
-        if self.path.is_symlink():
-            raise WorkspaceJournalError("Journal database must not be a symbolic link")
+        _reject_unsafe_database_file(self.path, "Journal database")
         connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        _reject_unsafe_database_file(self.path, "Journal database")
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.execute("PRAGMA foreign_keys = ON")
@@ -257,14 +318,18 @@ class DurableWorkspaceJournal:
 
         if aggregate_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Journal transaction exceeds the aggregate before-image and patch limit")
-        return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+        try:
+            payload_json = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+            payload_json.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError("Journal manifest must contain valid UTF-8 text") from exc
+        return payload_json
 
     def prepare(
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise ValueError("Workspace root key is invalid")
+        _validate_root_key(root_key)
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
         now = time.time()
@@ -282,10 +347,19 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if state not in {"committed", "recovered", "conflict"}:
+        _validate_transaction_id(transaction_id)
+        if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
-        if len(receipt_json.encode("utf-8")) > 64 * 1024:
+        if not isinstance(receipt, dict):
+            raise TypeError("Transaction receipt must be a JSON object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+            receipt_bytes = receipt_json.encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Transaction receipt must contain valid UTF-8 JSON values") from exc
+        if len(receipt_bytes) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
@@ -302,6 +376,7 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        _validate_root_key(root_key)
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -320,6 +395,12 @@ class DurableWorkspaceJournal:
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                # Revalidate the persisted manifest before exposing recovery data.
+                self._validate_payload(
+                    [entry["patch"] for entry in payload],
+                    [entry["before"] for entry in payload],
+                )
+                _validate_transaction_id(row["transaction_id"])
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
@@ -327,8 +408,8 @@ class DurableWorkspaceJournal:
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
-        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
-            raise ValueError("Transaction ID is invalid")
+        _validate_root_key(root_key)
+        _validate_transaction_id(transaction_id)
         try:
             with closing(self._connect()) as connection:
                 row = connection.execute(
@@ -340,7 +421,25 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        if row["state"] not in {"pending", "committed", "recovered", "conflict"}:
+            raise WorkspaceJournalError("Workspace transaction receipt has an invalid state")
+        def reject_nonfinite_constant(value: str) -> None:
+            raise ValueError(f"Non-finite JSON constant: {value}")
+
+        try:
+            receipt_json = row["receipt_json"]
+            if receipt_json is not None and not isinstance(receipt_json, str):
+                raise ValueError("Receipt storage is not text")
+            if receipt_json is not None and len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
+                raise ValueError("Receipt exceeds its size limit")
+            receipt = (
+                json.loads(receipt_json, parse_constant=reject_nonfinite_constant)
+                if receipt_json else None
+            )
+        except (TypeError, ValueError, UnicodeEncodeError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
+        if receipt is not None and not isinstance(receipt, dict):
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:

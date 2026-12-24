@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 
 import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -60,6 +62,84 @@ def test_terminal_commit_compacts_before_images_and_keeps_receipt(tmp_path):
     assert '"main.py"' in receipt
 
 
+@pytest.mark.parametrize("transaction_id", ["", " ", "../escape", "x" * 129, None, 7])
+def test_finish_rejects_invalid_transaction_identifiers_without_finalizing(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    valid_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"applied": ["main.py"]}
+        )
+
+    assert len(journal.pending(root_key)) == 1
+    assert journal.receipt(root_key, valid_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        None,
+        [],
+        {"value": float("nan")},
+        {"nested": [float("inf")]},
+        {"nested": {"value": float("-inf")}},
+        {"value": object()},
+    ],
+)
+def test_finish_rejects_non_object_or_non_finite_receipts_without_finalizing(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    expected_error = TypeError if not isinstance(receipt, dict) else ValueError
+    with pytest.raises(expected_error, match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert len(journal.pending(root_key)) == 1
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+def test_finish_rejects_unhashable_terminal_state_without_leaking_type_error(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(transaction_id, state=[], receipt={"applied": []})
+
+    assert len(journal.pending(root_key)) == 1
+
+
+@pytest.mark.parametrize("transaction_id", [" ", "../escape", "x" * 129, None, 7])
+def test_receipt_rejects_noncanonical_transaction_identifiers(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.receipt("d" * 64, transaction_id)
+
+
+def test_pending_revalidates_persisted_manifest_before_recovery(tmp_path):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('[{"patch":{"path":"../outside.py","operation":"update",'
+             '"base_sha256":"' + hashlib.sha256(b"before").hexdigest() +
+             '","result_sha256":"' + hashlib.sha256(b"after").hexdigest() +
+             '","content":"after"},"before":"before"}]', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
 def test_journal_rejects_oversized_or_mismatched_before_images(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     patch = _patch("main.py", "old", "new")
@@ -95,6 +175,38 @@ def test_journal_creates_private_state_directory_and_database(tmp_path):
     DurableWorkspaceJournal(database)
     assert (database.parent.stat().st_mode & 0o777) == 0o700
     assert (database.stat().st_mode & 0o777) == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink ancestor test")
+def test_workspace_lease_rejects_symlinked_state_directory_ancestor(tmp_path):
+    actual_parent = tmp_path / "actual-parent"
+    actual_parent.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(actual_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        DurableWorkspaceLease(linked_parent / "leases")
+
+    assert not (actual_parent / "leases").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink ancestor test")
+def test_journal_rejects_symlinked_state_directory_ancestor(tmp_path):
+    actual_parent = tmp_path / "actual-parent"
+    actual_parent.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(actual_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        DurableWorkspaceJournal(linked_parent / "state" / "journal.sqlite3")
+
+    assert not (actual_parent / "state").exists()
 
 
 def test_journal_refuses_symlink_database(tmp_path):
@@ -486,3 +598,417 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [
+        True,
+        False,
+        "1",
+        None,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        0.099,
+        300.001,
+        10**1000,
+    ],
+)
+def test_durable_workspace_lease_rejects_invalid_timeout_types_and_values(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    # Invalid configuration must fail before creating any persistent state.
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 30.0, 300])
+def test_durable_workspace_lease_accepts_finite_numeric_timeout_boundaries(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    lease = DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    assert lease.timeout_seconds == timeout_seconds
+    assert directory.is_dir()
+
+
+def _hold_workspace_lease(directory, root_key, acquired, release):
+    with DurableWorkspaceLease(directory, timeout_seconds=0.2).acquire(root_key):
+        acquired.put(True)
+        release.wait(10)
+
+
+def test_durable_workspace_lease_releases_after_holder_process_termination(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    acquired = context.Queue()
+    release = context.Event()
+    root_key = "c" * 64
+    directory = tmp_path / "cross-process-leases"
+    holder = context.Process(
+        target=_hold_workspace_lease,
+        args=(directory, root_key, acquired, release),
+    )
+
+    holder.start()
+    try:
+        assert acquired.get(timeout=15) is True
+    finally:
+        if holder.is_alive():
+            holder.terminate()
+        holder.join(timeout=10)
+
+    assert not holder.is_alive()
+
+    # Existing contention coverage checks exclusion; this verifies that abrupt
+    # process termination releases SQLite's OS lock and does not strand the root.
+    recovered_lease = DurableWorkspaceLease(directory, timeout_seconds=1)
+    with recovered_lease.acquire(root_key):
+        pass
+
+    acquired.close()
+    acquired.join_thread()
+
+
+@pytest.mark.parametrize("root_key", [
+    "", "g" * 64, "A" * 64, "a" * 63, "a" * 65, None, 7,
+])
+def test_journal_rejects_noncanonical_root_keys_at_every_boundary(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "before", "after")
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["before"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-1")
+
+@pytest.mark.parametrize("transaction_id", ["../escape", "bad/id", "x" * 129, ""])
+def test_pending_rejects_noncanonical_persisted_transaction_identifier(
+    tmp_path, transaction_id,
+):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+    original_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET transaction_id=? WHERE transaction_id=?",
+            (transaction_id, original_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_receipt_rejects_noncanonical_root_identity(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt("A" * 64, "transaction-1")
+
+
+@pytest.mark.parametrize("corrupt_receipt", ["{", "[]", '"not-an-object"'])
+def test_receipt_fails_closed_on_corrupted_persisted_json(tmp_path, corrupt_receipt):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (corrupt_receipt, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+def test_receipt_fails_closed_on_invalid_persisted_terminal_state(tmp_path):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "c" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute("PRAGMA ignore_check_constraints = ON")
+        connection.execute(
+            "UPDATE patch_transactions SET state='unknown' WHERE transaction_id=?",
+            (transaction_id,),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt has an invalid state"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize(
+    "corrupt_receipt",
+    ['{"value":NaN}', '{"value":Infinity}', '{"value":-Infinity}'],
+)
+def test_receipt_rejects_nonfinite_constants_in_persisted_json(
+    tmp_path, corrupt_receipt,
+):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "d" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (corrupt_receipt, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+def test_receipt_rejects_oversized_persisted_json(tmp_path):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"data":"' + ("x" * (64 * 1024)) + '"}', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+def test_receipt_rejects_non_text_persisted_storage(tmp_path):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (sqlite3.Binary(b'{"ok":true}'), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+
+def test_workspace_lease_rejects_noncanonical_root_key_before_database_creation(tmp_path):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+
+    with pytest.raises(ValueError, match="root identity"), lease.acquire("../outside"):
+        pytest.fail("invalid root identity must never acquire a lease")
+
+    assert list(lease_directory.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink protection")
+def test_workspace_lease_refuses_symlink_database_without_touching_target(tmp_path):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+    root_key = "a" * 64
+    target = tmp_path / "unrelated.sqlite3"
+    sentinel = b"do not modify this database"
+    target.write_bytes(sentinel)
+    (lease_directory / f"{root_key}.sqlite3").symlink_to(target)
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link"), lease.acquire(root_key):
+        pytest.fail("a symlinked lock database must never be opened")
+
+    assert target.read_bytes() == sentinel
+
+
+@pytest.mark.parametrize("state_kind", ["lease", "journal"])
+def test_state_path_rejects_reparse_point_metadata_before_creating_descendants(
+    tmp_path, monkeypatch, state_kind,
+):
+    from types import SimpleNamespace
+
+    import odei_api.services.workspace_transaction_journal as journal_module
+
+    state_root = tmp_path / "state-root"
+    state_root.mkdir()
+    actual_lstat = journal_module.os.lstat
+
+    def simulated_lstat(path):
+        metadata = actual_lstat(path)
+        if os.fspath(path) == os.fspath(state_root):
+            return SimpleNamespace(
+                st_mode=metadata.st_mode,
+                st_file_attributes=0x400,
+            )
+        return metadata
+
+    monkeypatch.setattr(journal_module.os, "lstat", simulated_lstat)
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        if state_kind == "lease":
+            DurableWorkspaceLease(state_root / "leases")
+        else:
+            DurableWorkspaceJournal(state_root / "journal" / "journal.sqlite3")
+
+    assert not (state_root / "leases").exists()
+    assert not (state_root / "journal").exists()
+
+
+@pytest.mark.parametrize("state_kind", ["lease", "journal"])
+def test_database_files_reject_windows_reparse_metadata_before_sqlite_use(
+    tmp_path, monkeypatch, state_kind,
+):
+    """A regular-looking database path with Windows reparse metadata must fail closed."""
+    from types import SimpleNamespace
+
+    import odei_api.services.workspace_transaction_journal as journal_module
+
+    database = tmp_path / "state" / "journal.sqlite3"
+    lease_directory = tmp_path / "leases"
+    root_key = "a" * 64
+
+    if state_kind == "lease":
+        lease = DurableWorkspaceLease(lease_directory)
+        with lease.acquire(root_key):
+            pass
+        database = lease_directory / f"{root_key}.sqlite3"
+    else:
+        DurableWorkspaceJournal(database)
+
+    actual_lstat = journal_module.os.lstat
+
+    def simulated_lstat(path):
+        metadata = actual_lstat(path)
+        if os.fspath(path) == os.fspath(database):
+            return SimpleNamespace(
+                st_mode=metadata.st_mode,
+                st_file_attributes=0x400,
+            )
+        return metadata
+
+    monkeypatch.setattr(journal_module.os, "lstat", simulated_lstat)
+
+    with pytest.raises(WorkspaceJournalError, match="regular non-reparse file"):
+        if state_kind == "lease":
+            with lease.acquire(root_key):
+                pytest.fail("reparse-point lease database must not be opened")
+        else:
+            DurableWorkspaceJournal(database)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX hard-link metadata protection")
+def test_companion_refuses_hard_link_patch_target_without_modifying_either_name(tmp_path):
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    original = project / "original.py"
+    alias = project / "alias.py"
+    original.write_text("trusted original", encoding="utf-8")
+    os.link(original, alias)
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    patch = _patch("alias.py", "trusted original", "untrusted replacement")
+
+    try:
+        with pytest.raises(ValueError, match="Hard-linked patch targets are not permitted"):
+            registry.apply_patch_batch(workspace_id, [patch])
+
+        assert original.read_text(encoding="utf-8") == "trusted original"
+        assert alias.read_text(encoding="utf-8") == "trusted original"
+        assert original.stat().st_ino == alias.stat().st_ino
+        assert journal.pending(registry._grants[workspace_id].root_key) == []
+    finally:
+        registry.close()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows hard-link metadata protection")
+def test_companion_refuses_windows_hard_link_patch_target_without_modifying_either_name(
+    tmp_path,
+):
+    """The Windows handle-based reader must reject aliases to the same inode."""
+    from odei_api.services.windows_file_handles import UnsafeWindowsPath
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    original = project / "original.py"
+    alias = project / "alias.py"
+    original.write_text("trusted original", encoding="utf-8")
+    os.link(original, alias)
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    patch = _patch("alias.py", "trusted original", "untrusted replacement")
+
+    try:
+        with pytest.raises(UnsafeWindowsPath, match="Hard-linked patch targets are not permitted"):
+            registry.apply_patch_batch(workspace_id, [patch])
+
+        assert original.read_text(encoding="utf-8") == "trusted original"
+        assert alias.read_text(encoding="utf-8") == "trusted original"
+        assert original.stat().st_ino == alias.stat().st_ino
+        assert journal.pending(registry._grants[workspace_id].root_key) == []
+    finally:
+        registry.close()
+
+
+def test_finish_rejects_receipt_with_lone_surrogate_as_validation_error(tmp_path):
+    """Unpaired Unicode surrogates must not escape as raw encoding failures."""
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+
+    with pytest.raises(ValueError, match="valid UTF-8 JSON values"):
+        journal.finish(
+            transaction_id,
+            state="committed",
+            receipt={"message": "invalid-\ud800"},
+        )
+
+    pending = journal.pending(root_key)
+    assert len(pending) == 1
+    assert pending[0]["transaction_id"] == transaction_id
+
+
+
+def test_prepare_rejects_lone_surrogate_in_manifest_path_before_persistence(tmp_path):
+    """A path that cannot be encoded as UTF-8 must never reach SQLite persistence."""
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "c" * 64
+    patch = _patch("src/invalid-\ud800.py", "before", "after")
+
+    with pytest.raises(ValueError, match="valid UTF-8"):
+        journal.prepare(root_key, [patch], ["before"])
+
+    assert journal.pending(root_key) == []
