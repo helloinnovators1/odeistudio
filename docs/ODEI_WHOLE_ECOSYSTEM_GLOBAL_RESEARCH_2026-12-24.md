@@ -841,3 +841,27 @@ Sources:
 - https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
 
 These are research-derived design requirements, not claims that the corresponding ODEI capabilities are complete.
+
+## December 2026 research refresh
+
+This refresh adds recent evidence on project-scale continuity, specification-driven repository generation, and independent end-to-end evaluation. These sources reinforce the architecture decisions above; they do not justify replacing ODEI's MongoDB-backed task, approval, tenancy, worker, and audit system with another orchestration framework.
+
+### New evidence and engineering implications
+
+- **From Tasks to Projects: Long-Horizon Software Engineering Agents** (14 December 2026): agents perform worse when each new task builds on software produced by their own earlier tasks; retaining conversation history alone does not close the gap. ODEI implication: maintain an explicit project-obligation ledger, track requirement status across revisions, and re-run regression checks for previously accepted behavior. https://arxiv.org/abs/2612.21569
+- **SpecBench: Specification-Driven Repository Generation** (8 December 2026): evaluates 150 repository-generation tasks across five languages and 16,597 tests; even the strongest tested agent solves only a small share of complete problems. The authors identify component hand-offs and tests derived from the same interpretation as implementation as important failure modes. ODEI implication: use independent acceptance oracles, requirement-to-test traceability, cross-component contract tests and mutation/fault injection; do not let agent-authored tests certify their own work. https://arxiv.org/abs/2612.13254
+- **ProgramBench Pro** (21 December 2026): evaluates reconstruction of mature applications through complete usage episodes, with frontend, backend-state and checkpoint verification. ODEI implication: evaluate IDE, desktop, browser and agent experiences as complete authenticated workflows, not isolated screenshot or component tests. https://paperswithcode.com/tasks/coding-agents
+- **E2E-SWE** (29 September 2026): measures end-to-end repository construction across 11 languages using hidden tests and implementation-independent specifications. ODEI implication: retain whole-repository integration suites and hidden behavioral acceptance tests alongside unit tests. https://arxiv.org/abs/2609.38335
+- **RoadmapBench** (15 May 2026): long-horizon multi-file version-upgrade tasks remain difficult even for strong agents. ODEI implication: prioritize dependency-aware plans, incremental checkpoints, immutable patch lineage and multi-stage verification. https://arxiv.org/abs/2605.15846
+- **OpenHands Index** (29 January 2026): compares model capability, cost and runtime across issue resolution, greenfield development, frontend work, testing and information gathering. ODEI implication: measure model routing on representative ODEI workloads rather than selecting providers from a single coding leaderboard. https://hub.openhands.dev/blog/openhands-index
+
+### Research-to-implementation gates
+
+1. Maintain a versioned obligation ledger connecting user requirements, plan steps, changed files, tests, approvals and verification evidence.
+2. Run regression tests for previously accepted obligations after each dependent change; report retained-functionality and conformance metrics.
+3. Require independent verification for cross-module behavior and reject tests that merely repeat the implementation's assumptions.
+4. Score agents and model routes on end-to-end task success, security, retained functionality, latency and cost.
+5. Evaluate authenticated user journeys across IDE, NEXUS, desktop and browser surfaces.
+6. Keep authorization, tenant isolation, approval consumption and audit enforcement in trusted services outside model control.
+
+Research source recency does not itself prove ODEI implementation. Each implication remains a planned or partial engineering obligation until the repository contains implementation and passing acceptance evidence.
