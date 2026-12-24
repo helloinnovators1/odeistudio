@@ -684,3 +684,33 @@ For corrective head bf3bef0006de7e06e767284965d4a50fb0671e80, all three exact-he
 - PR #300 (cross-process Companion lease exclusion), head eac93cabc2dba68defd804010ce501ce7eec6a52: API CI, container, security and desktop workflows passed.
 - PR #301 (journal root-key format validation), head 8fd956f85891fec9b4a7d86c3608ef354b210a3f: API CI, container, security and desktop workflows passed.
 - PR #279 (durable provider usage metering) and PR #280 (provider cancellation propagation) had no workflow runs returned for their inspected heads. Do not accept either as validated until exact-head CI is produced.
+
+
+## Open issue acceptance ledger — 2026-12-24
+
+The current open issue search returned 13 repository issues. These are not all independent code tasks; several map to active PRs and must be closed only after their acceptance criteria are met.
+
+| Issue | Workstream | Outstanding acceptance |
+|---|---|---|
+| #195 | NEXUS dependency-gated execution | Atomic group/run binding, worker gating, failure propagation, cancellation/deletion/restart semantics |
+| #87 | Companion multi-file transactions | Durable journal, before-images, atomic apply, rollback, crash injection and Windows/POSIX parity |
+| #86 | Repository intelligence | Tenant-safe project index, exact provenance, incremental invalidation, deletion and stale-hash handling |
+| #88 | NEXUS governed agent loop | Approval → proposal → apply → test → diagnostics → bounded repair, all in isolated workers |
+| #90 | Browser/MCP/event agents | Isolated browser, MCP OAuth/grants, webhook replay protection and event lifecycle |
+| #89 | Parallel agents | Durable child identities, least-privilege role ceilings, worktree isolation, cancellation and recovery on protected main |
+| #265 | Production MongoDB readiness | Confirm canonical Atlas cluster/data source, resolve zero-document target ambiguity, remove unrestricted network access, verify backup/restore and readiness |
+| #84 | Production deployment | Dedicated production API/ODID configuration, authenticated frontend, running workers, secret configuration and production smoke |
+| #64 | Browser/accessibility QA | Authenticated ODID, conversation, IDE/NEXUS, MAC and responsive journeys plus accessibility/visual regression |
+| #63 | Protected main | Verify actual required check contexts match active ruleset and independent review policy is enforced |
+| #269 | Actions scheduling | Reconcile pending-zero-job evidence; distinguish scheduler failures from source/test failures on current runs |
+| #170 | Lifecycle/deletion acceptance | Reconcile deletion drain, companion lease, GridFS recovery and independent audit review |
+| #175 | DOMPurify dependency | Confirm patched lockfile graph and browser/Monaco compatibility; reconcile the mainline dependency stack |
+
+### Production infrastructure stop conditions
+
+Issue #265's latest recorded Atlas inspection reports a FREE cluster in IDLE state, a database with 41 collections and 139 indexes but zero objects/data size, and an unrestricted 0.0.0.0/0 access-list entry. The correct production action is to confirm the canonical cluster and intended backup/source before any traffic cutover, then restrict network access and verify restore/readiness. Do not assume that a database responding to a ping is production-ready.
+
+Issue #84's latest recorded Vercel inspection reports the dedicated ODEI project has only VITE_BASE_PATH configured and no verified production API/ODID environment configuration; the separate API project has no live production target and no verified production worker fleet. This remains an owner/admin provisioning and deployment gate, not a code-only fix.
+
+Issue #63 records an active protected-main ruleset with one required approval, stale-approval dismissal, last-push approval, resolved conversations and required API CI/Security/Container checks. It also records that actual workflow check-context naming must be verified against the ruleset; do not treat the presence of a ruleset alone as proof that every required check is satisfiable.
+
