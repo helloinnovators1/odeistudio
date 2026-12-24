@@ -610,3 +610,17 @@ API CI run 51512119644 passed all 9 jobs; Security Scanning run 51512119649 pass
 ### Production acceptance remains NO-GO
 
 No PR status or CI result changes production readiness. Live ODEI route acceptance, ODID production issuer/JWKS, MongoDB readiness, NEXUS approval dispatch and restart recovery, OCI isolation, Companion transactions, browser E2E, main protection, backup/restore and rollback still require explicit evidence.
+
+## 2026-12-24 research-to-acceptance update
+
+The research refresh now includes NL2Repo-Bench, SWE-Marathon, Doc2Harness and the Long-Horizon Software Engineering Agents survey. Apply these as acceptance design inputs, not as claims of ODEI capability:
+- M13/M28/M29: clean-workspace, installable whole-repository generation and cross-file coherence.
+- M10/M14/M17/M28: long-horizon dependency execution, retained regression obligations, interruption recovery and independent verification.
+- M06/M08/M10/M14/M15/M28: deterministic NEXUS harness conformance tests, including positive controls and explicit forbidden-side-effect assertions.
+- M02/M03/M10/M14/M15: governance invariants are hard gates; never average unauthorized effects into an overall benchmark score.
+
+### Latest exact-head evidence observed on 2026-12-24
+- Research PR #367 head cbe900aa22e774adca55d66f30602ab407d4af25: Security Scanning runs 51519077764 and 51519066733 passed all five jobs.
+- Catalogue PR #371 head dbea7e742ff0a5aadcff978a2f6a9023a3b8ff31: Security Scanning runs 51519065807 and 51519060147 passed all five jobs. API CI run 51519066055 had seven of nine jobs complete successfully, with Windows Python 3.12 still in progress at the last observation. Desktop Release run 51519065978 had Linux passed, Windows in progress and macOS queued at the last observation.
+- PR #381 head 3b29d193dcc4ffda155d1a915ca644b0761ea81e: API CI, Security Scanning and all three desktop packaging targets passed on the observed exact head.
+All PRs above remain open/unmerged. Newer checks must be re-read before merge. CI is not a live production deployment test; production remains NO-GO until all production gates in this catalogue are independently accepted.
