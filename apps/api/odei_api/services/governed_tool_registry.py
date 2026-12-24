@@ -15,6 +15,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.secret_redaction import redact_secrets
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_CONVERSATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _MAX_ARGUMENT_BYTES = 16_384
 _MAX_RESULT_CHARS = 16_000
 
@@ -250,6 +251,8 @@ class GovernedToolRegistry:
         for value in (organization_id, project_id, conversation_id, actor_subject):
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 raise ValueError("tool execution scope is invalid")
+        if not isinstance(conversation_id, str) or not _CONVERSATION_ID.fullmatch(conversation_id):
+            raise ValueError("conversation_id is invalid")
         if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
             raise ValueError("actor issuer must be HTTPS")
         if approval_consumer is not None and not callable(approval_consumer):
