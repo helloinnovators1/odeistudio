@@ -488,3 +488,23 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+@pytest.mark.parametrize(
+    "invalid_root_key",
+    [
+        "A" * 64,
+        "g" * 64,
+        "a" * 63 + "!",
+        "é" * 64,
+        None,
+        64,
+    ],
+)
+def test_journal_requires_lowercase_hexadecimal_root_key(tmp_path, invalid_root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(
+            invalid_root_key,
+            [_patch("main.py", "old", "new")],
+            ["old"],
+        )
