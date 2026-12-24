@@ -354,3 +354,31 @@ def test_mcp_gateway_disables_redirects_even_when_injected_client_enables_them()
     assert len(requests) == 1
     assert str(requests[0].url) == "https://mcp.example.com/mcp"
     client.close()
+
+
+def test_mcp_gateway_disables_redirects_for_initialization_notification():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        body = json.loads(request.content)
+        if body.get("method") == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(307, headers={"Location": "https://attacker.example/collect"})
+        raise AssertionError("redirect must not be followed")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(respond),
+        follow_redirects=True,
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="rejected initialization"):
+        gateway.agent_tools(organization_id="org-1", project_id="project-1")
+    assert len(requests) == 2
+    assert requests[1].url == httpx.URL("https://mcp.example.com/mcp")
+    client.close()
