@@ -955,8 +955,8 @@ def test_companion_refuses_windows_hard_link_patch_target_without_modifying_eith
     tmp_path,
 ):
     """The Windows handle-based reader must reject aliases to the same inode."""
-    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
     from odei_api.services.windows_file_handles import UnsafeWindowsPath
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
     project = tmp_path / "project"
     project.mkdir()
