@@ -72,6 +72,15 @@ def _validate_root_key(root_key: str) -> None:
         raise ValueError("Workspace root key is invalid")
 
 
+def _validate_transaction_id(transaction_id: str) -> None:
+    """Require the canonical opaque identifier before any journal lookup or mutation."""
+    if (
+        not isinstance(transaction_id, str)
+        or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", transaction_id) is None
+    ):
+        raise ValueError("Transaction ID is invalid")
+
+
 class DurableWorkspaceLease:
     """Cross-process, crash-released exclusive lease for one selected workspace.
 
@@ -292,8 +301,7 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if not isinstance(transaction_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", transaction_id) is None:
-            raise ValueError("Transaction ID is invalid")
+        _validate_transaction_id(transaction_id)
         if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
         if not isinstance(receipt, dict):
@@ -340,6 +348,12 @@ class DurableWorkspaceJournal:
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                # Revalidate the persisted manifest before exposing recovery data.
+                self._validate_payload(
+                    [entry["patch"] for entry in payload],
+                    [entry["before"] for entry in payload],
+                )
+                _validate_transaction_id(row["transaction_id"])
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
@@ -348,8 +362,7 @@ class DurableWorkspaceJournal:
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
         _validate_root_key(root_key)
-        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
-            raise ValueError("Transaction ID is invalid")
+        _validate_transaction_id(transaction_id)
         try:
             with closing(self._connect()) as connection:
                 row = connection.execute(
