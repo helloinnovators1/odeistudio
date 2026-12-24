@@ -462,3 +462,12 @@ Exact latest PR #379 head: `fac97e048c65159424f78d36e87bfe065af106c6`. API CI ru
 - **Multi-step SWE (2026):** evaluates dependent sequences of 5–15 engineering tasks on a codebase that carries forward each previous change. Reference: https://multistepswe.com/paper.pdf
 
 **ODEI consequence:** add sequential task-chain evaluations to NEXUS, preserve prior patch provenance, run hidden tests in pristine isolated environments, and independently inspect both the patch and the test harness. Do not use a single benchmark score as a production readiness metric.
+
+
+### Dispatcher integration contract still blocks end-to-end approval
+
+Source inspection found a further interface mismatch that must be resolved deliberately: `GovernedToolRegistry.execute` and its `approval_consumer` callback are synchronous, while `MongoGovernedToolApprovalStore.consume` is asynchronous and uses an async MongoDB session/transaction. Passing the async store method directly as the callback would not perform the awaited atomic consume and must not be attempted.
+
+The implementation needs an explicit async dispatch boundary (or a carefully designed, tested adapter that does not deadlock or bypass the running event loop), with the trusted API/UI supplying server-derived organization, project, conversation, task, run and actor identities. The same boundary must record durable start/completion/failure evidence and handle uncertain side effects without replay. This is a source-level blocker, not a passing integration.
+
+PR #379 latest head `fac97e048c65159424f78d36e87bfe065af106c6` currently has API CI run 11834 queued and Security Scanning run 13416 pending. No result is inferred until both finish.
