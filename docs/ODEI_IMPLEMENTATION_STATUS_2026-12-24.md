@@ -322,7 +322,7 @@ The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the 2026-12-03 
 
 ### Critical implementation boundary
 
-PR #376's durable approval store remains a persistence/recovery foundation, not proof of enforcement in the live model-tool dispatch path. Its current patch omits conversation binding and uses fake Mongo collection/session tests for core store behavior. PR #377's Mongo integration test can skip when `MONGODB_TEST_URI` is absent. No write-capable NEXUS tools may be enabled until the actual dispatch bridge, server-derived conversation binding, real replica-set one-winner concurrency, crash/restart reconciliation and independent verification are demonstrated.
+PR #376's durable approval store remains a persistence/recovery foundation, not proof of enforcement in the live model-tool dispatch path. The initial patch omitted conversation binding; a later follow-up added required server-supplied `conversation_id` to creation, validation, persistence and the atomic consume predicate. Core store tests still use fake Mongo collection/session implementations. PR #377's Mongo integration test can skip when `MONGODB_TEST_URI` is absent. No write-capable NEXUS tools may be enabled until the actual dispatch bridge, server-derived conversation binding, real replica-set one-winner concurrency, crash/restart reconciliation and independent verification are demonstrated.
 
 No merge, deployment, production database mutation, secret rotation or production acceptance was performed in this refresh.
 
@@ -374,3 +374,42 @@ The current approval-store tests use fake collection/session implementations. A 
 ### Explicit status
 
 These changes are committed to existing unmerged PR branches. No test result is inferred from a commit, no PR was merged, and no production deployment or write-capability enablement occurred.
+
+
+## Global research refresh — long-horizon agents and safety (2026-12-24)
+
+This refresh adds recent benchmark and security findings to the 25-domain research map. It does not change the architecture decision to keep ODEI's MongoDB-backed task, tenancy, approval, worker and audit foundations rather than introducing a competing orchestration framework.
+
+### Long-horizon software engineering evaluation
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects (2026 survey):** emphasizes that real repositories accumulate changes and constraints across sequential tasks; isolated issue success does not establish the ability to maintain a project over time. Reference: https://longhorizonswe.github.io/
+- **NL2Repo-Bench (ICML 2026):** evaluates generating installable repositories from a natural-language specification and empty workspace. The paper reports that long-horizon repository generation remains difficult, with even strong systems averaging around 40% test pass rates. Reference: https://proceedings.mlr.press/v306/ding26j.html
+- **E2E-SWE (2026):** evaluates complete repository construction across 186 tasks and 11 languages, with hidden tests and implementation-independent specifications. Reference: https://arxiv.org/abs/2609.38335
+- **DeepSWE (2026):** uses original long-horizon engineering tasks and independent verifiers to reduce benchmark leakage and test-specific overfitting. Reference: https://arxiv.org/abs/2607.07946
+- **SWE-STEP-Full:** evaluates sequential software evolution across PR sequences, highlighting that isolated PR evaluation can overestimate sustained agent capability. Reference: https://openreview.net/pdf?id=2uZt7hmbhd
+
+**ODEI consequence:** build an evaluation harness that measures not just patch acceptance, but sequential change safety, repository health, regressions, recovery, maintainability, and whether previous agent changes remain correct under later tasks. Every NEXUS task should preserve evidence and provenance across the project lifecycle.
+
+### Agent and MCP security research
+
+- **OWASP AI Agent Security Cheat Sheet:** recommends least privilege, external authorization middleware, exact action-bound approvals, replay prevention, risk-tiered autonomy, fail-closed behavior, and adversarial testing. Reference: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- **OWASP MCP Security Cheat Sheet:** highlights tool poisoning, rug-pull changes to tool definitions, untrusted tool outputs, consent before server installation, and execution-time policy checks. Reference: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet
+- **OWASP AI Agent and MCP Security guidance:** recommends independent agent identities, scoped short-lived credentials, OS-level isolation, network egress controls and approval at irreversible action boundaries. Reference: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI consequence:** keep model planning separate from authorization and execution. Pin and review tool schemas, enforce policy outside model context, bind approvals to actor/conversation/tool/target/normalized arguments/expiry, prevent replay, restrict network egress, and make every high-impact action auditable and recoverable.
+
+### Research-to-module traceability
+
+| Research finding | ODEI modules | Required engineering evidence |
+|---|---|---|
+| Sequential project evolution | M06, M13, M14, M17, M28 | Multi-task benchmark trajectories, regression and repository-health reports |
+| Whole-repository construction | M05, M13, M28, M29 | Clean-room build, install, hidden tests and reproducible artifacts |
+| Independent verification | M10, M11, M14, M26 | Verifier independent of the agent; test and policy evidence |
+| Exact action authorization | M08, M10, M22, M28 | Actor/conversation/scope/argument-bound one-use approvals |
+| Tool poisoning and schema rug pulls | M08, M22, M26 | Schema pinning, change review, tool-output provenance and revocation |
+| Long-running recovery | M09, M14, M16, M17, M28 | Process-kill/restart tests, fenced workers and no unsafe replay |
+| Isolation and egress control | M15, M16, M20, M30 | Hostile-code tests, network policy tests and credential absence |
+
+### Research completeness boundary
+
+The 25-domain catalogue is the ecosystem's research taxonomy, not a claim that every vendor, model, benchmark or open-source project has been exhaustively tested. Before selecting or replacing providers, evaluate model quality, latency, cost, data residency, tool-call reliability, context limits, and task-specific outcomes against ODEI's own workloads. Benchmarks are signals, not proof of production capability.
