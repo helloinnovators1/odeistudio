@@ -761,3 +761,21 @@ PR #370 changes the MCP gateway contract to require trusted `organization_id` an
 ### Engineering boundary
 
 No write-capable NEXUS model tools are enabled by this audit. No PR was merged, no production configuration or credentials were changed, and no deployment was attempted. The production NO-GO gates recorded above remain in force.
+
+## Parallel integration work — MCP tenant/project scope carried into NEXUS branch (2026-12-24)
+
+Applied a targeted cross-branch integration to PR #379 (`fix/nexus-recursive-tool-schema-validation-20261223`):
+- Carried the tenant/project-scoped MCP gateway implementation from PR #370 into the NEXUS branch.
+- Carried the corresponding MCP gateway regression tests.
+- Updated the authenticated NEXUS inspection route to pass its already-authorized `organization_id` and `project_id` into MCP tool discovery.
+- Updated `apps/api/.env.example` to show that every configured MCP server grant must explicitly enumerate organization/project pairs and read-only tool names.
+
+Commits on the PR #379 branch:
+- `436d68f678abd96a45a44478fe3b574a110d87ac` — scoped MCP gateway implementation.
+- `8897f7b65d30c9b3a230c2b11a61718af7b7836e` — scoped MCP gateway regression tests.
+- `658f55691aab84251b4759292f670b63955320d0` — pass authenticated tenant/project scope from NEXUS route.
+- `821dc2bec799a8f652494d53beedb915da6e84c1` — scoped MCP configuration example.
+
+**Verification status:** the PR head is now `821dc2bec799a8f652494d53beedb915da6e84c1`. The pull_request workflow lookup returned no runs for this new head at the time of this report. No test success is claimed. The PR remains open/draft/unmerged. The scoped gateway is a deployment-owned static grant foundation; operator grant lifecycle, revocation, external identity/schema pinning, and DNS/redirect-aware network egress controls remain unfinished.
+
+This integration does not close the NEXUS durable approval-to-dispatch blocker. No write-capable model tools were added or enabled.
