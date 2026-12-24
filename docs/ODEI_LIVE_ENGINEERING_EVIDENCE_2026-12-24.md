@@ -351,3 +351,20 @@ Latest head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
 - Security Scanning run \`51594825409\`: pending; no jobs returned.
 - API CI run \`51594825545\`: pending; no jobs returned.
 - No exact-head pass is claimed. PR #385 remains draft/open/unmerged.
+
+
+### Companion hard-link regression — PR #380
+
+Latest head: \`52e6a870930539a03f0f767d6a9132c61aa54412\`.
+- Added a POSIX regression that creates two hard-link names for one inode and attempts an approved patch against one name.
+- The expected behavior is fail-closed rejection, preservation of both names' original content and inode identity, and no pending durable transaction.
+- Exact-head push API CI run \`51595192496\` and Security Scanning run \`51595192509\` are queued. No pass is claimed.
+- PR #380 remains open/draft/unmerged and is only an incremental safety slice, not issue #87 completion.
+
+### Repository-index exact-head CI recheck — PR #385
+
+Head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
+- API Container Build \`51594825417\`: completed successfully.
+- Security Scanning \`51594825409\`: queued.
+- API CI \`51594825545\`: queued.
+- The latter two checks have not completed. No exact-head all-green claim is made.
