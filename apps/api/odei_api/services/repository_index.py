@@ -269,37 +269,48 @@ class RepositoryIndex:
             child_directories: list[Path] = []
             try:
                 entries = os.scandir(current_path)
-            except OSError:
-                continue
-            with entries:
-                for entry in entries:
-                    examined_entries += 1
-                    if examined_entries > max_entries:
-                        raise RepositoryIndexError(
-                            "repository exceeds configured indexing limits"
-                        )
-                    candidate = Path(entry.path)
-                    relative = candidate.relative_to(self.root)
-                    try:
-                        info = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    if (
-                        stat.S_ISDIR(info.st_mode)
-                        and not stat.S_ISLNK(info.st_mode)
-                        and not _is_reparse_point(info)
-                    ):
-                        if not _excluded(relative, is_directory=True):
-                            child_directories.append(candidate)
-                        continue
-                    if _excluded(relative, is_directory=False):
-                        continue
-                    if (
-                        stat.S_ISREG(info.st_mode)
-                        and not stat.S_ISLNK(info.st_mode)
-                        and not _is_reparse_point(info)
-                    ):
-                        yield candidate
+            except OSError as exc:
+                # An unreadable directory makes the inventory incomplete. Do
+                # not publish a partial index that could silently drop files.
+                raise RepositoryIndexError(
+                    "repository could not be completely enumerated"
+                ) from exc
+            try:
+                with entries:
+                    for entry in entries:
+                        examined_entries += 1
+                        if examined_entries > max_entries:
+                            raise RepositoryIndexError(
+                                "repository exceeds configured indexing limits"
+                            )
+                        candidate = Path(entry.path)
+                        relative = candidate.relative_to(self.root)
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                        except OSError as exc:
+                            raise RepositoryIndexError(
+                                "repository changed during directory enumeration"
+                            ) from exc
+                        if (
+                            stat.S_ISDIR(info.st_mode)
+                            and not stat.S_ISLNK(info.st_mode)
+                            and not _is_reparse_point(info)
+                        ):
+                            if not _excluded(relative, is_directory=True):
+                                child_directories.append(candidate)
+                            continue
+                        if _excluded(relative, is_directory=False):
+                            continue
+                        if (
+                            stat.S_ISREG(info.st_mode)
+                            and not stat.S_ISLNK(info.st_mode)
+                            and not _is_reparse_point(info)
+                        ):
+                            yield candidate
+            except OSError as exc:
+                raise RepositoryIndexError(
+                    "repository could not be completely enumerated"
+                ) from exc
             pending_directories.extend(sorted(child_directories, reverse=True))
 
     def rebuild_or_update(self) -> IndexUpdate:
