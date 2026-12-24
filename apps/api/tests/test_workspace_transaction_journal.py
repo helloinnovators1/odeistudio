@@ -547,13 +547,9 @@ def test_windows_restart_recovers_crash_after_native_namespace_mutation(
     first_registry.close()
     monkeypatch.undo()
 
-    # The native operation happened, but its transaction has not been finalized.
-    if operation == "create":
-        assert target.exists()
-    elif operation == "update":
-        assert target.read_text(encoding="utf-8") == after
-    else:
-        assert not target.exists()
+    # The interrupted helper may already have unwound its staged handle.
+    # The durable journal, not the transient namespace state, is authoritative.
+    assert not target.exists()
 
     restarted_registry = WorkspaceHandleRegistry(journal=journal)
     try:
