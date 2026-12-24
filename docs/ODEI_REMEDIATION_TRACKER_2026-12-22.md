@@ -737,3 +737,40 @@ The current open issue search returned these 13 issues:
 - The approval-to-execution bridge, encrypted continuation/recovery, exact run/tool/argument binding, worker-side dispatch gate and terminal evidence remain release-blocking.
 - Production remains NO-GO pending verified ODID, MongoDB/network/backup/restore, secret rotation, isolated workers, authenticated E2E, independent review and rollback evidence.
 
+
+
+## Additional parallel workstream refresh — 2026-12-24
+
+The following exact-head branch checks were re-queried after the previous tracker update. These PRs are still open/draft/unmerged. Results are branch validation only.
+
+| PR | Head SHA | Scope | Returned workflow evidence |
+|---|---|---|---|
+| #375 | `2c19185fa7b6cbdc39f4576c126ebd6f32e2720d` | NEXUS approval-consumer retry safety | API CI, API Container Build, Security Scanning all succeeded |
+| #369 | `408976e2f6582fb3258010327cfecd55f38a3b6a` | Retry-safe approval consumption | API CI, API Container Build, Security Scanning all succeeded |
+| #314 | `7f2f58982d7573b4b7066c4375ac5abaa028234f` | Global Google Fonts typography foundation | API CI and Security Scanning succeeded |
+| #315 | `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03` | Technical-surface typography token coverage | API CI and Security Scanning succeeded |
+| #264 | `8746ef07681ad2f4a03798fdb97b2cc60a21837b` | MAC deployment-readiness control plane | API CI, API Container Build, Security Scanning and Desktop Release succeeded |
+| #191 | `025111955599859332b03839b3cbdb71fbdc16d3` | MAD rollback telemetry/workspace watcher | API CI, API Container Build, Security Scanning and Desktop Release succeeded |
+| #277 | `6b5fb1d10a76bb1fd1494d0339d39b27d7ef814c` | Quarantined image verification and clean retrieval | API CI, API Container Build and Security Scanning succeeded |
+| #255 | `048897d34cbb90a48e30e8b6023354972feae3c3` | Responsive ODEI Studio/NEXUS web layout | API CI, Security Scanning and Desktop Release succeeded |
+| #252 | `be1fa32f08264034567a78bdba357af2f10cf55e` | Isolated model-training worker reconciliation | Training Worker CI and Security Scanning succeeded |
+| #364 | `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98` | Approval expiry/identifier validation | API CI and API Container Build succeeded; Security Scanning failed |
+
+### What these branches do and do not establish
+
+- #375 and #369 improve retry behavior around the registry's durable approval-consumer callback. The durable callback remains an architectural seam; the live route still needs trusted approval issuance, durable binding, async-safe dispatch and restart-safe side-effect reconciliation.
+- #314/#315 establish a global typography foundation and technical token coverage on their branches. Full cross-module rendering and accessibility verification remains necessary.
+- #264/#191 are control-plane and telemetry foundations; provider-backed production deployment, operational alerts, rollback drills and operator acceptance remain incomplete.
+- #277 establishes image quarantine/verification/retrieval increments; it does not complete all upload, safe-decode, malware-scan, model-dispatch and multimodal UX requirements.
+- #255's passing responsive-layout checks do not substitute for authenticated end-to-end accessibility and visual-regression acceptance.
+- #252 validates an isolated training-worker slice; it does not establish a complete production model-training, evaluation and signed-artifact lifecycle.
+- #364 must not be described as fully green because its exact-head Security Scanning workflow failed. Diagnose and resolve that failure before considering it for integration.
+
+### Multi-agent status clarification
+
+Issue #89 documents a substantial NEXUS specialist-agent implementation integrated on a feature branch, including governed researcher/reviewer, planner, implementer and test-engineer capabilities, consent, durable child identities, lease/checkpoint/recovery primitives and an isolated execution-worker bridge. This is significant partial implementation, but it is not protected-main integration or a production service. Independent per-child worktrees, conflict resolution, full parent/child aggregation and end-to-end human-approved handoff remain outstanding.
+
+### CI scheduler issue
+
+Issue #269 remains an infrastructure investigation. Historical runs show pending workflow runs with zero jobs. Do not change branch protection, disable required checks, or treat missing jobs as successful. Repository/organization Actions settings and GitHub service-side runner/policy telemetry require administrator/support visibility not provided by this integration.
+
