@@ -680,3 +680,29 @@ Head: `a6d5d6dbf26b4d6b38b5b3dffd7cfe866a7176c7`; PR remains open and Draft.
 ### Integration and release boundary
 
 These are branch-head workflow results, not merged-mainline acceptance. Dependency changes must be reconciled without blindly duplicating lockfile edits across PRs. Companion hard process-kill recovery, the full multi-file transaction matrix, repository-index persistence/tenant isolation, independent review, protected-main checks and production readiness remain open. No production deployment or traffic change is claimed. NEXUS write-capable tools remain disabled pending durable approval-to-dispatch integration and crash/recovery/security acceptance.
+
+
+## Exact-head verification refresh — 2026-12-24 (11:45 PT)
+
+### PR #392 — node-gyp tar v8 compatibility follow-up
+
+- Applied commit `1a98d4794f81247c8600efe60e462c6c189e0314` to branch `test/companion-windows-crash-recovery-boundary-20261224`.
+- Updated `apps/desktop/scripts/patch-node-gyp.cjs` using the already-reviewed guard from PR #391. The patch now recognizes the upstream node-gyp 13.2.0+ implementation that streams via `source.iterator({ destroyOnReturn: false })` and drains with `await finished(source.resume())` as already tar-v8 compatible. Unsupported layouts still fail closed.
+- This fixes the exact failure observed in Desktop Release run `51644506640`: Linux, macOS and Windows all failed at `patch:node-gyp` with “Unsupported node-gyp install.js layout”; the web renderer build and dependency install had succeeded.
+- New exact-commit runs for `1a98d4794f81247c8600efe60e462c6c189e0314`: Desktop Release `51655525640`, Security Scanning `51655525629`, API CI `51655525675`, API Container Build `51655525661`. At the latest poll, Desktop Release and Security Scanning were queued; API CI and API Container Build were in progress. No pass is claimed until all complete.
+- The earlier exact-head API CI, Security Scanning and API Container Build for PR #392 passed after the DOMPurify 3.5.1 remediation; this new commit still requires its own complete exact-head checks.
+- Companion recovery test scope remains Python interruption/restart simulation, not hard OS-level process termination. Full subprocess kill and fault-injection acceptance remain open.
+
+### PR #371 — module catalogue documentation
+
+- Latest inspected head: `af035602b91f640d99c51075a1703fff8bca8d40`; open, Draft, mergeable.
+- Exact-head API CI and Security Scanning completed successfully.
+- Desktop Release failed because the macOS packaging job was cancelled; Linux and Windows packaging jobs passed. Do not claim full desktop matrix acceptance.
+
+### Live NEXUS source audit
+
+- Default-branch `apps/api/odei_api/services/agent_runtime.py` still runs a bounded stateless Responses API loop with `store=False`; governed dispatch calls `governed_registry.execute(name, arguments)`.
+- Default-branch `apps/api/odei_api/services/nexus_inspection.py` still constructs the registry without the durable approval consumer.
+- The open durable approval-store work remains a persistence foundation, not the live authorization-to-side-effect boundary. Keep model-visible tools read-only and write-capable tools disabled until conversation-bound atomic consume, process-independent replay prevention, restart reconciliation and independent verification are integrated and tested.
+
+These updates are branch-level engineering evidence only. They do not represent a merge, production deployment, production readiness or completion of the full module acceptance ledger.
