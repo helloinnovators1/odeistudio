@@ -476,3 +476,32 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - Push-event API CI `51598126496` has all eight jobs created; Windows Python 3.12 and Ubuntu Python 3.12 were in progress, with remaining jobs queued.
 - Push-event Security Scanning `51598126522` has all five jobs created and queued.
 - This confirms delayed job materialization on some event/workflow runs, while the PR security workflow remains unresolved. No checks were bypassed or weakened.
+
+
+## Current-session exact-head refresh — repository indexing and parallel workstreams
+
+### PR #390 — fail-closed Python repository scan
+- Latest code head before style-only follow-up: `224d14f99a93e0561a2e0fca6a3aa21e55970471`; a subsequent assertion-formatting commit is `29753c2b363d4b159b9b29578ff34bfe792958ec`.
+- The code tests root enumeration denial, nested-directory enumeration denial after root-file discovery, and entry metadata failure. All assert that no partial revision or searchable content is published.
+- At the first exact-head refresh, API CI and Security Scanning were pending with zero jobs; the container build was running and subsequently passed on `224d14f`. These results do not validate the later style-only head.
+- Current PR #390 remains open and Draft. New exact-head workflows must be checked for `29753c2` before claiming validation.
+- The zero-job behavior is tracked under #269; do not bypass required checks or call pending runs green.
+
+### PR #354 — TypeScript indexer
+- Head `7385d8096e167e067f2475a3d52fa7b577e8a13d`.
+- Security Scanning completed successfully (dependency audits, secret scan and CodeQL).
+- API CI's Linux/Windows Python, MongoDB integration and production-smoke jobs completed successfully; web was still running and desktop-security queued at inspection.
+- API CI is not yet complete. No complete exact-head pass is claimed.
+
+### PR #388 — bounded Python enumeration
+- Head `6334b1bc956f8a1020b468994ecfefd0d2e17d40`.
+- Exact-head API CI, Security Scanning and API Container Build completed successfully.
+
+### Parallel foundations
+- PR #376 durable governed approval store: exact-head API CI, Security Scanning and API Container Build passed. This remains a persistence foundation, not the complete live model-loop approval-to-side-effect bridge.
+- PR #380 Companion lease/journal hardening: exact-head API CI, Security Scanning and API Container Build passed on `dec63d13ac366a97edf105408360230843186aa9`; issue #87's multi-file crash-injection acceptance remains open.
+- PR #386 strict journal JSON validation: exact-head API CI, Security Scanning and API Container Build passed on `cc60cd1d913b357e46f7b9498d65c0e30c877993`.
+- PR #371 documentation refresh: latest documentation head `9c4d5b77ae86b62d1f00a8a36a28ca9f9509a1b4`; API CI and Security Scanning pending, Desktop Release queued.
+
+### Interpretation
+These are feature-branch facts, not merged-mainline or production acceptance. A check result applies only to the exact SHA that was tested. The code and documentation branches have subsequent commits that require their own exact-head checks.
