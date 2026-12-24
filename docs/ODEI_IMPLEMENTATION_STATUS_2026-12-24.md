@@ -779,3 +779,59 @@ Commits on the PR #379 branch:
 **Verification status:** the PR head is now `821dc2bec799a8f652494d53beedb915da6e84c1`. The pull_request workflow lookup returned no runs for this new head at the time of this report. No test success is claimed. The PR remains open/draft/unmerged. The scoped gateway is a deployment-owned static grant foundation; operator grant lifecycle, revocation, external identity/schema pinning, and DNS/redirect-aware network egress controls remain unfinished.
 
 This integration does not close the NEXUS durable approval-to-dispatch blocker. No write-capable model tools were added or enabled.
+
+
+## Exact-head CI and portfolio refresh — 2026-12-24 00:49 PST
+
+This is a time-stamped refresh of selected open PR heads. It does not change the merge or production status of any capability.
+
+| PR | Exact head | API CI | Security | Container | Desktop / other |
+|---:|---|---|---|---|---|
+| #379 recursive governed tool schemas + scoped MCP route integration | `821dc2bec799a8f652494d53beedb915da6e84c1` | pass | pass | pass | n/a |
+| #376 durable approval store | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | pass | pass | pass | n/a |
+| #377 dispatch-binding regression tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | pass | pass | pass | n/a |
+| #370 MCP organization/project grants | `2fff2ea084475fefe72eb71362e295b719baf453` | pass | pass | pass | n/a |
+| #380 Companion lease hardening | `027bb4571ce2e8ce966b429580c8f7da916856a6` | pass | pass | pass | n/a |
+| #378 checkpoint finite-value validation | `16c487dc8546354956a161d332ebeb63da744a40` | pass | pass | pass | n/a |
+| #381 standalone ODEI smoke route | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | pass | pass | n/a | Desktop Release pass |
+| #354 TypeScript compiler indexing | `33eb723499d1e0cc3c4785220393e67a478a08e5` | pass | pass | not returned | n/a |
+| #365 dependency remediation | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | pass | pass | pass | Desktop Release pass |
+| #367 remediation tracker | `90abae064374f13ea4531388bf8ab390129da2b7` | not returned | pass | not returned | n/a |
+| #355 M28/M29 roadmap | `6e4662f30e17cf17c06b0088450fa7c35b5ebe3c` | pass | fail | not returned | Desktop Release fail |
+| #364 approval metadata validation | `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98` | pass | fail | pass | n/a |
+| #371 ecosystem documentation | `545363970a51d0bae2d54f145e21cb7dfe3373cf` | pass | pass | not returned | Linux and Windows packaging pass; macOS job cancelled; release publishing skipped |
+
+### Failure analysis from workflow logs
+
+- **PR #364:** its Security Scanning run failed in both desktop and web dependency-audit jobs. The desktop audit identified a high-severity vulnerable `plist` dependency through the Electron signing/build chain (plus a vulnerable nested `semver` range). The web audit identified high-severity DOMPurify advisories in the Monaco dependency tree. Python dependency audit, CodeQL and secret scanning passed. PR #365 is a separate dependency-remediation branch with passing checks, but its exact dependency graph must be reconciled with #364 before merge; do not treat the older failed run as resolved without re-running the final combined head.
+- **PR #355:** the recorded Security Scanning run failed the desktop dependency audit. Its Desktop Release run failed on both Linux and Windows because `apps/desktop/scripts/patch-node-gyp.cjs` rejected the installed node-gyp `install.js` layout; macOS was cancelled. This is a stale exact-head snapshot and must be re-run after reconciling with the newer desktop packaging fix (#373) and dependency remediation (#365).
+- **PR #371:** Linux and Windows packaging succeeded; macOS was cancelled and release publishing was skipped. The overall Desktop Release workflow therefore did not complete successfully. Do not describe it as a complete cross-platform release.
+- **PR #379:** all three required API/security/container workflows passed on its latest exact head. This validates the schema and scoped MCP integration changes covered by those workflows only.
+
+### Current observed open issue acceptance ledger
+
+The latest repository issue search returned these 13 open items:
+- #195 dependency-gated NEXUS execution-run dispatch.
+- #87 durable multi-file Companion transactions and crash recovery.
+- #86 project-scoped repository indexing and code intelligence.
+- #269 Actions runs pending with zero jobs.
+- #88 governed agent tool loop and automated verification/repair.
+- #175 DOMPurify dependency remediation.
+- #84 production deployment.
+- #265 production MongoDB readiness.
+- #64 browser E2E, accessibility and responsive visual regression.
+- #90 isolated browser automation, MCP and event-driven agents.
+- #89 parallel agents, worktrees, durable jobs and resumable sessions.
+- #170 project deletion, Companion lease and GridFS recovery acceptance.
+- #63 protected main and required reviews/checks.
+
+This is the result set from the repository search at the time of the refresh, not a claim that no other issues exist.
+
+### Interpretation and next actions
+
+1. Keep PR #379, #376 and #377 unmerged until the stacked base graph and end-to-end dispatcher design are independently reviewed. Green CI does not establish the live approval boundary.
+2. Reconcile #364 with #365 and inspect the final combined web/desktop dependency tree; require a fresh audit on the exact merge candidate.
+3. Rebase #355 onto the current desktop packaging/dependency foundation (#373/#365), then run Windows, Linux and macOS packaging plus security checks on the new exact head.
+4. Investigate issue #269 independently; queued or zero-job Actions runs must not be mistaken for code failures or green checks.
+5. Preserve the 4-built / 24-partial / 2-planned logical inventory as a proposal on this documentation branch only. Mainline remains the older merged snapshot until this PR is reviewed and merged.
+6. Do not enable NEXUS write tools, merge stacked security-sensitive PRs, or deploy production from this refresh.
