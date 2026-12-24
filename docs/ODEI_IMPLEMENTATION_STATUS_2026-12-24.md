@@ -187,3 +187,48 @@ A subsequent workflow lookup for these PR head SHAs returned:
 | #315 technical-surface typography | pass | pass | not returned |
 
 All five PRs remain open/unmerged. These checks do not resolve the source review findings or establish full product acceptance. PR #371's latest docs commit had no workflow runs returned in the subsequent lookup; its API, security and desktop checks must be triggered or observed on the final exact head before merge.
+
+## Live reconciliation refresh — 2026-12-24 (latest queried state)
+
+### Source-of-truth distinction
+
+The default branch `main` still has the older `README.md` status dated 2026-11-29 and `docs/IMPLEMENTATION_STATUS.md` status dated 2026-12-03. This 2026-12-24 catalogue remains proposed on PR #371 and is not mainline. The open-PR inventory returned up to 70 recent open PRs in the connected repository; this is a bounded recent-PR view, not a claim that the repository has exactly 70 open PRs.
+
+### Exact-head workflow refresh
+
+| PR | Scope | Exact head | API CI | Security | Container / desktop |
+|---:|---|---|---|---|---|
+| #371 | ecosystem documentation | `961430f8333094ed015a8866191224791c62c80c` | pending | queued | Desktop queued |
+| #376 | durable approval store | `2162994c87dbb868658cf371e4edd7a22a2885de` | pass | pass | Container pass |
+| #377 | dispatch binding tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | pass | pass | Container pass |
+| #378 | finite checkpoint values | `16c487dc8546354956a161d332ebeb63da744a40` | pass | pass | Container pass |
+| #375 | approval retry safety | `2c19185fa7b6cbdc39f4576c126ebd6f32e2720d` | pass | pass | Container pass |
+| #381 | smoke route independence | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | pass | pass | Desktop pass |
+| #314 | global Google Fonts | `7f2f58982d7573b4b7066c4375ac5abaa028234f` | pass | pass | not returned |
+| #315 | technical typography tokens | `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03` | pass | pass | not returned |
+
+All listed PRs remain open/unmerged in the latest metadata lookup. Results are exact-head workflow observations, not merge or production acceptance.
+
+### NEXUS approval bridge: additional patch-level findings
+
+PR #376 adds a Mongo-backed approval store and a recovery worker, but the inspected patch's approval binding contains organization, project, task, run, issuer, subject, tool and argument digest without a conversation identifier. Its added unit tests use fake collection/session implementations. They do not, by themselves, prove MongoDB replica-set transaction behavior or a cross-process atomic one-winner race.
+
+The PR #377 patch adds a useful integration test for stale and mismatched execution-run bindings. However, that test explicitly skips when `MONGODB_TEST_URI` is not configured. A green workflow alone therefore does not prove that the real Mongo integration path ran; verify test logs/environment and record an executed replica-set result.
+
+PR #375 improves retry handling around the approval consumer and serializes calls within one registry instance. That local lock is not a substitute for the durable MongoDB one-use transition across API processes. It also does not establish the live `run_nexus_agent` model-tool dispatch bridge.
+
+Until the production call path is traced and those gates pass, write-capable model tools remain disabled. Expired in-flight approvals must remain in explicit reconciliation; do not blindly replay potentially completed side effects.
+
+### Additional open PR work observed
+
+The recent open PR list also includes #378 checkpoint canonicalization, #377 dispatch binding tests, #375/#369 approval retry safety, #373 desktop dependency compatibility, #370 MCP tenant/project grants, #365 dependency remediation, #364 approval metadata validation, #363 governed non-finite argument rejection, #362/#361/#360 MCP catalogue and capability hardening, #354 TypeScript repository indexing, and #314/#315 global typography. Older open PRs cover Companion journal integrity/recovery, repository indexing bounds, worker lifecycle, MAC deployment binding and MAD telemetry. This list is a triage index, not a statement that each branch has been independently reviewed in this pass.
+
+### Immediate next acceptance gates
+
+1. Trace the real NEXUS model-tool call path on the exact current branch and wire durable consume immediately before side effects; bind conversation identity.
+2. Run real MongoDB replica-set concurrency, restart, cross-tenant and crash-after-side-effect reconciliation tests; prove the #377 integration suite did not skip.
+3. Resolve #379 schema keyword parity before model exposure.
+4. Validate MCP trusted caller identity source and revocation semantics, not just supplied scope strings.
+5. Reconcile stacked PR bases and require final exact-head checks before merge.
+6. Bring the canonical README, module catalogue and implementation status onto one reviewed mainline snapshot.
+7. Keep production NO-GO until identity, secrets rotation, MongoDB restore, hardened workers, authenticated E2E, signed desktop, monitoring and rollback evidence are accepted.
