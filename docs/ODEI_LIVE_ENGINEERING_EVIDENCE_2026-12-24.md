@@ -22,7 +22,7 @@
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/383
 - Head: `f87fcd785450370edcf0c54e32f573389f1aac4a`
-- API CI run `51584056115`: **in progress** at the latest poll. Browser installation/E2E was still running; other reported jobs had passed.
+- API CI run `51584056115`: **in progress** at the latest poll. Web/browser E2E was still running; MongoDB integration, Python matrix (Ubuntu/Windows 3.10/3.12), desktop security and production smoke jobs had passed.
 - API Container Build run `51584056175`: **success**, including non-root execution and read-only filesystem/fail-closed readiness checks.
 - Security Scanning run `51584056232`: **success**, including dependency audits, secret scanning and CodeQL.
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
@@ -37,7 +37,7 @@
 - Added regression tests for lease and journal state directories reached through symlinked ancestors; the tests assert no target state directory is created through the link.
 - Existing PR #380 changes also validate finite lease timeouts, canonical root/transaction identifiers, JSON-safe bounded receipts, persisted manifest integrity and process-termination lease release.
 - The previous exact-head API CI run `51579673444`, container run `51579673450` and Security Scanning run `51579673784` passed before this latest path-ancestor change.
-- New exact-head workflow runs for `a314cf2...` had not appeared at the latest poll. Do not carry forward previous pass claims to this new head.
+- New exact-head workflow runs: API CI `51585737632`, Security Scanning `51585737583` and API Container Build `51585737566` were created but remained pending with zero jobs at the latest poll. Issue #269 tracks this scheduler/runner condition. Do not carry forward previous pass claims to this new head.
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
 - Scope limitation: component checks are not race-free descriptor-relative opens. Windows reparse-point behavior requires platform CI; issue #87's full crash-injection acceptance remains open.
 
@@ -50,7 +50,7 @@
 - PR base is stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so the dependency remediation is included in the validation base. PR #365 remains open/unmerged; #384 must be revalidated after the dependency branch lands on main.
 - The previous #384 API CI run `51585031263` completed successfully on the old main-based merge ref; its Security Scanning run `51585031293` failed the web dependency audit because main still resolved vulnerable DOMPurify `<=3.4.18` through Monaco. This is the known reason for stacking on #365, which updates DOMPurify to `3.5.1`.
 - Previous container run `51585031320`: success.
-- The new exact-head workflow runs for `4337382...` had not appeared at the latest poll after the test-only push.
+- Latest exact-head API CI run `51585465447`: MongoDB integration, Ubuntu Python 3.10/3.12, Windows Python 3.12, web, desktop security and production smoke jobs passed; Windows Python 3.10 remained in progress at the latest poll. Security run `51585465511`: secret scanning and desktop dependency audit passed; Python dependency audit and web dependency audit were queued, CodeQL was in progress. Container build `51585465542` passed.
 - PR state: open, draft, unmerged; mergeability was recalculating after base retarget.
 - Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior still requires platform CI and review.
 
