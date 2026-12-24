@@ -240,3 +240,32 @@ def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
         assert not any(path == entry or entry in path.parents for path in discovered)
     else:
         assert entry not in discovered
+
+
+
+def test_incremental_update_evicts_previously_indexed_file_replaced_by_symlink(tmp_path):
+    """A path that becomes a symlink must not leave stale private text searchable."""
+    outside = tmp_path.parent / "outside-after-index.txt"
+    outside.write_text("external replacement secret marker", encoding="utf-8")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    target = root / "tracked.txt"
+    target.write_text("original authorized workspace marker", encoding="utf-8")
+
+    index = RepositoryIndex(root)
+    first = index.rebuild_or_update()
+    assert first.indexed == 1
+    assert index.search("original authorized workspace marker")
+
+    target.unlink()
+    try:
+        target.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("file symlinks are unavailable on this platform")
+
+    second = index.rebuild_or_update()
+
+    assert second.removed == 1
+    assert index.search("original authorized workspace marker") == []
+    assert index.search("external replacement secret marker") == []
+    assert index.file_provenance("tracked.txt") is None
