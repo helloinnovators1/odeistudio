@@ -1274,3 +1274,22 @@ Routine source, test and documentation fixes may be prepared on feature branches
 ### Remaining completeness limitation
 
 This inventory is not yet a file-by-file audit. A true no-omission audit must enumerate and map repository routes, UI components/states, workers, database collections/indexes, workflow jobs, provider adapters, deployment configuration and external integration contracts to module-level acceptance evidence. The current report explicitly does not claim that exhaustive mapping has been completed.
+
+
+## Follow-up source work — repository-index workspace path validation
+
+A source-level follow-up was committed on 2026-12-24 to PR #382, stacked on the TypeScript compiler-indexing work in PR #354.
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/382
+- Latest checked head: `0b079f429144574cbc14082debc30dab70814c6a`
+- Commit `a3492ecde85246ecbdcb62ea4b6ba5ec3682e81b`: reject symbolic links in every component of the supplied workspace-root path, not only the final directory.
+- Commit `0b079f429144574cbc14082debc30dab70814c6a`: add regression coverage for a workspace reached through a symbolic-link parent directory, in addition to a symbolic-link root.
+
+Exact-head push workflows observed for this head:
+- API CI run `51582866331`: pending.
+- Security Scanning run `51582866544`: pending.
+- No completed exact-head result was available at the time of this snapshot.
+
+The PR is open and draft. It reports mergeable at the latest metadata refresh, but remains stacked on the desktop/dependency remediation branch and requires review and exact-head checks. This change reduces symlink traversal exposure; it does not eliminate time-of-check/time-of-use races in ancestor path resolution. Platform-specific descriptor-relative traversal and race-injection acceptance remain outstanding.
+
+This work is an incremental security correction for M13 repository intelligence and issue #86. It does not complete persistent indexing, deletion propagation, multilingual indexing, tenant-scoped retrieval, or authenticated UI provenance. Production remains NO-GO.
