@@ -351,9 +351,10 @@ class DurableWorkspaceJournal:
             receipt_json = json.dumps(
                 receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
             )
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Transaction receipt must contain finite JSON values") from exc
-        if len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
+            receipt_bytes = receipt_json.encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Transaction receipt must contain valid UTF-8 JSON values") from exc
+        if len(receipt_bytes) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
