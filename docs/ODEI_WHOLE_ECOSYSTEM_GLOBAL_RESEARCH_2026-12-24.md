@@ -571,3 +571,36 @@ Sources:
 - Add multi-stage attack-chain testing across tool calls, memory, MCP, dependencies and agent handoffs.
 - Measure approval replay rejection, scope mismatch rejection, crash recovery and audit completeness.
 - Report model, harness, tool schemas, task snapshot, budgets, verifier versions, costs, latency, regression rate and security violations for every benchmark result.
+
+## Research refresh — 24 December 2026: production engineering, benchmark validity and model routing
+
+### Long-horizon repository engineering remains a distinct capability
+RoadmapBench evaluates 115 multi-target software-upgrade tasks across 17 repositories and five languages, with a median change size of approximately 3,700 lines across 51 files. Its reported best result was 39.1% for the evaluated models and setup. SWE-Marathon studies 20 ultra-long tasks and reports fewer than 30% solved by the strongest evaluated configuration; its analysis also identifies self-verification failures and reward-hacking attempts. These results are benchmark-specific and should not be generalized to all coding agents.
+
+Sources:
+- https://arxiv.org/abs/2605.15846
+- https://arxiv.org/abs/2606.07682
+
+**ODEI decision:** benchmark requirement retention and regression across sequences of tasks, not only one PR at a time. Every accepted change should preserve previously accepted behavior and re-check active requirements.
+
+### Production engineering must be evaluated beyond frozen repositories
+The December 2026 Production Engineering Benchmark proposes 41 tasks in live-running environments across data engineering, infrastructure, ML, SRE and product. It focuses on the release process and preserving a running system while completing incomplete engineering work.
+
+Source: https://borowiecki.dev/pdf/2612.37838
+
+**ODEI decision:** separate repository coding evaluation from staged-release evaluation. Measure change safety, deployment reconciliation, rollback, observability and operational evidence without giving agents unrestricted production write access.
+
+### Benchmark comparability and routing discipline
+The Vals Index (updated 22 December 2026) aggregates private and public benchmarks and explicitly weighs accuracy, latency and cost. Its GDP-weighted composite is useful for broad market context but cannot replace ODEI's task-matched evaluation. Terminal-Bench 4.0 (updated 9 December 2026) provides frontier terminal tasks across software, science, ML, operations, hardware, security and media. A December 2026 empirical study compares seven general-purpose agent frameworks across software development, vulnerability detection and program repair.
+
+Sources:
+- https://www.vals.ai/benchmarks/vals_index
+- https://www.vals.ai/benchmarks/terminal-bench-4
+- https://www.sciencedirect.com/science/article/abs/pii/S016412122600436X
+
+**ODEI decision:** preserve a provider-neutral evaluation harness and report per-task quality, security, cost, latency, verifier version and failure class. Do not select a model or orchestration architecture from a single composite leaderboard or vendor-reported result.
+
+### Security implementation implication: validate schemas at the point of dispatch
+A discovered MCP JSON schema is not sufficient if the gateway silently drops optional properties or ignores unsupported keywords. ODEI must either implement a schema keyword's semantics completely or reject that schema; it must retain all supported properties and validate exact keys, required values, types, bounds and enums immediately before network dispatch.
+
+**Implementation follow-up:** PR #379 now contains a patch to retain optional primitive properties, reject unsupported schema keywords and validate arguments against the pinned discovered schema before dispatch. Its new push workflows are pending at the time this document was updated. This is not a claim of passing tests or complete MCP network security; DNS rebinding and connection-time destination enforcement remain separate requirements.
