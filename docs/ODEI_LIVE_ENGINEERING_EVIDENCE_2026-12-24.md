@@ -134,3 +134,41 @@ See `docs/MODULE_CATALOG.md` and `docs/ODEI_IMPLEMENTATION_STATUS_2026-12-24.md`
 - Do not merge protected branches, bypass required checks, change production traffic/secrets, incur paid infrastructure or enable NEXUS write-capable tools without their distinct release/security acceptance.
 - Passing CI is evidence for the exact tested commit only; it is not merge approval or production acceptance.
 - This is a session evidence snapshot. It does not imply unattended background work continues after the session.
+
+
+## Exact-head refresh — 2026-12-24 (current session)
+
+### PR #371 — research and implementation catalogue
+- Latest head: `0b1440cf02c47be1119f58d17c9070343d8fd3a0`.
+- API CI run `51586969652`: workflow pending; jobs API returned an empty list at inspection.
+- Security Scanning run `51586969666`: three dependency/CodeQL/secret jobs created and queued.
+- Desktop Release run `51586969667`: macOS queued; Windows and Linux package jobs in progress.
+- PR remains open, Draft, unmerged, mergeable. Empty jobs are not a pass.
+
+### PR #383 — MCP hostname canonicalization
+- Exact head `f87fcd785450370edcf0c54e32f573389f1aac4a`.
+- API CI `51584056115`, Security Scanning `51584056232`, and API Container Build `51584056175`: all completed successfully.
+- PR remains open, Draft and unmerged. Scope does not establish connection-time DNS/IP pinning or remove the need for deployment egress controls.
+
+### PR #384 — workspace-root ancestor symlink guard
+- Exact head `433738212881c23b65c2154a8fa2a3e793d41ff1`.
+- API CI `51585465447`, Security Scanning `51585465511`, and API Container Build `51585465542`: all completed successfully.
+- PR remains open, Draft and unmerged. Descriptor-relative POSIX reads improve race resistance; Windows handle-relative traversal still needs platform-specific acceptance.
+
+### PR #385 — nested reparse-point guard and dependency correction
+- Exact head `3482fd7998ca210561e88e7c9f9b25010dee3011`.
+- API Container Build `51586924182`: `build-and-smoke` job `159442530369` was in progress at inspection.
+- Security Scanning `51586924112`: five jobs created and queued.
+- API CI `51586924186`: workflow pending with zero jobs at inspection.
+- A previous head's security scan exposed that the branch lacked PR #365's DOMPurify override. The branch now includes `dompurify: 3.5.1` and the matching lockfile. The new exact-head security result is still pending; the previous failure is not to be hidden or treated as passing.
+- PR remains open, Draft, unmerged and mergeable.
+
+### Actions scheduling issue #269
+- The latest current-session sample again shows API CI runs that are pending with zero jobs, while other workflows materialize queued/running jobs.
+- This is consistent with the documented intermittent job-materialization symptom, not proof of a code failure or a successful check.
+- No required checks, branch protection, security scanning or concurrency policies were weakened. Repository/organization runner and billing telemetry remain unavailable through this connection; infrastructure-level diagnosis is still open.
+
+### Current open engineering acceptance ledger
+The open issue search returned the following active tracks: #195 workflow dependency gating; #87 durable Companion transactions; #86 project-scoped repository indexing; #269 Actions scheduling; #88 governed NEXUS tool loop and verification; #175 DOMPurify remediation; #84 production deployment; #265 MongoDB production readiness; #64 authenticated browser E2E/accessibility; #90 browser/MCP/event-driven agents; #89 parallel agents and resumable sessions; #170 project deletion/lease/GridFS recovery; and #63 protected-main governance.
+
+No merge, production traffic change, production credential mutation, or NEXUS write-tool enablement was performed in this session.
