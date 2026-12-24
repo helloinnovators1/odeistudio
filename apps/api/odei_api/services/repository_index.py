@@ -350,6 +350,11 @@ class RepositoryIndex:
             except OSError:
                 skipped += 1
                 continue
+            except ValueError:
+                # A path can become an out-of-root symlink/reparse target after
+                # discovery. Treat failed containment as an excluded entry.
+                skipped += 1
+                continue
 
         removed = len(set(self._files) - set(discovered))
         if changed or removed or not self._revision:
