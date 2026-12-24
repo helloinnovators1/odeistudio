@@ -1081,3 +1081,20 @@ Exact-head push workflows:
 No test pass is claimed until the workflows complete and their jobs/logs are inspected.
 
 **Remaining MCP limitations:** schema enforcement is a local dispatch boundary, not a complete authorization lifecycle. DNS rebinding/connection-time resolved-IP enforcement, deployment egress allowlisting, OAuth audience/Origin checks, durable grant issuance/revocation, and end-to-end human consent remain open acceptance work.
+
+
+### Live CI and remediation refresh — 2026-12-24 11:48 UTC
+
+This section supersedes earlier workflow rows where the same PR head has since changed. It records exact-head observations only:
+
+| PR | Exact head | API CI | Security | Container | Notes |
+|---:|---|---|---|---|---|
+| #370 | `cfd1eda4b645a444f1c7ee6fefef9398f9360577` | not yet returned for this commit | not yet returned | not yet returned | New lint correction committed after exact-head API CI exposed two Ruff SIM102 violations on prior head `85d57a5d`; recheck all workflows on this new head. |
+| #380 | `019384da707ca34b5a4c3b4b3a7eea7162434a39` | pass | pass | pass | Companion lease/journal increment only; issue #87 multi-file crash-recovery acceptance remains open. |
+| #379 | `36f819972fc579c373e14e6591527bd16ce48513` | pass | pass | pass | Recursive schema validation increment; full live approval/dispatch remains incomplete. |
+| #376 | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | pass | pass | pass | Durable approval-store foundation; not connected to the live model-tool dispatch route. |
+| #371 | `ee29e396a498c22979c2d7a80b97e2d9380a632d` | pass | pass | n/a | Desktop Release was queued at lookup time; documentation PR remains open/unmerged. |
+
+The failed PR #370 API CI run `51575725800` had passing MongoDB integration, production-smoke-script, web/browser E2E and desktop-security jobs. Four Python matrix jobs failed at Ruff lint before test execution. The decoded lint log identified exactly two SIM102 findings in `odei_api/services/mcp_gateway.py` (nested string-bound and numeric-bound checks). Commit `cfd1eda4` combines those predicates without changing the validation conditions. No green status is claimed for that corrective commit until its own exact-head workflows complete.
+
+All PRs above remain open and unmerged. Feature-branch checks are not production acceptance. The #370 source still has outstanding network trust requirements: connection-time DNS/resolved-IP enforcement or a controlled egress proxy, destination checks across every request path, and operator-owned egress allowlisting. Static URL parsing and redirect disabling alone do not close DNS rebinding/TOCTOU risk.
