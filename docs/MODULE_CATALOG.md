@@ -624,3 +624,12 @@ The research refresh now includes NL2Repo-Bench, SWE-Marathon, Doc2Harness and t
 - Catalogue PR #371 head dbea7e742ff0a5aadcff978a2f6a9023a3b8ff31: Security Scanning runs 51519065807 and 51519060147 passed all five jobs. API CI run 51519066055 had seven of nine jobs complete successfully, with Windows Python 3.12 still in progress at the last observation. Desktop Release run 51519065978 had Linux passed, Windows in progress and macOS queued at the last observation.
 - PR #381 head 3b29d193dcc4ffda155d1a915ca644b0761ea81e: API CI, Security Scanning and all three desktop packaging targets passed on the observed exact head.
 All PRs above remain open/unmerged. Newer checks must be re-read before merge. CI is not a live production deployment test; production remains NO-GO until all production gates in this catalogue are independently accepted.
+## NEXUS code-review finding — 2026-12-24
+
+Focused review of PR #376 and dependent PR #379 confirms an important acceptance boundary:
+- PR #376 adds a MongoDB-backed governed approval store and an expiry recovery worker that fences expired claims to recovery_required rather than automatically replaying potentially completed side effects.
+- Its changed-file set does not include the actual NEXUS model-tool loop / run_nexus_agent dispatch integration. API lifespan initialization is not proof that model tool calls consume the durable approval before invoking handlers.
+- The new approval record binds organization, project, task, run, issuer, subject, tool and argument digest, but does not include conversation_id. Conversation binding is still required to prevent cross-conversation replay.
+- The governed registry still contains process-local consumed-ID tracking and a synchronous approval-consumer contract. The live dispatcher must use the durable atomic Mongo consume path as its authority.
+- PR #379 adds recursive schema validation, but schema correctness is not authorization and does not close the dispatch gate.
+Review comments were posted to PRs #376 and #379. Write-capable model tools remain disabled until exact model-loop integration, conversation binding, cross-process one-use tests, crash/restart reconciliation and forbidden-side-effect tests pass. Issue #88 remains open.
