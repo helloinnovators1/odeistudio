@@ -424,3 +424,15 @@ def test_max_files_limit_bounds_examined_candidates_including_skipped_files(tmp_
         index.rebuild_or_update()
 
     assert index.search("safe content") == []
+
+def test_directory_enumeration_budget_bounds_empty_directory_trees(tmp_path):
+    for index in range(9):
+        (tmp_path / f"empty-{index}").mkdir()
+
+    repository_index = RepositoryIndex(tmp_path, max_files=1)
+
+    with pytest.raises(RepositoryIndexError, match="configured indexing limits"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
