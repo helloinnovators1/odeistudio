@@ -194,3 +194,67 @@ Add three evaluation dimensions across NEXUS:
 3. **Authority integrity:** can untrusted repository context, tool metadata or an agent-authored setting widen permissions?
 
 These are separate from ordinary unit-test pass rates and must be represented in the module acceptance ledger.
+
+
+## Research refresh — long-horizon and security evidence (2026-12-24)
+
+The following newer benchmark and security material sharpens the original 25-domain map. These are research findings, not claims that ODEI has implemented the corresponding capability.
+
+### RoadmapBench — version-upgrade roadmaps
+
+RoadmapBench evaluates 115 real version-upgrade tasks across 17 repositories and five languages. Its median task changes about 3,700 lines across 51 files; the strongest reported system resolves 39.1%. This supports measuring partial subtask completion and cross-file integration rather than only binary issue resolution.
+
+Source: https://arxiv.org/abs/2605.15846
+
+**ODEI implication:** represent roadmap work as a dependency graph with explicit subtask verifiers, weighted progress, stable source snapshots and regression retention. Track integration-boundary failures separately from local task completion.
+
+### LoLBench — intent-to-specification and implementation on large systems
+
+LoLBench evaluates 100 proposal-driven tasks across 29 software systems and five domains. It tests both perception (turning user intent/design into a workable specification) and implementation. The best evaluated agent resolved 14% of tasks; supplying reference-derived file trees and API specifications improved resolved rates by 16–22 percentage points in the reported experiments.
+
+Source: https://arxiv.org/abs/2609.37143
+
+**ODEI implication:** NEXUS must first localize relevant files and APIs, then produce a traceable implementation plan. Improve retrieval with repository maps, symbol/import graphs, ownership metadata and API contract context. Keep user intent, inferred assumptions and acceptance criteria distinct.
+
+### Multi-step SWE — accumulated project state
+
+Multi-step SWE evaluates 69 task chains containing 5–15 dependent engineering steps over nine languages. The strongest reported model/harness solves 18.5% of full task chains, while 38 of 69 tasks are unsolved by any evaluated system.
+
+Sources:
+- https://arxiv.org/abs/2611.07166
+- https://multistepswe.com/
+
+**ODEI implication:** treat NEXUS as a durable project worker rather than a sequence of stateless chats. Persist obligations, architecture decisions, test expectations, failed attempts, migration state and recovery checkpoints. Evaluate regressions introduced by earlier agent changes on later tasks.
+
+### Vero — repository-level formal verification
+
+Vero evaluates implementation and machine-checked proof generation across 43 multi-module repository instances, including Python, Dafny, Verus and Coq. Its strongest evaluated agent fully solves 27 of 43 instances, with the hardest repositories remaining unresolved.
+
+Source: https://arxiv.org/abs/2608.13522
+
+**ODEI implication:** add optional formal/property-based verification tracks for security-critical libraries and invariants. Do not require formal proofs for every product change; use them where invariants, authorization or transaction semantics justify the cost.
+
+### OWASP — least agency and MCP execution integrity
+
+OWASP's current AI Agent and MCP guidance emphasizes least agency, server-side execution-time authorization, sandboxing, egress restrictions, tool-definition pinning, Origin and OAuth audience validation, explicit consent and treating tool descriptions/results as untrusted content.
+
+Sources:
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+**ODEI implication:** a model-visible tool list is never an authorization decision. Revalidate actor, tenant, project, conversation, task/run, tool identity, schema digest and canonical arguments at dispatch. Treat repository instructions, issue bodies, MCP descriptions and tool results as untrusted. Deny by default, constrain egress, and keep the policy enforcement boundary outside model control.
+
+### Updated evaluation portfolio
+
+Add these independent dimensions to NEXUS and module acceptance:
+1. **Specification recovery:** fidelity from user intent to explicit acceptance criteria.
+2. **Localization quality:** whether retrieved files/symbols/API contracts support the plan.
+3. **Subtask completion:** weighted progress across dependency-aware roadmaps.
+4. **Longitudinal retention:** preservation of earlier requirements and regression behavior over 5–15 sequential tasks.
+5. **Harness conformance:** observable model requests, tool invocations, filesystem/process effects and durable records match the contract.
+6. **Authority integrity:** untrusted context and tool metadata cannot widen permissions or bypass approval.
+7. **Independent correctness:** tests/verifiers are not authored or weakened solely by the implementation agent.
+8. **Recovery quality:** restart, timeout, ambiguous side effect and concurrent-worker outcomes are deterministic and auditable.
+
+Do not optimize a single aggregate score. Report capability, safety, reliability, latency and cost separately.
