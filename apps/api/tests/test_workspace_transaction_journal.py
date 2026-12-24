@@ -992,7 +992,7 @@ def test_finish_rejects_receipt_with_lone_surrogate_as_validation_error(tmp_path
         journal.finish(
             transaction_id,
             state="committed",
-            receipt={"message": "invalid-\\ud800"},
+            receipt={"message": "invalid-\ud800"},
         )
 
     pending = journal.pending(root_key)
