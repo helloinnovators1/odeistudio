@@ -1537,3 +1537,14 @@ Research synthesis updates:
 5. Use multi-agent decomposition only where work is separable and independently verifiable; report coordination cost and failure modes.
 
 These are research requirements, not claims that the corresponding modules are already implemented.
+
+
+## Latest exact-head engineering follow-up — 2026-12-24 (repository-index regression correction)
+
+- PR #388 latest head: `6334b1bc956f8a1020b468994ecfefd0d2e17d40`. Its Windows reparse-point regression fixture was corrected to simulate `DirEntry.stat(follow_symlinks=False)` metadata at the actual `os.scandir` traversal boundary. This replaces the earlier fixture that mocked `Path.lstat()`, which the new traversal no longer calls. No exact-head pull-request workflow run was returned for this head at the latest inspection; validation is outstanding.
+- PR #390 latest head: `a7e84de6f1cdf143c26a15cfac567de7a64efe57`. The same regression fixture correction was committed on the stacked fail-closed branch. Fresh exact-head runs were created: API CI `51606230273`, Security Scanning `51606230275`, and API Container Build `51606230299`; all were queued/pending at inspection. Do not count them as passing.
+- PR #390 remains stacked on PR #388. Its fail-closed scan behavior prevents partial index publication when directory enumeration or no-follow entry-stat fails. The code still uses path-based follow-up operations after enumeration; do not claim race-free handle-relative traversal. Cross-platform adversarial tests and exact-head CI remain acceptance requirements.
+- PR #371 latest head remains `0709e5ed38a7c72dfbf56e91f61d5a8329759e38`: API CI `51605244529` completed successfully; Security Scanning `51605244520` was pending and Desktop Release `51605244535` queued at inspection.
+- Issue #269 remains open. The latest evidence documents delayed/temporarily missing job materialization on some runs, followed by later job creation on others. The connection does not expose organization runner, billing/policy or GitHub Support controls; do not weaken workflows or required checks to work around the scheduling uncertainty.
+- Issues #86 and #88 remain open. Repository-index acceptance still includes tenant isolation, deletion propagation, language-aware symbols/references, retrieval quality and authenticated UI provenance. NEXUS acceptance still requires the complete owner-approved execution, companion apply, fresh-snapshot verification, bounded repair and human acceptance lifecycle.
+- These updates are feature-branch commits and CI observations only. They do not constitute merges, complete issue acceptance or production readiness.
