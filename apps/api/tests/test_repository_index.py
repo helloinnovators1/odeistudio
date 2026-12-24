@@ -373,3 +373,18 @@ def test_incremental_update_skips_path_that_resolves_outside_root_after_discover
     assert index.search("previously indexed safe marker") == []
     assert index.search("unaffected workspace content")
     assert index.file_provenance("tracked.txt") is None
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_files": True},
+        {"max_file_bytes": False},
+        {"max_total_bytes": True},
+        {"max_files": 1.5},
+        {"max_file_bytes": "1024"},
+        {"max_total_bytes": None},
+    ],
+)
+def test_constructor_rejects_non_integer_or_boolean_resource_limits(tmp_path, limits):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **limits)
