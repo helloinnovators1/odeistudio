@@ -64,7 +64,7 @@ def test_side_effecting_tool_requires_scope_bound_one_use_approval():
 
 
 @pytest.mark.parametrize("changes", [
-    {"project_id": "other"}, {"actor_subject": "other"},
+    {"project_id": "other"}, {"conversation_id": "other-conversation"}, {"actor_subject": "other"},
     {"tool_name": "delete_workspace"}, {"arguments_sha256": "0" * 64},
     {"expires_at": 0},
 ])
