@@ -1646,3 +1646,26 @@ PR #390 head `cc194947c9e52e002efbc8363c0cafd522b950f2` now has all required wor
 - API Container Build: passed.
 
 PR #390 remains open and Draft pending review and protected-branch merge. This exact-head CI result is not a production-readiness claim. The current catalogue remains 4 foundational, 25 partial and 1 planned modules. Production MongoDB network restriction and restore verification, credential rotation, production API/ODID/worker provisioning, and NEXUS durable approval-to-execution acceptance remain outstanding.
+
+
+## Live acceptance ledger refresh — 2026-12-24
+
+### NEXUS governed tool loop — issue #88
+
+The issue remains open. The implemented feature stack includes governed tool use on Anthropic routes, owner-approved immutable snapshot/plan-step-bound test-engineer execution, an isolated worker bridge, cancellation foundations and bounded secret-redacted same-task/same-snapshot reviewer evidence. The test-engineer bridge is therefore implemented on the feature stack, not wholly absent. However, the full authenticated plan → owner approval → worker dispatch → durable continuation → proposal → owner approval → Companion apply → fresh snapshot → independent build/test → repair proposal → human acceptance journey is not yet accepted end to end. Fault injection for restarts, lease expiry, duplicate requests, concurrent supervisors, cancellation and audit failures remains required. Write-capable tools remain disabled until the durable approval-to-dispatch bridge is proven on the live model-tool loop.
+
+### Companion transactions — issue #87
+
+The issue remains open. Mainline has single-file signed apply foundations; open branches add journal/lease validation and recovery hardening. PR #392 head `a6d5d6dbf26b4d6b38b5b3dffd7cfe866a7176c7` passed API CI (8 jobs, including Windows Python 3.10/3.12 and MongoDB integration) and API Container Build. Security Scanning failed on the web DOMPurify dependency audit (Monaco transitive dependency, vulnerable versions through 3.4.18); this is separate from the Companion test. The PR's Windows test injects a Python interruption after native namespace mutation and then restarts the registry; it is not a hard OS process-kill/subprocess test. Full fault injection at every journal/write/rename/flush boundary, concurrency/conflict coverage, POSIX parity and target-device acceptance remain open.
+
+### Repository intelligence — issue #86
+
+The issue remains open. Existing project-scoped index/chunk services, immutable snapshot provenance, stale-index checks, exact/semantic pathways and Python AST symbol extraction are foundations. PR #390 head `cc194947c9e52e002efbc8363c0cafd522b950f2` passed API CI (8/8), Security Scanning (5/5) and API Container Build; it fails closed on root/nested directory enumeration and entry-stat errors, preserving the last complete index. PR #388 head `6334b1bc956f8a1020b468994ecfefd0d2e17d40` passed API CI, Security Scanning and Container Build for bounded directory enumeration. These are traversal safety/correctness improvements, not completion of persistent incremental multilingual indexing, reference/dependency graphs, deletion propagation, measured retrieval quality or tenant-isolation acceptance.
+
+### Dependency remediation and documentation branch
+
+PR #299 head `50deeaee3199f7941ccd903a4aede06ede7975f5` passed API CI, Security Scanning and Desktop Release; it carries the DOMPurify 3.5.1 override/lockfile correction and node-gyp compatibility update. It remains open and Draft. PR #371 documentation branch head `f311a982ce3f19ddbc85bf752e283087ed71f15e` has API CI and Security Scanning passed; Desktop Release is queued. PR #371 remains open and Draft. No feature branch is counted as merged mainline.
+
+### Release boundary
+
+The 30-module inventory remains 4 foundational, 25 partial and 1 planned. Production remains NO-GO pending database/network/restore readiness, credential rotation, ODID/API/worker provisioning, complete Companion and NEXUS acceptance, browser/desktop target acceptance and protected-main review. No production traffic change or write-tool enablement is claimed.
