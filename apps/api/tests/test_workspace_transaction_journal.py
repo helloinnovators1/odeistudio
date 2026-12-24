@@ -508,3 +508,12 @@ def test_journal_requires_lowercase_hexadecimal_root_key(tmp_path, invalid_root_
             [_patch("main.py", "old", "new")],
             ["old"],
         )
+
+
+@pytest.mark.parametrize("invalid_root_key", ["", "not-a-root-key", "A" * 64, "g" * 64, None, 64])
+def test_journal_lookup_methods_reject_noncanonical_root_keys(tmp_path, invalid_root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(invalid_root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(invalid_root_key, "transaction-id")
