@@ -1,3 +1,19 @@
+# Current implementation snapshot — 2026-12-24
+
+**Audit: OPEN. Production: NO-GO.** The current proposed inventory is 30 logical modules: **4 built foundations, 24 partial, 2 planned**. “Built” means merged baseline capability with tests, not production acceptance. The dated source-of-truth candidate is [ODEI_IMPLEMENTATION_STATUS_2026-12-24.md](ODEI_IMPLEMENTATION_STATUS_2026-12-24.md); the row-level catalogue is [MODULE_CATALOG.md](MODULE_CATALOG.md), and the research/acceptance map is [ODEI_WHOLE_ECOSYSTEM_GLOBAL_RESEARCH_2026-12-24.md](ODEI_WHOLE_ECOSYSTEM_GLOBAL_RESEARCH_2026-12-24.md).
+
+**Important:** This file contains older dated snapshots below. They are retained as history and must not override the 2026-12-24 snapshot above. Open PRs, successful feature-branch CI, roadmap entries and external deployment status are not counted as merged mainline capabilities or production acceptance.
+
+## Current implementation and parallel work
+
+- Confirmed merged foundations: API service/configuration/health; local Companion pairing and bounded reads; owner-scoped durable conversations; durable task records and event foundations.
+- Partial modules: ODID, tenancy/RBAC, IDE, NEXUS chat and inspection, task lifecycle, patches, Companion writes, repository intelligence, execution runs, OCI sandbox, workers, parallel agents, MAC/MAD, MCP, GitHub, desktop, demo governance, CI/supply chain, browser QA and production infrastructure.
+- Planned modules: complete autonomous agent loop; Agents Window/CLI/cloud/background agents.
+- Active PRs are reviewed separately from merged status. Current critical blockers include durable approval-to-dispatch integration, conversation-bound approvals, crash reconciliation, production identity/database acceptance, sandbox isolation, Companion recovery, authenticated browser E2E, branch protection and verified rollback.
+- See [the dated implementation report](ODEI_IMPLEMENTATION_STATUS_2026-12-24.md) for the module-by-module acceptance map and [production readiness](PRODUCTION_READINESS.md) for release gates.
+
+---
+
 # Implementation Status
 
 > **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.

@@ -58,12 +58,52 @@ function patchNodeGypInstallFile(filePath) {
   return true;
 }
 
-if (require.main === module) {
-  const installFile = path.join(__dirname, "..", "node_modules", "node-gyp", "lib", "install.js");
-  const changed = patchNodeGypInstallFile(installFile);
-  process.stdout.write(changed
-    ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\n");
+function isAtLeastVersion(actual, minimum) {
+  const parse = (value) => {
+    const match = typeof value === "string" && value.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
+    return match ? {
+      parts: match.slice(1, 4).map(Number),
+      prerelease: match[4] || null,
+    } : null;
+  };
+  const left = parse(actual);
+  const right = parse(minimum);
+  if (!left || !right) return false;
+  for (let index = 0; index < 3; index += 1) {
+    if (left.parts[index] !== right.parts[index]) return left.parts[index] > right.parts[index];
+  }
+  return left.prerelease === null || right.prerelease !== null;
 }
 
-module.exports = { patchNodeGypInstallFile };
+function patchInstalledNodeGyp(nodeModulesDirectory) {
+  const nodeGypDirectory = path.join(nodeModulesDirectory, "node-gyp");
+  const nestedTarDirectory = path.join(nodeGypDirectory, "node_modules", "tar");
+  const rootTarDirectory = path.join(nodeModulesDirectory, "tar");
+  const tarDirectory = fs.existsSync(path.join(nestedTarDirectory, "package.json"))
+    ? nestedTarDirectory
+    : rootTarDirectory;
+  const nodeGypPackage = JSON.parse(fs.readFileSync(path.join(nodeGypDirectory, "package.json"), "utf8"));
+  const tarPackage = JSON.parse(fs.readFileSync(path.join(tarDirectory, "package.json"), "utf8"));
+  const tarMajor = Number(String(tarPackage.version).split(".")[0]);
+  if (!Number.isInteger(tarMajor) || tarMajor < 1) {
+    throw new Error("Installed tar version is invalid; refusing an unsafe compatibility decision");
+  }
+  if (tarMajor < 8) return false;
+
+  // node-gyp 13.2.0 includes the upstream tar v8 input-stream compatibility
+  // fix. Do not apply the older local patch to its changed install.js layout.
+  if (isAtLeastVersion(nodeGypPackage.version, "13.2.0")) return false;
+
+  const installFile = path.join(nodeGypDirectory, "lib", "install.js");
+  return patchNodeGypInstallFile(installFile);
+}
+
+if (require.main === module) {
+  const nodeModulesDirectory = path.join(__dirname, "..", "node_modules");
+  const changed = patchInstalledNodeGyp(nodeModulesDirectory);
+  process.stdout.write(changed
+    ? "Applied tar v8 stream compatibility patch to legacy node-gyp.\n"
+    : "Installed node-gyp does not require the legacy tar compatibility patch.\n");
+}
+
+module.exports = { patchNodeGypInstallFile, patchInstalledNodeGyp, isAtLeastVersion };
