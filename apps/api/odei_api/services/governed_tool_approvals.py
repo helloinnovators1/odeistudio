@@ -164,9 +164,11 @@ class MongoGovernedToolApprovalStore:
         status: str, result_sha256: str | None = None,
         failure_code: str | None = None,
     ) -> dict[str, Any] | None:
+        if not isinstance(approval_id, str) or not re.fullmatch(r"[0-9a-f]{32}", approval_id):
+            raise ValueError("approval identifier is invalid")
         if not isinstance(claim_id, str) or not re.fullmatch(r"[0-9a-f]{32}", claim_id):
             raise ValueError("approval claim identifier is invalid")
-        if status not in {"succeeded", "failed"}:
+        if not isinstance(status, str) or status not in {"succeeded", "failed"}:
             raise ValueError("approval final status is invalid")
         if result_sha256 is not None and (
             not isinstance(result_sha256, str) or not _SHA256.fullmatch(result_sha256)
