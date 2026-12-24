@@ -64,15 +64,26 @@ class McpServerConfig:
         if not isinstance(endpoint, str) or len(endpoint) > 2048:
             raise ValueError("MCP endpoint is invalid")
         parsed = urlsplit(endpoint)
+        hostname = parsed.hostname
+        if not isinstance(hostname, str) or not hostname or hostname.endswith(".."):
+            raise ValueError("MCP endpoint hostname is invalid")
+        # DNS treats a single terminal dot as the absolute form of the same
+        # hostname. Normalize it before checking special-use suffixes; otherwise
+        # localhost. and service.internal. bypass string-suffix checks.
+        normalized_hostname = hostname.rstrip(".").lower()
+        try:
+            normalized_hostname = normalized_hostname.encode("idna").decode("ascii")
+        except UnicodeError as exc:
+            raise ValueError("MCP endpoint hostname is invalid") from exc
         if (
-            parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            parsed.scheme != "https" or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.port not in {None, 443}
-            or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}
-            or parsed.hostname.lower().endswith((".localhost", ".local", ".internal"))
+            or normalized_hostname in {"localhost", "localhost.localdomain"}
+            or normalized_hostname.endswith((".localhost", ".local", ".internal"))
         ):
             raise ValueError("MCP endpoint must be a public HTTPS URL without credentials, query or fragment")
         try:
-            address = ipaddress.ip_address(parsed.hostname)
+            address = ipaddress.ip_address(normalized_hostname)
         except ValueError:
             address = None
         if address is not None and (
