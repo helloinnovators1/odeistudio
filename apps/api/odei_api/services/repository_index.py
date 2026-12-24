@@ -207,6 +207,18 @@ class RepositoryIndex:
         max_file_bytes: int = _MAX_FILE_BYTES,
         max_total_bytes: int = _MAX_TOTAL_BYTES,
     ) -> None:
+        for name, value, maximum in (
+            ("max_files", max_files, _MAX_FILES),
+            ("max_file_bytes", max_file_bytes, _MAX_FILE_BYTES),
+            ("max_total_bytes", max_total_bytes, _MAX_TOTAL_BYTES),
+        ):
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or not 1 <= value <= maximum
+            ):
+                raise ValueError(f"{name} is outside the supported range")
+
         supplied = Path(workspace_root)
         # Reject symlinks and Windows reparse points in every lexical component,
         # not only the final directory. Otherwise a trusted-looking child path
@@ -234,17 +246,6 @@ class RepositoryIndex:
         self.root = supplied.resolve(strict=True)
         root_info = self.root.stat()
         self._root_identity = (root_info.st_dev, root_info.st_ino)
-        for name, value, maximum in (
-            ("max_files", max_files, _MAX_FILES),
-            ("max_file_bytes", max_file_bytes, _MAX_FILE_BYTES),
-            ("max_total_bytes", max_total_bytes, _MAX_TOTAL_BYTES),
-        ):
-            if (
-                not isinstance(value, int)
-                or isinstance(value, bool)
-                or not 1 <= value <= maximum
-            ):
-                raise ValueError(f"{name} is outside the supported range")
         self.max_files = max_files
         self.max_file_bytes = max_file_bytes
         self.max_total_bytes = max_total_bytes
