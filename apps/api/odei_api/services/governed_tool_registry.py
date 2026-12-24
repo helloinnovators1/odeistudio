@@ -248,7 +248,7 @@ class GovernedToolRegistry:
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
             raise ValueError("mode is invalid")
-        for value in (organization_id, project_id, conversation_id, actor_subject):
+        for value in (organization_id, project_id, actor_subject):
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 raise ValueError("tool execution scope is invalid")
         if not isinstance(conversation_id, str) or not _CONVERSATION_ID.fullmatch(conversation_id):
