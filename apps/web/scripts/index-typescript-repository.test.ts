@@ -97,6 +97,12 @@ describe("indexTypescriptRepository", () => {
     expect(index.files).toEqual([]);
   });
 
+  it("rejects malformed UTF-8 instead of indexing replacement characters", () => {
+    const root = workspace();
+    fs.writeFileSync(path.join(root, "invalid.ts"), Buffer.from([0x65, 0x78, 0x70, 0x6f, 0x72, 0x74, 0x20, 0x63, 0x6f, 0x6e, 0x73, 0x74, 0x20, 0x78, 0x20, 0x3d, 0x20, 0xc3, 0x28]));
+    expect(() => indexTypescriptRepository(root)).toThrow();
+  });
+
   it("excludes hard-linked source files", () => {
     const root = workspace();
     const outside = path.join(os.tmpdir(), `odei-hardlink-${process.pid}-${Date.now()}.ts`);
