@@ -284,3 +284,31 @@ These issues remain open in the latest repository search. This list is an accept
 ### Operational boundary
 
 No protected-main merge, production traffic change, database mutation, credential rotation or NEXUS write-tool activation occurred during this inspection. Feature-branch workflow evidence applies only to the exact commit tested.
+
+## CI status correction and follow-up — 2026-12-24
+
+### PR #371
+The previously cancelled exact-head workflow attempts were superseded by fresh workflow runs. For head \`725ee692860defeb8c7fbf842e295a0d5e2f61f2\`, the pull-request runs now report:
+- API CI run \`51593455522\`: completed successfully.
+- Security Scanning run \`51593455548\`: completed successfully.
+- Desktop Release run \`51593455519\`: completed successfully.
+
+This corrects the earlier cancelled/queued snapshot. PR #371 remains open, draft and unmerged.
+
+### PR #383 — MCP hostname canonicalization
+Latest head: \`214b3b50a70faebfd5b27833abbb77aabdf9cab0\`.
+- API Container Build run \`51593904902\`: completed successfully.
+- API CI run \`51593905003\`: pending; no jobs were returned by the latest jobs query.
+- Security Scanning run \`51593904885\`: pending; no jobs were returned by the latest jobs query.
+
+The code correction IDNA-normalizes before terminal DNS separator checks. No exact-head API CI or Security pass is claimed yet.
+
+### PR #385 — repository index reparse-point and stale-content eviction
+Latest head: \`3ac5e86fdaede33fe1c7f77d92e3564900666a88\`.
+- API Container Build run \`51594204826\`: pending.
+- API CI run \`51594204839\`: pending.
+- Security Scanning run \`51594204779\`: pending.
+
+New tests cover eviction of previously indexed content when the file becomes secret-bearing or binary. These tests are committed but not yet validated by completed exact-head CI.
+
+PRs #383 and #385 remain open, draft and unmerged. These changes do not enable NEXUS write tools or change production traffic.
