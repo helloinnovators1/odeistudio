@@ -846,3 +846,36 @@ def test_workspace_lease_refuses_symlink_database_without_touching_target(tmp_pa
         pytest.fail("a symlinked lock database must never be opened")
 
     assert target.read_bytes() == sentinel
+
+
+@pytest.mark.parametrize("state_kind", ["lease", "journal"])
+def test_state_path_rejects_reparse_point_metadata_before_creating_descendants(
+    tmp_path, monkeypatch, state_kind,
+):
+    from types import SimpleNamespace
+
+    import odei_api.services.workspace_transaction_journal as journal_module
+
+    state_root = tmp_path / "state-root"
+    state_root.mkdir()
+    actual_lstat = journal_module.os.lstat
+
+    def simulated_lstat(path):
+        metadata = actual_lstat(path)
+        if os.fspath(path) == os.fspath(state_root):
+            return SimpleNamespace(
+                st_mode=metadata.st_mode,
+                st_file_attributes=0x400,
+            )
+        return metadata
+
+    monkeypatch.setattr(journal_module.os, "lstat", simulated_lstat)
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link or reparse point"):
+        if state_kind == "lease":
+            DurableWorkspaceLease(state_root / "leases")
+        else:
+            DurableWorkspaceJournal(state_root / "journal" / "journal.sqlite3")
+
+    assert not (state_root / "leases").exists()
+    assert not (state_root / "journal").exists()
