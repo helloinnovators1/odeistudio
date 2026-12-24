@@ -62,6 +62,55 @@ def test_terminal_commit_compacts_before_images_and_keeps_receipt(tmp_path):
     assert '"main.py"' in receipt
 
 
+@pytest.mark.parametrize("transaction_id", ["", " ", "../escape", "x" * 129, None, 7])
+def test_finish_rejects_invalid_transaction_identifiers_without_finalizing(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    valid_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"applied": ["main.py"]}
+        )
+
+    assert len(journal.pending(root_key)) == 1
+    assert journal.receipt(root_key, valid_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "receipt",
+    [
+        None,
+        [],
+        {"value": float("nan")},
+        {"nested": [float("inf")]},
+        {"nested": {"value": float("-inf")}},
+        {"value": object()},
+    ],
+)
+def test_finish_rejects_non_object_or_non_finite_receipts_without_finalizing(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    with pytest.raises(ValueError, match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert len(journal.pending(root_key)) == 1
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+def test_finish_rejects_unhashable_terminal_state_without_leaking_type_error(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(transaction_id, state=[], receipt={"applied": []})
+
+    assert len(journal.pending(root_key)) == 1
+
+
 def test_journal_rejects_oversized_or_mismatched_before_images(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     patch = _patch("main.py", "old", "new")
