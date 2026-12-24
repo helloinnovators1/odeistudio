@@ -258,3 +258,38 @@ The recent open PR list also includes #378 checkpoint canonicalization, #377 dis
 - #367's tracker is documentation evidence, not runtime implementation.
 
 No merge was performed. All statuses above are exact-head workflow observations from the queried commits.
+
+## Follow-up deep review — durable approval, dispatch and validator acceptance
+
+Exact-head workflow observations from the latest refresh:
+
+| PR | Scope | Exact head | API CI | Security | Container |
+|---:|---|---|---|---|---|
+| #376 | Mongo-backed governed approval store and recovery | `2162994c87dbb868658cf371e4edd7a22a2885de` | pass | pass | pass |
+| #377 | Stale/mismatched execution dispatch binding tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | pass | pass | pass |
+| #379 | Recursive governed tool schema validation | `ee8ab72006eb88d2034006ba1d3ba123c25be6c0` | pass | pass | pass |
+| #380 | Companion lease timeout and crash release | `027bb4571ce2e8ce966b429580c8f7da916856a6` | pass | pass | pass |
+| #370 | MCP organization/project scope enforcement | `2fff2ea084475fefe72eb71362e295b719baf453` | pass | pass | pass |
+| #381 | Hosting-root-independent smoke route | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | pass | pass | Desktop pass |
+
+All remain open and unmerged in the queried metadata.
+
+### Findings requiring resolution
+
+1. **Approval-store binding gap:** #376's durable approval document binds organization, project, task, run, issuer, subject, tool and argument digest, but does not bind conversation_id. This must be included in both creation and atomic consumption, derived from authenticated server-side context.
+2. **Live dispatcher gap:** #376 initializes the Mongo store and recovery worker, but the patch does not show the durable consumer integrated into the actual NEXUS model-tool dispatch loop. Store existence is not execution enforcement. Atomic consume must happen immediately before handler side effects, with finish/evidence persisted and uncertain outcomes fenced for operator reconciliation.
+3. **MongoDB evidence gap:** #377's new integration test skips when MONGODB_TEST_URI is absent. The exact-head green API workflow does not prove the test executed. Require a CI replica-set service and fail the dedicated job if the variable is missing. Exercise approval race semantics with independent clients/processes.
+4. **Schema semantic gap:** #379 recursively validates the supported value subset. Registration must reject every unsupported keyword recursively, so model-visible JSON Schema cannot promise constraints the dispatcher silently ignores. Require per-type allowlists, nested tests and strict numeric-bound types.
+5. **MCP:** #370 scopes configured tools to explicit organization/project pairs at exposure and invocation. This is an important authorization layer, but caller identity must come from trusted authenticated context, and grants still need revocation, remote schema lifecycle and credential rotation.
+6. **Companion:** #380's lease validation/crash-release tests pass at the queried head. This does not yet establish multi-file transactional patch application, durable before-images or recovery after partial writes.
+7. **Release smoke:** #381 passes exact-head API, security and desktop workflows and makes the ODEI smoke route independent of the hosting root. This does not itself prove production frontend/API authentication or deployment readiness.
+
+### Review actions posted
+
+- PR #376: requested conversation binding, actual live dispatch integration and real Mongo replica-set race/crash tests. Comment ID `8023876299`.
+- PR #377: requested a required non-skipping replica-set CI job and real approval-store concurrency testing. Comment ID `8023877158`.
+- PR #379: requested recursive unsupported-keyword rejection and type-safe schema keyword validation. Comment ID `8023878062`.
+
+### Merge and release decision
+
+No merge or deployment was performed. Green exact-head checks are necessary but not sufficient for these security-critical modules. No write-capable NEXUS tool may be enabled until the durable approval path is demonstrably wired into the actual model-tool loop and the integration tests pass against a real MongoDB replica set.
