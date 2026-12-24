@@ -124,8 +124,12 @@ export function indexTypescriptRepository(workspaceRoot) {
       }
       const bytes = readStableFile(root, absolute);
       indexedBytes.set(absolute, bytes);
+      // Buffer.toString("utf8") silently replaces malformed byte sequences.
+      // Reject them so the compiler never indexes replacement characters while
+      // the persisted digest represents different source bytes.
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       return ts.createSourceFile(
-        fileName, bytes.toString("utf8"), languageVersionOrOptions, true,
+        fileName, text, languageVersionOrOptions, true,
       );
     };
     program = ts.createProgram(discovered.files, compilerOptions, host);
