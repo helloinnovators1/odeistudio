@@ -826,3 +826,77 @@ The NEXUS live runtime still has no safe async bridge from the synchronous gover
 Companion process-termination coverage has advanced, but issue #87 still requires broader fault injection across journal/write/rename/flush boundaries, concurrency and path/link cases, platform parity and target-device acceptance. Repository intelligence issue #86 still requires incremental invalidation/deletion propagation, multilingual symbols/references/dependency graphs, tenant-safe persistent storage and authenticated provenance journeys.
 
 No PR merge, protected-main bypass, production deployment, production traffic change, credential mutation or NEXUS write-tool enablement is implied by this refresh. Production remains NO-GO until all required infrastructure, security and end-to-end acceptance gates are evidenced.
+
+
+## Source-level integration audit and research implications — 2026-12-24 (session refresh)
+
+### CloudOpsBench deeper findings
+
+CloudOpsBench (45 AWS-emulator tasks, 10 models and 6 agent harnesses) reports that the best evaluated configuration passed 61% of attempts. Its authors attribute 84% of failures to partial environment inspection; 95% of attempts claimed completion, but only 9% ran a final check capable of revealing failure. Eighteen percent of passing attempts included an unsafe action. ODEI implications:
+- MAC/MAD agents need an environment inventory and preflight completeness check before mutation.
+- Every operation needs an explicit action plan and risk/side-effect classification.
+- Completion must require an independent postcondition check, not the model's final prose.
+- The action trace must be reviewed for unsafe intermediate operations even if final state is correct.
+- Cost and unrelated-resource preservation belong in acceptance criteria.
+Source: https://arxiv.org/abs/2612.35297
+
+### Long-horizon and formal-verification implications
+
+- The December 2026 long-horizon SWE survey finds that agents are less successful when building on their own previous changes and proposes retained-functionality and active-requirement conformance measures. Add cross-session regression retention to NEXUS acceptance rather than evaluating isolated issues only. Source: https://arxiv.org/abs/2612.21569
+- Vero evaluates repository-level code-and-proof generation across 43 multi-module instances; the strongest reported agent solves 27. For ODEI, use machine-checkable invariants on high-risk state transitions and authorization/transaction code where practical; do not imply formal methods will automatically prove the entire system. Source: https://arxiv.org/abs/2608.13522
+
+### OWASP agent/MCP security controls
+
+The current OWASP AI Agent/MCP guidance explicitly treats issue text, repository files, web pages, dependency documentation and MCP tool metadata/results as untrusted. It recommends least agency, dedicated short-lived identities, isolated execution, restricted egress, pinned tool definitions, external pre-execution policy checks, fail-closed enforcement and audit logs outside agent control. ODEI design requirements:
+- Policy checks execute outside model context and cannot be modified by the agent.
+- Tool definitions are version-pinned and revalidated at execution.
+- Approval is bound to exact actor, tool, target and normalized parameters, expires and is single-use.
+- Sensitive operations fail closed if policy, audit, approval or identity verification is unavailable.
+- Agent output is not authority to widen permissions or override user scope.
+Sources: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/ ; https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html ; https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+
+### NEXUS live source re-audit (main)
+
+Files re-read:
+- `apps/api/odei_api/services/nexus_inspection.py`
+- `apps/api/odei_api/services/agent_runtime.py`
+- `apps/api/odei_api/services/governed_tool_registry.py`
+- PR #376's `governed_tool_approvals.py`
+
+Confirmed:
+1. The inspection route constructs `GovernedToolRegistry` without an `approval_consumer`.
+2. Attached-excerpt and configured MCP tools in this route are registered with `approval_required=False`; this remains the read/proposal-only surface.
+3. The route invokes the synchronous `run_nexus_agent` through `run_in_threadpool`.
+4. The runtime calls `governed_registry.execute(name, arguments)` synchronously in its model function-call loop.
+5. PR #376's Mongo approval store provides an asynchronous transactional consume method and a recovery worker, but is not wired into the live route.
+6. Therefore the durable approval-to-live-dispatch bridge is still absent. Do not solve this with a permissive sync-to-async adapter or in-memory replay guard.
+
+Required next architecture slice: authenticated server-side approval issuance; canonical action digest and task/run/actor binding; atomic approval consumption plus durable dispatch intent; async governed worker dispatch with lease fencing/idempotency; encrypted continuation; terminal evidence; ambiguous-outcome reconciliation without replay; independent side-effect verification. Keep write-capable tools disabled.
+
+Issue #88 received this source-level audit and implementation boundary in comment 8048193834.
+
+### Repository intelligence source re-audit (main)
+
+Files re-read:
+- `apps/api/odei_api/services/repository_index.py`
+- `apps/api/odei_api/services/repository_index_store.py`
+- `apps/api/tests/test_repository_index.py`
+- `apps/api/tests/test_repository_index_deletion.py`
+
+Confirmed:
+1. The local `RepositoryIndex` is in-memory and must be recreated after process restart.
+2. Its `rebuild_or_update()` performs filesystem discovery and computes changed/unchanged/removed file counts.
+3. The Mongo store maintains organization/project-scoped immutable index revisions and publishes the active pointer under project lifecycle fencing.
+4. Deletion tests cover tenant-scoped project cleanup and unpublished revision cleanup.
+5. PRs #388/#390 harden traversal bounds and fail-closed enumeration, but do not alone establish persistent incremental source-to-store orchestration or complete symbol/reference deletion propagation.
+
+Issue #86 received this source-level audit and remaining acceptance list in comment 8048194416.
+
+### Exact implementation and evidence boundaries
+
+- PR #371 branch contains the 4 foundational / 25 partial / 1 planned catalogue correction, but latest head is `7ff4305ab5c664a239a56195ab7b1ae972741e8d`; the workflow lookup returned no runs for that exact head at the time of this refresh. Earlier head checks do not validate it.
+- PR #393 remains open and Draft at `05e924679822e9ea14278e4838dda8d8e35e0ddb`; API CI, Security and Container Build passed; Linux/Windows desktop packaging passed while macOS packaging was cancelled.
+- PR #390 remains open and Draft at `cc194947c9e52e002efbc8363c0cafd522b950f2`; bounded fail-closed enumeration is a correctness foundation, not full persistent repository intelligence.
+- PR #376 remains open and Draft at `fc1325dda58b806edf3785c772e55856884d3567`; durable approval persistence is not live write dispatch.
+
+No module is reclassified as production accepted by this audit. No PR was merged, no production traffic/configuration/credentials changed, and NEXUS write-capable tools remain disabled.
