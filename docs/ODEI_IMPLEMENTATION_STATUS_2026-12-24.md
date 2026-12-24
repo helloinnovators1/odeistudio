@@ -9,7 +9,7 @@
 
 The proposed canonical logical inventory contains **30 modules: 4 built foundations, 24 partial and 2 planned**. “Built” means a merged foundation with baseline tests; it does not mean production-ready. The row-level evidence and acceptance gates are in [MODULE_CATALOG.md](MODULE_CATALOG.md).
 
-Mainline README and implementation-status snapshots are stale: README still says 4/23/3 and dates its status to 2026-11-29; `docs/IMPLEMENTATION_STATUS.md` still labels 2026-11-29 as authoritative. This new dated report and the updated catalogue on PR #371 are proposed corrections; they are not yet merged.
+The default-branch README and `docs/IMPLEMENTATION_STATUS.md` still contain older status snapshots. This PR branch now proposes to reconcile them: `README.md` links to the dated research and implementation reports and states the 4/24/2 inventory; `docs/IMPLEMENTATION_STATUS.md` begins with a 2026-12-24 authoritative candidate and explicitly retains older snapshots as history. These corrections are not yet merged into `main`.
 
 ## 30-module inventory
 
