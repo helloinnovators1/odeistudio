@@ -714,3 +714,50 @@ Issue #84's latest recorded Vercel inspection reports the dedicated ODEI project
 
 Issue #63 records an active protected-main ruleset with one required approval, stale-approval dismissal, last-push approval, resolved conversations and required API CI/Security/Container checks. It also records that actual workflow check-context naming must be verified against the ruleset; do not treat the presence of a ruleset alone as proof that every required check is satisfiable.
 
+## Autonomous continuation audit — 2026-12-24 (fresh source and exact-head verification)
+
+### Fresh exact-head workflow results
+
+| PR | Head SHA | API CI | Security | Container | Interpretation |
+|---:|---|---|---|---|---|
+| #376 durable approval store | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | pass (11818) | pass (13397) | pass (3652) | Store foundation only; not live dispatch |
+| #377 dispatch-binding tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | pass (11730) | pass (13248) | pass (3635) | PR reports 34/34 MongoDB replica-set integration tests; inspect job logs/environment before relying on this as release evidence |
+| #379 recursive governed schemas | `bf3bef0006de7e06e767284965d4a50fb0671e80` | pass (11846) | pass (13435) | pass (3658) | Route/runtime conversation binding regression corrected on this head |
+| #370 MCP tenant/project grants | `2fff2ea084475fefe72eb71362e295b719baf453` | pass (11744) | pass (13270) | pass (3638) | Organization/project static grant slice; dynamic lifecycle and egress remain |
+| #380 Companion lease hardening | `027bb4571ce2e8ce966b429580c8f7da916856a6` | pass (11780) | pass (13324) | pass (3649) | Lease timeout/process-crash slice, not full transaction journal |
+| #371 implementation catalogue | `82d0487e8c83139a4bf18060e9986501cfa05ee9` | pass (11851) | pass (13445) | n/a | Desktop Release queued (2536) at query time |
+
+These are exact-head workflow observations. All listed PRs remain open/draft/unmerged in the queried state. CI success does not establish merge, end-to-end module acceptance or production readiness.
+
+### Direct source trace: NEXUS model-tool loop and approval boundary
+
+A fresh read of `apps/api/odei_api/services/agent_runtime.py` on PR #379's branch confirms:
+- `run_nexus_agent` is a bounded synchronous Responses API tool loop, invoked from the async inspection route through `run_in_threadpool`.
+- Model function calls are parsed and dispatched by `governed_registry.execute(name, arguments)`; no approval object is supplied by the live loop.
+- The registry's approval-consumer callback is synchronous, while PR #376's Mongo approval-store `consume` method is asynchronous and transactional.
+- The registry's local `_consumed` set and lock are process-local defense-in-depth, not the durable cross-worker authorization source.
+- The inspected route constructs the registry without an `approval_consumer`. The currently registered attached-excerpt and MCP tools are explicitly `approval_required=False`; these are review-only/read-only tools, not permission to enable write-capable tools.
+- The durable store's expiry worker correctly moves ambiguous expired claims to `recovery_required`; it must never auto-replay a potentially completed side effect.
+
+Therefore, PR #376 remains a useful persistence foundation, not a complete authorization-to-execution bridge. Remaining work includes trusted approval issuance, a durable approval inbox/continuation handoff, an async-safe dispatch boundary, encrypted continuation, terminal evidence, crash reconciliation and independent verification. A simple sync-to-async callback adapter would not solve the missing lifecycle.
+
+### Cross-branch integration dependency discovered
+
+PR #370 changes the MCP gateway contract to require trusted `organization_id` and `project_id` at exposure and invocation. The inspected PR #379 source branch still calls `mcp_gateway.agent_tools()` without those arguments. These feature branches therefore cannot be treated as independently merge-ready: rebase/stack reconciliation must bring the scoped MCP call contract and its tests into the NEXUS inspection route before integration. Do not weaken the MCP scope requirement to resolve the conflict.
+
+### Immediate parallel acceptance backlog
+
+1. **NEXUS dispatch:** define an explicit async dispatcher boundary; bind approval to actor, org, project, conversation, task, run, tool identity and canonical arguments; atomically consume immediately before side effects; persist dispatch intent and terminal evidence.
+2. **MongoDB proof:** require a non-skipping replica-set CI job for the durable approval store; test cross-process competing consumers, transaction rollback, process restart and crash after a possibly completed side effect.
+3. **MCP:** reconcile PR #370 with all consumers; add operator grant create/revoke lifecycle, server identity and schema hash pinning, OAuth audience/Origin validation and redirect/DNS-aware egress restrictions.
+4. **Companion:** continue from lease hardening to durable multi-file transaction journals, before-images, conflict preservation, crash recovery and Windows/POSIX parity.
+5. **Repository intelligence:** extend compiler-backed TypeScript indexing into supported-language adapters, persistent incremental invalidation, provenance and deletion propagation.
+6. **Execution:** complete OCI isolation, resource/network/secret policy, worker fencing, isolated worktrees and restart recovery.
+7. **MAC/MAD:** complete operator RBAC, vault/provider integration, deployment reconciliation, SLOs and evidence-backed rollback.
+8. **IDE/Desktop/Browser:** responsive end-to-end workspace, signed installers/updates, authenticated E2E and accessibility acceptance.
+9. **Design system:** audit Google Fonts and shared tokens across every web, IDE, NEXUS, desktop, MAC and MAD surface, including offline fallback.
+10. **Multimodal/model operations:** finish image quarantine and verified retrieval; then voice, video and screen sharing; add provider capability, cost/latency budgets and local-model evaluation.
+
+### Engineering boundary
+
+No write-capable NEXUS model tools are enabled by this audit. No PR was merged, no production configuration or credentials were changed, and no deployment was attempted. The production NO-GO gates recorded above remain in force.
