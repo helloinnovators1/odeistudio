@@ -75,8 +75,8 @@ def _validate_property_schema(specification: Mapping[str, Any], depth: int) -> N
         "integer": {"type", "enum", "minimum", "maximum"},
         "number": {"type", "enum", "minimum", "maximum"},
         "boolean": {"type", "enum"},
-        "object": {"type", "enum", "properties", "required", "additionalProperties"},
-        "array": {"type", "enum", "items", "minItems", "maxItems"},
+        "object": {"type", "properties", "required", "additionalProperties"},
+        "array": {"type", "items", "minItems", "maxItems"},
         "null": {"type", "enum"},
     }[expected]
     if set(specification) - allowed:
