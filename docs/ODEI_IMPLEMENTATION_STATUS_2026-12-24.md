@@ -1360,3 +1360,28 @@ A separate live inspection of PR #380 showed that API CI and Security Scanning h
 ### Research refresh
 
 The global research document now includes NL2Repo-Bench, Spec2Repo, SWE-Marathon, Doc2Harness, agent-framework empirical study and Last Secure Code Benchmark, with explicit implementation implications and a warning that research is not implementation evidence.
+
+## Additional live update — 24 December 2026
+
+### PR #385 exact-head pull-request workflows
+
+The latest pull-request event runs for head `12dd1c2bc68e1d5a0fb860c1248b09647aeb1f90` report:
+- API Container Build: success.
+- Security Scanning: success.
+- API CI: success.
+
+This supersedes the earlier pending observation for this exact head. PR #385 remains open and unmerged; passing CI does not establish the full repository-index acceptance criteria or eliminate Windows handle-race concerns.
+
+### PR #376 governed approval completion validation
+
+Added defensive validation at the durable approval-store completion boundary:
+- Reject malformed/noncanonical approval IDs before querying storage.
+- Reject non-string or non-terminal completion states without leaking an unhashable-type exception.
+- Added parameterized regression tests for malformed identifiers and statuses.
+
+Latest head: `da54220fbb57ca0056dfce576db281a2af76fade`.
+PR #376 remains open and stacked. No workflow run was returned for this exact head in the current push or pull-request lookup, so the new change is awaiting CI evidence.
+
+### Research document
+
+The global research document now includes verified OWASP agent/MCP security guidance, HarnessSecurity-Bench, NL2Repo-Bench, E2E-SWE, RoadmapBench and project-continuity research. Each is explicitly recorded as research evidence, not proof of ODEI implementation.
