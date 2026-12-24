@@ -684,3 +684,23 @@ def test_receipt_rejects_noncanonical_root_identity(tmp_path):
 
     with pytest.raises(ValueError, match="root key"):
         journal.receipt("A" * 64, "transaction-1")
+
+
+@pytest.mark.parametrize("corrupt_receipt", ["{", "[]", '"not-an-object"'])
+def test_receipt_fails_closed_on_corrupted_persisted_json(tmp_path, corrupt_receipt):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (corrupt_receipt, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
