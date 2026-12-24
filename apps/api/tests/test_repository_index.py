@@ -465,6 +465,42 @@ def test_directory_enumeration_budget_bounds_empty_directory_trees(tmp_path):
     assert repository_index.iter_files() == ()
 
 
+def test_nested_directory_enumeration_error_does_not_publish_root_files(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    (tmp_path / "a-root-file.txt").write_text(
+        "must not publish partial root inventory", encoding="utf-8"
+    )
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "nested-file.txt").write_text(
+        "nested inventory marker", encoding="utf-8"
+    )
+
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    def denied_nested_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(nested)):
+            raise PermissionError("nested directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_nested_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    # The root file may have been discovered before the nested failure, but
+    # no partial revision or searchable content may become visible.
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("partial root inventory") == []
+
+
 def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
     tmp_path, monkeypatch,
 ):
