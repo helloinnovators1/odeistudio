@@ -739,3 +739,39 @@ Added the local import in commit `31805590053b4b5c7de95333f0ffd3e8f0593417`. New
 - Desktop Release `51658717024`: queued.
 
 The PR body and issue #87 now state this correction and the new exact-head check IDs. Do not count the subprocess regression as passed until the new API CI matrix executes it on Windows and POSIX.
+
+
+## Exact-head verification refresh — 2026-12-24 (12:51 PT)
+
+### PR #392 — Companion process-termination recovery
+
+- Latest head: `31805590053b4b5c7de95333f0ffd3e8f0593417`.
+- Exact-head API CI run `51658717014`: **success**.
+- Exact-head Security Scanning run `51658716975`: **success**.
+- Exact-head API Container Build run `51658716935`: **success**.
+- Exact-head Desktop Release run `51658717024`: **success**.
+- The test suite includes a real child-process `os._exit(73)` after a native create/update/delete mutation, then opens a fresh registry and checks journal recovery. The separate Windows-only interruption test remains distinct.
+- This verifies the tested process-termination boundary on CI; it does not simulate host power loss, storage-device cache loss, every journal/write/rename/flush boundary, or the complete issue #87 concurrency and filesystem matrix. PR remains open and Draft.
+
+### PR #391 — journal root-key validation and desktop packaging
+
+- Latest head: `438bf7cfb300ce4fa53be7251615aba40cce68`.
+- Exact-head API CI run `51613526447`: **success**; Security Scanning run `51613526517`: **success**; API Container Build run `51613526464`: **success**.
+- Desktop Release run `51613526408`: workflow **failure** because its macOS packaging job `159531445417` was **cancelled**. Linux and Windows packaging jobs succeeded. Cancellation is not evidence of a macOS code defect, nor does it establish macOS packaging success. PR remains open and Draft.
+
+### Additional exact-head checks
+
+- PR #390 (repository index fail-closed scan): head `cc194947c9e52e002efbc8363c0cafd522b950f2`; API CI `51608053002`, Security `51608052911`, Container `51608052872`: all **success**.
+- PR #388 (bounded directory enumeration): head `6334b1bc956f8a1020b468994ecfefd0d2e17d40`; API CI `51606247563`, Security `51606247664`, Container `51606247886`: all **success**.
+- PR #376 (durable governed approval store): head `fc1325dda58b806edf3785c772e55856884d3567`; API CI `51602735977`, Security `51602736069`, Container `51602735958`: all **success**.
+- PR #380 (Companion lease/crash safety): head `dec63d13ac366a97edf105408360230843186aa9`; API CI `51601199413`, Security `51601199352`, Container `51601199354`: all **success**.
+- PR #386 (strict journal JSON validation): head `cc60cd1d913b357e46f7b9498d65c0e30c877993`; API CI `51600232537`, Security `51600232501`, Container `51600232498`: all **success**.
+- PR #371's current head is `81e7bcc28337c4532f2805486d9f6d186f23df74`; API CI `51658768590`, Security `51658768643`, Desktop Release `51658768581`: all **success**. The documentation PR remains open and Draft.
+
+### NEXUS approval-to-dispatch source boundary
+
+- PR #376's branch initializes `MongoGovernedToolApprovalStore` and starts the expired-claim recovery worker in the API lifespan. This is durable-store and recovery-worker wiring, not yet proof that the live NEXUS model-tool loop consumes that store.
+- The inspected governed registry still exposes a synchronous `approval_consumer` callback, while the Mongo store's `consume` method is asynchronous and transactional. The inspected live inspection route has not been shown to supply a safe async dispatch bridge or the complete conversation/task/run binding to the registry.
+- Do not adapt this with a sync-to-async shortcut. The live route needs an explicit async authorization/dispatch boundary, trusted approval issuance, complete identity/resource/action binding, audit and crash reconciliation tests. Keep write-capable model tools disabled.
+
+All results above are branch-head CI evidence. No PR was merged, no protected-main policy was bypassed, and no production configuration or traffic was changed. Production remains **NO-GO** pending the full module acceptance and external infrastructure gates.
