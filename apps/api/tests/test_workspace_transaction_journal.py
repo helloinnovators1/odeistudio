@@ -74,6 +74,8 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="root key"):
         journal.prepare("not-a-root-key", [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare("z" * 64, [_patch("main.py", "old", "new")], ["old"])
     with pytest.raises(ValueError, match="between 1 and 20"):
         journal.prepare("d" * 64, [], [])
 
