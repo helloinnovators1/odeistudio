@@ -787,3 +787,32 @@ def test_receipt_rejects_non_text_persisted_storage(tmp_path):
 
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+
+def test_workspace_lease_rejects_noncanonical_root_key_before_database_creation(tmp_path):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+
+    with pytest.raises(ValueError, match="root identity"):
+        with lease.acquire("../outside"):
+            pytest.fail("invalid root identity must never acquire a lease")
+
+    assert list(lease_directory.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink protection")
+def test_workspace_lease_refuses_symlink_database_without_touching_target(tmp_path):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+    root_key = "a" * 64
+    target = tmp_path / "unrelated.sqlite3"
+    sentinel = b"do not modify this database"
+    target.write_bytes(sentinel)
+    (lease_directory / f"{root_key}.sqlite3").symlink_to(target)
+
+    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
+        with lease.acquire(root_key):
+            pytest.fail("a symlinked lock database must never be opened")
+
+    assert target.read_bytes() == sentinel
