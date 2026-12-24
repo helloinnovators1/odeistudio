@@ -1170,3 +1170,16 @@ PR #380 remains open and unmerged. Exact-head Security Scanning run `51579397209
 **Open issue inventory refreshed:** #195 dependency-gated execution; #87 Companion multi-file transactions; #86 repository indexing; #269 Actions pending/zero jobs; #88 governed NEXUS tool loop; #175 DOMPurify remediation; #84 production API/ODID/Vercel; #265 MongoDB production readiness; #64 browser E2E/accessibility; #90 browser automation/MCP/event agents; #89 parallel agents/worktrees/resumable jobs; #170 project deletion/lease/GridFS recovery; #63 protected-main review and required checks.
 
 **Safety status:** no production traffic, production credentials, protected-main branch, paid infrastructure or NEXUS write-capable tool permissions were changed. No PR was merged. Production remains NO-GO pending the previously recorded acceptance gates.
+
+
+### Companion lint correction follow-up — 24 December 2026
+
+PR #380 API CI run `51579397174` completed with failure in the four Python matrix jobs. The MongoDB integration, production smoke, web and desktop-security jobs succeeded. The failed step was Ruff lint, not a runtime/test failure. The exact diagnostics were two `SIM117` findings in the newly added lease tests: nested context managers should be combined into a single `with` statement.
+
+Correction committed on the same PR branch:
+- Commit: `03dd74c77f38a2150bf432819ecc8bcbb3427c70`
+- Change: combine each `pytest.raises(...)` context with the lease context in one `with` statement; assertions and expected exception behavior are unchanged.
+- PR #380 now points to this exact head and remains open/unmerged.
+- Exact-head workflow results for this corrective commit were not yet returned at the latest lookup. Recheck before claiming validation.
+
+Security Scanning passed on preceding head `d7d56364f3f1cd29efef432ec4543e69da10389a`; that result does not transfer to the new head. Issue #87 remains open and the two tests remain incremental coverage only.
