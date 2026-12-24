@@ -293,3 +293,35 @@ All remain open and unmerged in the queried metadata.
 ### Merge and release decision
 
 No merge or deployment was performed. Green exact-head checks are necessary but not sufficient for these security-critical modules. No write-capable NEXUS tool may be enabled until the durable approval path is demonstrably wired into the actual model-tool loop and the integration tests pass against a real MongoDB replica set.
+
+
+## Repository verification refresh — 2026-12-24, 22:44 UTC
+
+### Documentation PR exact-head state
+
+PR #371 remains open and draft, targeting main. Its latest observed head is `334b90918e878f55b006d31c476f1567941ff361`. Exact-head workflow lookup returned:
+- API CI: in progress
+- Security Scanning: in progress
+- Desktop Release: queued
+
+Do not describe this revision as green, merged, or production accepted. The report itself is on this unmerged documentation branch.
+
+### Current open-PR inventory refresh
+
+The connected repository search returned 70 recent open PRs, sorted by update time. This is a bounded result set, not a complete count of every open PR or branch. The latest work spans the documentation catalogue, NEXUS approvals and schema validation, Companion journaling/leases, repository indexing, MCP authorization, ODID, MAC deployment, MAD telemetry, Google Fonts, desktop dependency remediation, responsive UI and CI smoke routing.
+
+The exact observed open PR list and dependency relationships should be refreshed before any merge. Do not infer that older PRs are superseded merely because a newer PR has a similar title.
+
+### Additional source-review action: PR #379
+
+A follow-up top-level review comment was posted on PR #379 (comment ID `8023920871`). It requests recursive rejection of unsupported JSON Schema keywords (or full implementation), tests for pattern/format/composition/default and unknown nested keywords, registration-time failure before model exposure, and type-compatible enum/bound validation. This is an acceptance request, not a code fix; PR #379 remains open.
+
+### Current mainline/documentation divergence
+
+The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the 2026-12-03 / 2026-11-29 snapshot and counts 4 built, 23 partial, 3 planned. The updated 30-row 4/24/2 inventory and 25-domain global research are still proposed on PR #371. Do not present the proposed count as the current mainline count until the PR is merged and the mainline files are reconciled.
+
+### Critical implementation boundary
+
+PR #376's durable approval store remains a persistence/recovery foundation, not proof of enforcement in the live model-tool dispatch path. Its current patch omits conversation binding and uses fake Mongo collection/session tests for core store behavior. PR #377's Mongo integration test can skip when `MONGODB_TEST_URI` is absent. No write-capable NEXUS tools may be enabled until the actual dispatch bridge, server-derived conversation binding, real replica-set one-winner concurrency, crash/restart reconciliation and independent verification are demonstrated.
+
+No merge, deployment, production database mutation, secret rotation or production acceptance was performed in this refresh.
