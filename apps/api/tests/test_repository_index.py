@@ -199,3 +199,46 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize("entry_kind", ["directory", "file"])
+def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
+    tmp_path, monkeypatch, entry_kind
+):
+    """Simulate Windows reparse metadata so traversal policy is testable on POSIX CI."""
+    import os
+    import stat
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    if entry_kind == "directory":
+        entry = root / "linked-dir"
+        entry.mkdir()
+        (entry / "nested.txt").write_text("must not be indexed", encoding="utf-8")
+    else:
+        entry = root / "linked.txt"
+        entry.write_text("must not be indexed", encoding="utf-8")
+
+    original_lstat = Path.lstat
+
+    def simulated_lstat(path):
+        info = original_lstat(path)
+        if path == entry:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", simulated_lstat)
+    index = RepositoryIndex(root)
+    discovered = tuple(index._walk())
+
+    if entry_kind == "directory":
+        assert not any(path == entry or entry in path.parents for path in discovered)
+    else:
+        assert entry not in discovered
