@@ -448,3 +448,29 @@ def test_registry_rejects_invalid_conversation_scope(conversation_id):
             actor_issuer="https://identity.example", actor_subject="user-1",
             audit_sink=lambda _: None,
         )
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"x": {
+        "type": "object", "enum": [{"safe": True}],
+        "properties": {"safe": {"type": "boolean"}},
+        "required": ["safe"], "additionalProperties": False,
+    }}, "required": ["x"], "additionalProperties": False},
+    {"type": "object", "properties": {"x": {
+        "type": "array", "enum": [["safe"]],
+        "items": {"type": "string"},
+    }}, "required": ["x"], "additionalProperties": False},
+])
+def test_object_and_array_enums_are_rejected_when_not_supported(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="unsupported keywords"):
+        registry.register(ToolDefinition(
+            name="inspect_complex_enum", capability="workspace.read",
+            schema=schema, handler=lambda _: "ok", approval_required=False,
+        ))
+    assert registry.schemas() == []
