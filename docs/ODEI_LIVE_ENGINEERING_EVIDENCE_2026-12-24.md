@@ -46,13 +46,42 @@
 - PR: https://github.com/helloinnovators1/odeistudio/pull/384
 - Latest head: `433738212881c23b65c2154a8fa2a3e793d41ff1`
 - Branch: `fix/python-index-root-ancestor-symlink-guard-20261224`
-- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; regression coverage now includes both a direct symlinked root directory and a symlinked parent.
-- PR base is stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so the dependency remediation is included in the validation base. PR #365 remains open/unmerged; #384 must be revalidated after the dependency branch lands on main.
-- The previous #384 API CI run `51585031263` completed successfully on the old main-based merge ref; its Security Scanning run `51585031293` failed the web dependency audit because main still resolved vulnerable DOMPurify `<=3.4.18` through Monaco. This is the known reason for stacking on #365, which updates DOMPurify to `3.5.1`.
-- Previous container run `51585031320`: success.
-- Latest exact-head API CI run `51585465447`: **success**. MongoDB integration, web, desktop security, production smoke and Ubuntu/Windows Python 3.10/3.12 matrix all passed. Security run `51585465511`: secret scanning and desktop dependency audit passed; Python dependency audit and web dependency audit remained queued, CodeQL was in progress. Container build `51585465542`: **success**.
-- PR state: open, draft, unmerged; mergeability was recalculating after base retarget.
-- Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior still requires platform CI and review.
+- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; regression coverage includes both a direct symlinked root directory and a symlinked parent.
+- Base: stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so dependency remediation is present in its validation base. PR #365 remains open/unmerged; #384 must be revalidated against main after dependency remediation is integrated.
+- Exact-head API CI run `51585465447`: **success**.
+- Exact-head Security Scanning run `51585465511`: **success**.
+- Exact-head API Container Build run `51585465542`: **success**.
+- PR state: open, draft, unmerged, mergeable at latest metadata refresh.
+- Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire workspace-root path. Windows reparse-point behavior still requires review and platform-specific evidence; this does not complete issue #86.
+
+### PR #371 — refreshed catalogue/research documentation head
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/371
+- Latest head: `98ab20d49b5d825f2e77d23c1592fae77129cad2`
+- Exact-head API CI run `51585910735`: queued at audit time.
+- Exact-head Security Scanning run `51585910750`: queued at audit time.
+- Exact-head Desktop Release run `51585910749`: queued at audit time.
+- PR state: open, draft, unmerged, mergeable. Do not inherit earlier workflow results from previous documentation commits.
+
+### PR #383 — MCP endpoint hostname canonicalization
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/383
+- Latest head: `f87fcd785450370edcf0c54e32f573389f1aac4a`
+- Exact-head Security Scanning run `51584056232`: **success**.
+- Exact-head API Container Build run `51584056175`: **success**.
+- Exact-head API CI run `51584056115`: **in progress** at audit time.
+- PR state: open, draft, unmerged, mergeable.
+- Scope limitation: IDNA/trailing-dot canonicalization closes a static hostname denylist bypass only. It does not pin DNS resolution at connection time, prevent DNS rebinding, validate every redirect destination at the socket boundary, or replace deployment egress restrictions. No write-capable MCP tools are enabled.
+
+### PR #365 — web and desktop dependency remediation
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/365
+- Latest head: `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`
+- Exact-head API CI run `51038968061`: **success**.
+- Exact-head Security Scanning run `51038968010`: **success**.
+- Exact-head API Container Build run `51038968355`: **success**.
+- Exact-head Desktop Release run `51038968020`: **success**.
+- PR state: open, draft, unmerged, mergeable. These checks apply to this feature-branch head and do not imply mainline remediation.
 
 
 ## Current module classification
