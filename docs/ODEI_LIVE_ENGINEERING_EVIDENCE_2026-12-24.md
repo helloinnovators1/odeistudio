@@ -421,3 +421,10 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - PR #380 exact head `7134e6151740b5c49934f09d5afb8a203527b9d5`: three workflows were created (`51596458097` Security Scanning, `51596458102` API CI, `51596458113` API Container Build), but all remained pending and returned no jobs at the latest poll. The Companion receipt UTF-8 regression is committed but not yet CI-verified. This resembles the zero-job scheduling symptom tracked in issue #269; no cause is established.
 - PR #371 exact head `a9a701861bba90bbf5b24d58a9aabf4d82a5d558`: API CI and Security Scanning were pending with no jobs returned; Desktop Release had three packaging jobs queued. PR remains draft/open/unmerged.
 - No merge, production deployment, traffic change, or write-capable NEXUS enablement occurred.
+
+
+### Companion surrogate regression correction — 2026-12-24
+
+- Source review found that the newly added lone-surrogate regression initially used a double-escaped string and therefore did not reliably construct an unpaired surrogate. Corrected the test fixture to use the actual Python Unicode escape `\\ud800` in the source literal, which evaluates to an unpaired surrogate at runtime.
+- Correction commit on PR #380: `b9ac909ce364f483d57b4fc0e394b43b3db25244`. Confirmed the fetched source line contains the single-escaped Python literal. This test correction is committed but not yet CI-verified; no workflow run was returned for the latest head at the time of the poll.
+- This supersedes any earlier statement implying the first version of the regression fully exercised the lone-surrogate case.
