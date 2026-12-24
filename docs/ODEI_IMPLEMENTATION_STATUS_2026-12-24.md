@@ -1022,3 +1022,22 @@ Added current OWASP guidance on explicit MCP execution consent, tool output trus
 ### Autonomous execution boundary
 
 Repository source, test and documentation changes may continue on isolated feature branches without per-change confirmation. Protected-main merges, production traffic changes, credential operations, paid infrastructure changes and sensitive external side effects remain separately gated. NEXUS write-capable tools remain disabled until the durable approval-to-dispatch lifecycle is accepted.
+
+
+### MCP per-request redirect hardening — PR #370
+
+A second concrete issue was found in the MCP HTTP boundary: the gateway's owned client disabled redirects, but an injected/shared HTTPX client could be configured with `follow_redirects=True`. The request itself did not override that client-level setting.
+
+Changes on `fix/mcp-tenant-project-scoped-grants-20261222`:
+- `f997c89f83ab9e5fede2a4c395a0aa9ed1bd58f3`: explicitly set `follow_redirects=False` on every MCP POST, including requests made through injected clients.
+- `60158de1cd1b0e76d2441e9d04b675b742a72a13`: regression test injects a redirect-following client and verifies the redirect is not followed and no second request is sent.
+
+Latest PR #370 head: `60158de1cd1b0e76d2441e9d04b675b742a72a13`.
+Exact-head push workflows:
+- API CI `51575106963`: pending.
+- Security Scanning `51575106928`: pending.
+No green status is claimed. This blocks redirect-based SSRF pivots at the HTTP client layer; deployment DNS/IP egress restrictions and per-hop address validation remain separate requirements.
+
+### Latest Companion exact-head confirmation
+
+PR #380 head `019384da707ca34b5a4c3b4b3a7eea7162434a39` now has both exact-head API CI `51574222193` and Security Scanning `51574222129` completed successfully. The PR remains open/draft/unmerged and issue #87's full crash/fault-injection and cross-platform transaction acceptance remains open.
