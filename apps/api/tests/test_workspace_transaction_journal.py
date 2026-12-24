@@ -657,3 +657,30 @@ def test_journal_rejects_noncanonical_root_keys_at_every_boundary(tmp_path, root
         journal.pending(root_key)
     with pytest.raises(ValueError, match="root key"):
         journal.receipt(root_key, "transaction-1")
+
+@pytest.mark.parametrize("transaction_id", ["../escape", "bad/id", "x" * 129, ""])
+def test_pending_rejects_noncanonical_persisted_transaction_identifier(
+    tmp_path, transaction_id,
+):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+    original_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET transaction_id=? WHERE transaction_id=?",
+            (transaction_id, original_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_receipt_rejects_noncanonical_root_identity(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt("A" * 64, "transaction-1")
