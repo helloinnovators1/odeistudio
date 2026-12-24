@@ -1194,3 +1194,17 @@ The following results were re-queried against the exact heads during this refres
 | #371 | `85acd0bf0837e7898516208c56496e1ef5d08701` | Passed (run `51579704961`, all 8 jobs) | Passed (run `51579705013`, all 5 jobs including CodeQL) | Desktop Release passed (run `51579705252`, Linux/Windows/macOS packaging; publish step skipped) | Documentation/research reconciliation branch validated at this head; remains open/unmerged. |
 
 All jobs listed above completed successfully. The desktop release's asset-publishing step was skipped, so this is packaging validation, not a published release. Both PRs remain open and unmerged. These workflow results do not establish production acceptance or close their associated issues. No protected-main merge or production change is implied.
+
+### MCP recursive-schema dispatch review — 24 December 2026
+
+A source-level review of the current PR #379 gateway found that the schema narrowing loop processed only required properties, which could silently omit optional arguments. It also accepted unsupported JSON Schema keywords without enforcing their semantics, and the branch's live call path did not revalidate the argument object against the discovered schema immediately before dispatch.
+
+Changes committed to PR #379:
+- `375753298273ad39cebd4284de720810cc29eeaf`: retain all supported primitive properties (including optional ones); reject unsupported root/property keywords and unsupported additional-properties behavior; validate enum type compatibility and finite bounds; add a dispatch validator for exact keys, required fields, primitive types, bounds and enums; fail closed if the tool schema was not discovered in the current gateway session.
+- `0addfd60c8dac90a618329da61109499a9f88624`: add regression tests for optional primitive properties, unsupported keywords, additional-properties behavior and invalid dispatch arguments.
+
+PR #379 remains open/unmerged. Exact-head push workflows observed for commit `0addfd60c8dac90a618329da61109499a9f88624`:
+- API CI run `51582004486`: pending.
+- Security Scanning run `51582004404`: pending.
+
+No green status is claimed. Recheck exact-head jobs and logs before relying on this change. This patch does not close MCP DNS rebinding, connection-time resolved-IP enforcement, deployment egress policy, OAuth audience/Origin checks or dynamic grant lifecycle/revocation.
