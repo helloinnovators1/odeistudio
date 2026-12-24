@@ -775,3 +775,14 @@ The PR body and issue #87 now state this correction and the new exact-head check
 - Do not adapt this with a sync-to-async shortcut. The live route needs an explicit async authorization/dispatch boundary, trusted approval issuance, complete identity/resource/action binding, audit and crash reconciliation tests. Keep write-capable model tools disabled.
 
 All results above are branch-head CI evidence. No PR was merged, no protected-main policy was bypassed, and no production configuration or traffic was changed. Production remains **NO-GO** pending the full module acceptance and external infrastructure gates.
+
+
+## Additional Companion recovery regression — PR #393 (24 December 2026)
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/393
+- Branch: `test/companion-subprocess-external-edit-recovery-20261224`, stacked on PR #392 head `31805590053b4b5c7de95333f0ffd3e8f0593417`.
+- Commit: `05e924679822e9ea14278e4838dda8d8e35e0ddb`.
+- Adds a real child-process termination test: the child performs a native file update and exits with `os._exit(73)` before the transaction terminal record; a separate external edit is then written before fresh-registry recovery.
+- Parameterizes external content as a non-empty edit and an empty file. Recovery must raise `WorkspacePatchRecoveryRequired` and preserve the exact external content.
+- Exact-head API CI `51673096820`, API Container Build `51673096848`, Security Scanning `51673096926` and Desktop Release `51673096822` were queued at documentation time. Do not infer success until completed.
+- This adds process-termination plus post-crash external-edit conflict coverage. It does not prove host power-loss/storage-cache durability or complete the issue #87 matrix. PR #393 remains Draft and is stacked on #392.
