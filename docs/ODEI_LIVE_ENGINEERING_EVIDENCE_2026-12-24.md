@@ -389,3 +389,8 @@ A fresh poll of the repository workflow jobs established the following:
 - PR #383 correction head \`ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b\`: API CI run \`51595594277\` had desktop-security successful, two Windows tests in progress, and remaining jobs queued. Security Scanning run \`51595594354\` had CodeQL in progress and remaining audits queued. No exact-head pass yet.
 
 The workflow scheduler is progressing slowly, so queued jobs are not treated as passed or failed. These results describe the observed job state at the time of this refresh.
+
+
+### Companion Windows hard-link coverage — follow-up
+
+PR #380 received commit \`7a6157d8db514ecbf07419823baa2bb96a8d1802\`, adding a Windows-only regression that creates two hard-link names for one file, attempts a governed patch through the alias, and verifies rejection, unchanged content under both names, unchanged inode identity, and no pending journal transaction. This complements the POSIX hard-link regression. The PR head was confirmed, but no workflow run for this new commit was returned at the time of recording; the new Windows test is therefore not yet CI-verified.
