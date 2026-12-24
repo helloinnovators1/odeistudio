@@ -1120,3 +1120,32 @@ As of the latest check on 24 December 2026, PR #370 head `cfd1eda4b645a444f1c7ee
 - Security Scanning run `51578513271`: success.
 
 This resolves the two Ruff SIM102 lint findings on the preceding head and validates this exact PR head under the reported workflows. PR #370 remains open and unmerged; this is not a production security acceptance. The MCP DNS rebinding/connection-time resolved destination and deployment egress controls remain outstanding.
+
+
+### Additional exact-head workflow refresh — 24 December 2026
+
+The following open pull-request heads have completed their recorded API CI, API Container Build and Security Scanning workflows successfully:
+
+| PR | Exact head | API CI | Container | Security | Scope caveat |
+|---|---|---|---|---|---|
+| #380 | `019384da707ca34b5a4c3b4b3a7eea7162434a39` | Passed | Passed | Passed | Companion journal/lease hardening; does not satisfy full issue #87 transaction acceptance. |
+| #379 | `36f819972fc579c373e14e6591527bd16ce48513` | Passed | Passed | Passed | Recursive governed schema validation; not complete MCP grant lifecycle, egress or OAuth hardening. |
+| #376 | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | Passed | Passed | Passed | Durable approval-store foundation; not integrated into the live model-tool dispatch boundary. |
+| #370 | `cfd1eda4b645a444f1c7ee6fefef9398f9360577` | Passed | Passed | Passed | MCP schema/argument dispatch validation; connection-time DNS and egress controls remain. |
+
+All four pull requests remain open and unmerged. Passing recorded workflows is evidence for the tested commit only; it is not a claim of complete issue acceptance or production readiness.
+
+PR #371 documentation refresh head `784ef60306490dedbca2b41ee86f5ce8b442ca05` has queued/pending workflow runs at the time of this update. Its documentation changes are not yet CI-validated at this exact head.
+
+### Parallel work still required
+
+- **NEXUS authorization/dispatch:** integrate the durable approval store into the actual asynchronous dispatch boundary; preserve exact principal/resource/conversation/run/tool/argument binding, atomic one-use consumption, restart recovery and terminal evidence. Keep write tools disabled until independently verified.
+- **Companion transactions:** extend the journal foundation into end-to-end multi-file atomic apply/rollback with before-images, conflict detection and crash injection at every persistence and filesystem boundary, on Windows and POSIX.
+- **Repository intelligence:** complete project-scoped multilingual symbols/references/dependency graph, incremental invalidation, deletion propagation, stale-hash checks and retrieval-quality measurements.
+- **MCP:** implement connection-time DNS/IP enforcement and deployment egress allowlists; complete OAuth audience/Origin validation, grant lifecycle/revocation and consent.
+- **Execution infrastructure:** prove OCI isolation, worker fencing, cancellation and resumable child jobs under fault injection.
+- **MAC/MAD:** validate provider integrations, deployment reconciliation, production telemetry, alerting and rollback evidence.
+- **IDE/desktop/browser:** complete authenticated browser E2E, accessibility/responsive regression, signed desktop packaging and CLI/agent surfaces.
+- **Evaluation/release:** address Actions pending-with-zero-jobs, required branch protections, SBOM/provenance, restore drills and held-out end-to-end acceptance.
+
+Production remains NO-GO until the MongoDB network exposure/backup/restore readiness issue, credential rotation, identity/JWKS, worker/sandbox recovery, browser E2E and release-control gates are verified.
