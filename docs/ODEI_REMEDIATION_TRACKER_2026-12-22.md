@@ -816,3 +816,15 @@ This research update translates current benchmark and security guidance into ODE
 - OWASP MCP Security: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
 - OWASP DevSecOps AI Agent and MCP: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
 
+
+
+### PR #364 Security Scanning failure diagnosis — 2026-12-24
+
+The exact-head Security Scanning workflow 51034277780 was inspected at job/log level:
+- Python dependency audit passed.
+- CodeQL Python/TypeScript passed.
+- Secret scanning passed.
+- Web dependency audit failed because the tested merge ref resolved DOMPurify <=3.4.18 through Monaco and reported GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+- Desktop dependency audit failed because the tested dependency tree still included vulnerable plist and semver versions through Electron packaging dependencies (including @electron/osx-sign, app-builder-lib and related packages).
+
+This is consistent with PR #364 targeting main, which still has the old dependency graph. PR #365 carries the corresponding DOMPurify and desktop dependency overrides, but remains open/unmerged. Do not suppress audits or call #364 green. Rebase/stack it on the reviewed dependency-remediation line only after checking for conflicts and verifying the new merge-ref workflow.
