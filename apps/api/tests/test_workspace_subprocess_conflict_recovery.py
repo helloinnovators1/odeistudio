@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+
+@pytest.mark.parametrize("external_content", ["edited by user", ""])
+def test_subprocess_crash_recovery_never_overwrites_external_edit(
+    tmp_path, external_content,
+):
+    """A real process exit followed by a user edit must become a visible conflict."""
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+    from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "main.py"
+    target.write_text("before", encoding="utf-8")
+    patch = {
+        "path": "main.py",
+        "operation": "update",
+        "base_sha256": hashlib.sha256(b"before").hexdigest(),
+        "result_sha256": hashlib.sha256(b"agent version").hexdigest(),
+        "content": "agent version",
+    }
+    database = tmp_path / "state" / "journal.sqlite3"
+    api_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        value for value in (api_root, env.get("PYTHONPATH", "")) if value
+    )
+    child = r"""
+import json
+import os
+import sys
+
+from odei_api.services import workspace_patch_apply
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+project, database, encoded_patch = sys.argv[1:4]
+patch = json.loads(encoded_patch)
+original_apply = workspace_patch_apply.apply_single_file_patch
+
+def apply_then_exit(grant, item):
+    result = original_apply(grant, item)
+    if item["path"] == patch["path"]:
+        os._exit(73)
+    return result
+
+workspace_patch_apply.apply_single_file_patch = apply_then_exit
+registry = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+registry.apply_patch_batch(workspace_id, [patch])
+os._exit(74)
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", child, str(project), str(database), json.dumps(patch)],
+        cwd=api_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 73, completed.stderr
+    assert target.read_text(encoding="utf-8") == "agent version"
+
+    # A different process/user edits the file after the agent process dies.
+    target.write_text(external_content, encoding="utf-8")
+
+    restarted = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+    try:
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="conflicts"):
+            restarted.register_selected_root(project, allow_patch_apply=True)
+        assert target.read_text(encoding="utf-8") == external_content
+    finally:
+        restarted.close()
