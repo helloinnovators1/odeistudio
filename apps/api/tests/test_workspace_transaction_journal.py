@@ -1005,7 +1005,7 @@ def test_prepare_rejects_lone_surrogate_in_manifest_path_before_persistence(tmp_
     """A path that cannot be encoded as UTF-8 must never reach SQLite persistence."""
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     root_key = "c" * 64
-    patch = _patch("src/invalid-\\ud800.py", "before", "after")
+    patch = _patch("src/invalid-\ud800.py", "before", "after")
 
     with pytest.raises(ValueError, match="valid UTF-8"):
         journal.prepare(root_key, [patch], ["before"])
