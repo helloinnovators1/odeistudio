@@ -382,3 +382,106 @@ def test_mcp_gateway_disables_redirects_for_initialization_notification():
     assert len(requests) == 2
     assert requests[1].url == httpx.URL("https://mcp.example.com/mcp")
     client.close()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"query": "hello", "unexpected": True},
+        {"limit": 2},
+        {"query": 7},
+        {"query": "x"},
+        {"query": "hello", "limit": 0},
+        {"query": "hello", "mode": "unapproved"},
+    ],
+)
+def test_mcp_gateway_rejects_arguments_outside_pinned_schema_before_tool_dispatch(arguments):
+    methods = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        methods.append(method)
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "minLength": 2, "maxLength": 10},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+                            "mode": {"type": "string", "enum": ["brief", "full"]},
+                        },
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                }]},
+            })
+        if method == "tools/call":
+            raise AssertionError("invalid arguments must never reach MCP tools/call")
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definition = gateway.agent_tools(organization_id="org-1", project_id="project-1")[0]
+    with pytest.raises(McpGatewayError):
+        definition["handler"](arguments)
+    assert "tools/call" not in methods
+    client.close()
+
+
+def test_mcp_gateway_preserves_and_enforces_optional_schema_properties():
+    calls = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "minLength": 2, "maxLength": 10},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+                            "mode": {"type": "string", "enum": ["brief", "full"]},
+                        },
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                }]},
+            })
+        if method == "tools/call":
+            calls.append(body["params"]["arguments"])
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "ok"}], "isError": False},
+            })
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definition = gateway.agent_tools(organization_id="org-1", project_id="project-1")[0]
+    assert definition["parameters"]["properties"]["limit"]["type"] == "integer"
+    assert definition["parameters"]["properties"]["mode"]["enum"] == ["brief", "full"]
+    assert definition["handler"]({"query": "hello", "limit": 5, "mode": "brief"}) == "ok"
+    assert calls == [{"query": "hello", "limit": 5, "mode": "brief"}]
+    client.close()
