@@ -1325,3 +1325,18 @@ PR #315 now records a scan of the four tracked web CSS files on its branch. Expl
 ### Status interpretation
 
 A workflow that is queued or in progress is not passed. A passed feature-branch workflow does not mean its PR has been merged, deployed or accepted in production. The module inventory remains 4 foundation, 25 partial and 1 planned; this is a logical-module classification, not a count of completed production services.
+
+## Engineering continuation — 2026-12-24
+
+The current logical inventory remains **30 modules: 4 foundations, 25 partial and 1 planned**. The global research and live engineering evidence documents have been refreshed on this branch.
+
+### Newly inspected feature-branch evidence
+
+- PR #380 head `693a49b359e85442209ebc39848af4dfbeb619db`: API CI, Security Scanning and API Container Build passed. This covers Companion lease/database-file boundary hardening and simulated Windows reparse-point tests; it is not issue #87 transaction acceptance.
+- PR #385 head `9794690f796b6db1d1d3f4c1844dbb0ee6a5b96c`: API CI, Security Scanning and API Container Build passed. Nested filesystem reparse-point traversal and stale-index eviction regression coverage improved; handle-relative race-free traversal remains outstanding.
+- PR #354 head `bdd5fdca61c0fd373274199245ffe2c1c506d352`: API CI and Security Scanning passed for the TypeScript workspace-root ancestor guard. This remains a bounded indexing slice, not complete M13.
+- PR #315 head `ee61d6a100c0b75b45f9b4e890f2d41d187600aa`: API CI and Security Scanning passed for the documented technical typography slice. Native desktop and independently hosted module audits remain outstanding.
+- PR #383 head `d0c5b5bea64f6b29c17e962b193eb68955389581`: API Container Build passed; API CI and Security Scanning were still running/queued at latest inspection. Unicode hostname canonicalization does not replace connection-time DNS/IP and egress controls.
+- PR #371 research update commit `878e686217a411d1cdd0a0295e829a601666d7e4`: research document updated; exact-head workflows had not yet returned.
+
+These are feature-branch results only. No PR merge, production configuration change or NEXUS write-tool activation is claimed. Revalidate every PR head before review; do not inherit older CI results after a commit changes.
