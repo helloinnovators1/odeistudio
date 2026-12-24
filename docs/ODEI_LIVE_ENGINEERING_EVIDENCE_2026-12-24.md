@@ -46,13 +46,36 @@
 - PR: https://github.com/helloinnovators1/odeistudio/pull/384
 - Latest head: `433738212881c23b65c2154a8fa2a3e793d41ff1`
 - Branch: `fix/python-index-root-ancestor-symlink-guard-20261224`
-- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; regression coverage includes both a direct symlinked root directory and a symlinked parent.
-- Base: stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so dependency remediation is present in its validation base. PR #365 remains open/unmerged; #384 must be revalidated against main after dependency remediation is integrated.
+- Change: reject symbolic links and Windows reparse points in every lexical component of the supplied workspace-root path; regression coverage includes direct symlinked root and symlinked parent.
+- Base: stacked on PR #365. PR #365 remains open/unmerged, so #384 must be revalidated against main after dependency remediation is integrated.
 - Exact-head API CI run `51585465447`: **success**.
 - Exact-head Security Scanning run `51585465511`: **success**.
 - Exact-head API Container Build run `51585465542`: **success**.
 - PR state: open, draft, unmerged, mergeable at latest metadata refresh.
-- Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire workspace-root path. Windows reparse-point behavior still requires review and platform-specific evidence; this does not complete issue #86.
+- Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire workspace-root path. This does not complete issue #86.
+
+### PR #385 — nested filesystem reparse-point traversal guard
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/385
+- Latest head: `d28399cba70d46301565880f0f46eb0ac7fcb082`
+- Branch: `fix/python-index-nested-reparse-point-guard-20261224`
+- Base: PR #384's branch; this follow-up covers nested entries below an accepted root.
+- Change: skip Windows reparse-point directories and files during discovery, recheck file metadata before reading, and add focused detector coverage.
+- Exact-head API CI run `51586403000`: queued at audit time.
+- Exact-head API Container Build run `51586402920`: queued at audit time.
+- Exact-head Security Scanning run `51586402909`: queued at audit time.
+- PR state: open, draft, unmerged, mergeable at latest metadata refresh.
+- Scope limitation: this is not race-free handle-relative Windows traversal; platform-specific integration testing and exact-head validation remain required.
+
+### PR #371 — refreshed catalogue/research documentation head
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/371
+- Latest head at previous evidence refresh: `16f70c8bc877271e3d99f13284d923e516788712`
+- Exact-head API CI run `51586299313`: pending at audit time.
+- Exact-head Security Scanning run `51586299266`: pending at audit time.
+- Exact-head Desktop Release run `51586299481`: queued at audit time.
+- PR state: open, draft, unmerged, mergeable. Recheck after this evidence update because it creates a new commit and new workflow runs.
+
 
 ### PR #371 — refreshed catalogue/research documentation head
 
