@@ -456,3 +456,12 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - Test correction commit on PR #380: `44df3b88694b79b2113490c030077cfc77631f59`.
 - The correction must be revalidated by fresh Windows CI on the new exact head. No test pass is claimed for this correction until those runs complete.
 - API Container Build and all five Security Scanning jobs passed on the previous head `962ca7cd6258334dd885053e8f5fd1eb21d0e069`; these results do not validate the newer test-only commit.
+
+
+### Companion Windows hard-link test and lint follow-up — 2026-12-24
+
+- PR #380 commit `44df3b88694b79b2113490c030077cfc77631f59` corrected the Windows-only hard-link regression to expect the actual `UnsafeWindowsPath` exception, which is an `OSError` subclass. The prior implementation correctly rejected the hard-linked target; the test had asserted the wrong exception class.
+- The next CI run (`51598006161`) exposed a separate Ruff import-order issue in the new test. Linux Python 3.12 reported I001 at the two local imports. Corrected the import order in follow-up commit `abd3ea2b0772d8a653616169d303a70eba05050f`.
+- On the intermediate head, API Container Build `51598006127` completed successfully. Security Scanning `51598006158` and API CI `51598006161` were still running/queued at last poll; API CI's Linux 3.12 lint job had failed on import ordering, and Windows test jobs were still in progress. These intermediate results are superseded by the new head and do not establish its status.
+- Latest PR #380 head is `abd3ea2b0772d8a653616169d303a70eba05050f`. Fresh exact-head PR workflows are now present: API Container Build `51598137582` queued, Security Scanning `51598137601` pending, API CI `51598137611` pending. Push-event API CI `51598126496` and Security Scanning `51598126522` are also pending. No latest-head pass is claimed.
+- Global research refresh commit `b868d76aefb58c6f88131ea7ca52831b5f8d3b6a` adds the 14 December long-horizon projects survey, 22 December Senior SWE-bench, Green CI/Swallowed Errors findings and current OWASP agent/MCP execution-security requirements.
