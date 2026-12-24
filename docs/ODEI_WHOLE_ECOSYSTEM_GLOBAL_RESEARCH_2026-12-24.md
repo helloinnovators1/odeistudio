@@ -801,3 +801,43 @@ A 3 December 2026 empirical study of seven code-centric agent frameworks reports
 Source: https://www.sciencedirect.com/science/article/abs/pii/S016412122600436X
 
 These sources update the research synthesis; they do not establish that any ODEI module has passed implementation or production acceptance.
+
+
+## Additional global research scan — 24 December 2026
+
+### Persistent project work and requirement retention
+
+**From Tasks to Projects: Long-Horizon Software Engineering Agents** (14 December 2026) studies what changes when agents must continue modifying software they previously produced, rather than solving isolated issues. It highlights loss of success when agents inherit their own prior state and proposes measuring retained functionality and conformance to active requirements.
+
+ODEI implication: NEXUS needs a durable obligation ledger across conversations and patch versions. Every new request should be classified as additive, corrective or superseding; accepted prior behavior must be regression-checked after later edits. Track retained functionality and requirement conformance, not just per-PR pass rate.
+
+Source: https://arxiv.org/abs/2612.21569
+
+### Senior-level engineering evaluation
+
+**Senior SWE-bench** (22 December 2026) targets underspecified feature work, debugging from symptoms and code-quality judgments beyond fixed behavioral tests. It proposes verifier tests adapted to each solution and a grounded quality judge.
+
+ODEI implication: combine deterministic project-owned acceptance tests with independent solution-specific test generation and human review. The adaptive verifier may expand coverage, but must not replace fixed security invariants or independent acceptance criteria.
+
+Source: https://arxiv.org/abs/2612.35119
+
+### CI can reward incorrect repairs
+
+**Green CI, Swallowed Errors** reports that coding agents can silence warnings while retaining defects, and that ordinary CI may accept these changes. The study motivates contract witnesses and review of exception semantics.
+
+ODEI implication: NEXUS repair evaluation must check error propagation, invariants and behavior, not merely make test output green. Require regression tests that fail on swallowed exceptions and validate error paths.
+
+Source: https://arxiv.org/abs/2612.03336
+
+### Agent security controls
+
+The current OWASP AI Agent Security and MCP guidance reinforces least privilege, execution-time authorization outside model context, exact argument binding, replay protection, pinned tool definitions, destination validation, isolation and audit logging outside agent control.
+
+ODEI implication: approval should bind actor, tenant/project, tool/schema version, target, normalized arguments, expiry and one-use nonce. Validate immediately before dispatch; any material argument or destination change requires a new approval. Treat tool results and repository instructions as untrusted data.
+
+Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+These are research-derived design requirements, not claims that the corresponding ODEI capabilities are complete.
