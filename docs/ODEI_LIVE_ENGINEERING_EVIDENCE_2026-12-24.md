@@ -11,12 +11,10 @@
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/382
 - Head: `acb5bd7e2cf396a7f30ecc14732603ca80d8191c`
-- API CI run: `51584128981`
-  - Passed: web tests/build/browser E2E, MongoDB integration, Ubuntu Python 3.12, Windows Python 3.12, Windows Python 3.10, desktop security, production smoke script.
-  - Still running at observation: Ubuntu Python 3.10.
-- Security Scanning run: `51584129091`
-  - Passed: Python dependency audit, web dependency audit, desktop dependency audit, secret scanning.
-  - Still running at observation: CodeQL Python/TypeScript analysis.
+- API CI run `51584128981`: **success**.
+- Security Scanning run `51584129091`: **success**.
+- API CI jobs included web tests/build/browser E2E, MongoDB integration, Python 3.10/3.12 on Linux and Windows, desktop security and production smoke script.
+- Security jobs included Python/web/desktop dependency audits, secret scanning and CodeQL Python/TypeScript analysis.
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
 - Scope limitation: component-wise symlink checks reduce traversal exposure but do not establish race-free descriptor-relative path resolution. Do not claim TOCTOU elimination.
 
@@ -24,11 +22,9 @@
 
 - PR: https://github.com/helloinnovators1/odeistudio/pull/383
 - Head: `f87fcd785450370edcf0c54e32f573389f1aac4a`
-- API CI run: `51584056115`
-  - Passed: production smoke script, Python 3.10/3.12 Linux and Windows, desktop security, MongoDB integration.
-  - Still running at observation: web browser installation and browser E2E.
-- API Container Build run: `51584056175` — passed, including non-root execution and read-only filesystem/fail-closed readiness checks.
-- Security Scanning run: `51584056232` — passed, including dependency audits, secret scanning and CodeQL.
+- API CI run `51584056115`: **in progress** at the latest poll. Browser installation/E2E was still running; other reported jobs had passed.
+- API Container Build run `51584056175`: **success**, including non-root execution and read-only filesystem/fail-closed readiness checks.
+- Security Scanning run `51584056232`: **success**, including dependency audits, secret scanning and CodeQL.
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
 - Scope limitation: IDNA/trailing-dot canonicalization closes a static hostname denylist bypass only. It does not pin DNS resolution at connection time, prevent DNS rebinding, validate every redirect destination at the socket boundary, or replace deployment egress restrictions. No write-capable MCP tools are enabled.
 
