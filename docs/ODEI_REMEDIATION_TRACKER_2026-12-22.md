@@ -688,3 +688,52 @@ No PR was merged and no production environment, database, secret, deployment or 
 - PR #378's checkpoint hardening remains validated by API CI `51312285636`, API Container Build `51312285641` and Security Scanning `51312285556`.
 - PR #376 remains a durable approval-store foundation, not a live approval-to-dispatch lifecycle.
 - NEXUS write-capable tools remain disabled; production database, secrets, deployment and traffic were not changed.
+
+## Live repository refresh — 2026-12-24 UTC
+
+This appendix records a fresh read-only GitHub refresh. It supersedes older status claims in this tracker where the same PR/head is explicitly listed below. All listed PRs remain open and unmerged at the time of this check.
+
+### Exact-head workflow evidence
+
+| PR | Exact head | Latest returned checks | Result |
+|---|---|---|---|
+| #379 — recursive governed tool schemas, conversation binding and scoped MCP read grants | `36f819972fc579c373e14e6591527bd16ce48513` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #380 — Companion lease timeout/root-key validation and process-crash release | `48402d409a97efe97b3d433b74c8494e16c5b709` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #370 — organization/project-scoped read-only MCP grants | `2fff2ea084475fefe72eb71362e295b719baf453` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #378 — reject non-finite durable checkpoint values | `16c487dc8546354956a161d332ebeb63da744a40` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #376 — durable approval store with conversation binding | `a538bcd15777e9b46b70c8c37c67f0b776df4a29` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #377 — stale/mismatched execution dispatch binding tests | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | API CI, API Container Build, Security Scanning | All 3 succeeded |
+| #381 — standalone ODEI smoke route independent of hosting root | `3b29d193dcc4ffda155d1a915ca644b0761ea81e` | API CI, Security Scanning, Desktop Release | All 3 succeeded |
+| #200 — project deletion/dependency dispatch lifecycle | `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13` | API CI, API Container Build, Security Scanning, Desktop Release | All 4 succeeded |
+| #354 — TypeScript compiler-backed repository indexer | `33eb723499d1e0cc3c4785220393e67a478a08e5` | API CI, Security Scanning | Both succeeded |
+| #371 — ecosystem catalogue/research documentation | `591a5671b570616bc452dd98c6fcba27dba391ac` | API CI, Security Scanning, Desktop Release | API CI and Security succeeded; Desktop Release concluded failure because the macOS packaging job was cancelled. Windows and Linux packaging jobs succeeded; release publishing was skipped. No cause for the macOS cancellation is inferred. |
+
+A successful feature-branch check is not a merge, a protected-main check, or production acceptance. Recheck the exact current head and merge-ref checks immediately before review/merge.
+
+### Refreshed open issue ledger
+
+The current open issue search returned these 13 issues:
+
+- #195 — workflow dependency gates must block dependent execution-run dispatch.
+- #87 — durable multi-file Companion transactions and crash recovery.
+- #86 — project-scoped repository indexing and code intelligence.
+- #269 — Actions runs pending with zero jobs; investigate runner/scheduling policy without weakening checks.
+- #88 — governed NEXUS tool loop and automated verification/repair.
+- #175 — DOMPurify dependency remediation from Monaco.
+- #84 — production API/ODID/Vercel deployment provisioning.
+- #265 — production MongoDB readiness, network restriction, least privilege and restore verification.
+- #64 — authenticated browser E2E, accessibility and responsive visual regression.
+- #90 — isolated browser automation, MCP lifecycle and event-driven agents.
+- #89 — parallel agents, worktrees, durable jobs and resumable sessions.
+- #170 — project deletion, Companion lease and GridFS recovery acceptance.
+- #63 — protected-main review and required-check acceptance.
+
+### Security and release boundary reaffirmed
+
+- PR #376 is a durable approval-store persistence foundation; it does not by itself connect trusted approval issuance and atomic consumption to the live model-tool dispatch loop.
+- PR #379's passing checks validate its scoped schema/conversation/MCP changes; they do not prove complete approval-to-side-effect authorization or production MCP egress hardening.
+- PR #380's passing checks validate the lease/root-key slice; they do not complete multi-file transaction fault injection or Windows/POSIX acceptance.
+- The live inspection route on the currently fetched default branch still constructs a governed registry without a durable approval consumer. Its attached-excerpt and MCP inspection tools are explicitly registered as non-approval-required review/read capabilities. Do not reinterpret that as authorization for writes.
+- The approval-to-execution bridge, encrypted continuation/recovery, exact run/tool/argument binding, worker-side dispatch gate and terminal evidence remain release-blocking.
+- Production remains NO-GO pending verified ODID, MongoDB/network/backup/restore, secret rotation, isolated workers, authenticated E2E, independent review and rollback evidence.
+
