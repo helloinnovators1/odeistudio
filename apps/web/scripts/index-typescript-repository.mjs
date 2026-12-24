@@ -8,7 +8,7 @@ import ts from "typescript";
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
-const MAX_FILES = 10_000, MAX_FILE_BYTES = 2 * 1024 * 1024, MAX_TOTAL_BYTES = 128 * 1024 * 1024, MAX_REFERENCES = 50_000;
+const MAX_FILES = 10_000, MAX_ENTRIES = 20_000, MAX_FILE_BYTES = 2 * 1024 * 1024, MAX_TOTAL_BYTES = 128 * 1024 * 1024, MAX_REFERENCES = 50_000;
 
 function inside(root, candidate) {
   const rel = path.relative(root, candidate);
@@ -28,14 +28,40 @@ function rejectLinkedPathComponents(candidate) {
 }
 function collectSources(root) {
   const files = [];
+  const pendingDirectories = [root];
   let totalBytes = 0;
-  const visit = (directory) => {
-    const entries = fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  let examinedEntries = 0;
+
+  // Enumerate incrementally and iteratively: readdirSync materializes an entire
+  // directory before a budget can be checked, and recursive traversal can exhaust
+  // the JS call stack on adversarially deep directory trees.
+  while (pendingDirectories.length > 0) {
+    const directory = pendingDirectories.pop();
+    const entries = [];
+    const handle = fs.opendirSync(directory);
+    try {
+      let entry;
+      while ((entry = handle.readSync()) !== null) {
+        examinedEntries += 1;
+        if (examinedEntries > MAX_ENTRIES) {
+          throw new Error("TypeScript repository index exceeds the directory-entry budget.");
+        }
+        entries.push(entry);
+      }
+    } finally {
+      handle.closeSync();
+    }
+
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    const childDirectories = [];
     for (const entry of entries) {
       if (entry.isSymbolicLink() || (entry.isDirectory() && IGNORED.has(entry.name.toLowerCase()))) continue;
       const absolute = path.join(directory, entry.name);
       if (!inside(root, absolute)) continue;
-      if (entry.isDirectory()) { visit(absolute); continue; }
+      if (entry.isDirectory()) {
+        childDirectories.push(absolute);
+        continue;
+      }
       if (!entry.isFile() || !EXTENSIONS.has(path.extname(entry.name)) || entry.name.endsWith(".d.ts")) continue;
       const info = fs.lstatSync(absolute);
       if (!info.isFile() || info.nlink !== 1 || info.size > MAX_FILE_BYTES) continue;
@@ -44,8 +70,12 @@ function collectSources(root) {
       files.push(absolute);
       if (files.length > MAX_FILES) throw new Error("TypeScript repository index exceeds the file-count budget.");
     }
-  };
-  visit(root);
+    // Stack order preserves deterministic depth-first traversal.
+    for (let index = childDirectories.length - 1; index >= 0; index -= 1) {
+      pendingDirectories.push(childDirectories[index]);
+    }
+  }
+  files.sort((a, b) => relative(root, a).localeCompare(relative(root, b)));
   return { files, totalBytes };
 }
 function readStableFile(root, file) {
