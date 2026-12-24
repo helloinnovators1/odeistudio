@@ -430,3 +430,22 @@ This section adds newly surfaced research relevant to ODEI's long-horizon develo
 ### Consequent roadmap emphasis
 
 These findings reinforce M05, M08, M10, M13, M14, M15, M17, M26, M28 and M29. In particular, repository grounding and testable change localization must precede large-scale autonomous edits; durable authorization and independently verified execution remain non-negotiable gates.
+
+
+## Repository evidence update — 2026-12-24
+
+### Exact-head validation evidence
+
+- PR #381 head 3b29d193dcc4ffda155d1a915ca644b0761ea81e: API CI passed all 9 jobs (run 51512119644), Security Scanning passed all 5 jobs (run 51512119649), and Desktop Release passed macOS, Linux and Windows packaging (run 51512119390).
+- PR #367 head 906f2ca45250d6a108df91f0658419ba4f103dc8: Security Scanning passed all 5 jobs (run 51512062087).
+- PR #380 head 027bb4571ce2e8ce966b429580c8f7da916856a6: API CI, Security Scanning and API Container Build passed on that exact head (runs 51359231433, 51359231525 and 51359231977).
+
+All these PRs are open/unmerged. Do not count them as mainline or production implementation. The successful PR #381 production-smoke-script CI job is not a live production smoke run. The scheduled main-branch Production Smoke run 51458876945 previously failed and requires a post-merge live run against the intended ODEI deployment origin and mount.
+
+### Repository issue ledger
+
+A connected repository search on 2026-12-24 returned 13 open issues: #195 (dependency-gated execution dispatch), #87 (Companion multi-file transaction recovery), #86 (repository indexing), #269 (Actions zero-job pending runs), #88 (governed NEXUS tool loop and verification/repair), #175 (DOMPurify remediation), #84 (production deployment), #265 (MongoDB readiness), #64 (browser E2E/accessibility), #90 (browser automation and MCP), #89 (parallel agents and resumable sessions), #170 (project deletion/lease/GridFS recovery), and #63 (protected main and required checks).
+
+### Status discipline
+
+The 30-module catalogue remains 4 built foundations, 24 partial and 2 planned. No module status is upgraded by these workflow results. Production remains NO-GO until identity, database, execution authorization, isolation, recovery, monitoring, browser, desktop, backup/restore and rollback gates are accepted. This refresh is a point-in-time evidence record; it does not assert that all defects have been found.
