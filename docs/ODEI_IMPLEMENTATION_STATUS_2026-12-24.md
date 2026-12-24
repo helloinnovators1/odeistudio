@@ -1479,3 +1479,11 @@ Validation status at observation:
 - These PRs remain draft/unmerged; no full repository-index acceptance is claimed.
 
 The new traversal bounds total encountered entries but still requires cross-platform CI and adversarial filesystem testing, including Windows reparse-point behavior and concurrent mutation.
+
+### Exact-head CI recheck — 2026-12-24 (latest)
+
+- PR #385 head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`: pull_request API CI `51603372266`, Security Scanning `51603372371`, and API Container Build `51603372249` all completed successfully.
+- PR #387 head `65807f4c7ab18706a02b2cc81e03256d9c793f27`: pull_request API CI `51603918208` completed successfully (8/8 jobs); Security Scanning `51603918203` completed successfully (5/5 jobs); API Container Build `51603918180` completed successfully.
+- PR #388 head `5a3088c95e8144b60be3b4a3723a9d58d666f23d`: API Container Build `51604212004` completed successfully; API CI `51604212071` and Security Scanning `51604212293` remained in progress at the last inspection. API CI had web and Windows 3.12 jobs in progress, with other jobs queued; Security had CodeQL in progress and remaining jobs queued.
+- PR #371 exact-head API CI and Security jobs were pending with zero jobs returned; Desktop Release had Linux packaging passed, Windows in progress and macOS queued.
+- PRs #385, #387 and #388 remain open, draft and unmerged. Passing exact-head checks do not close the corresponding security acceptance issues or establish production readiness.
