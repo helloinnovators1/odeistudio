@@ -386,10 +386,30 @@ class DurableWorkspaceJournal:
                 ).fetchall()
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not read pending workspace transactions") from exc
+        def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            parsed: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in parsed:
+                    raise ValueError("Duplicate JSON object key")
+                parsed[key] = value
+            return parsed
+
+        def reject_nonfinite_constant(value: str) -> None:
+            raise ValueError(f"Non-finite JSON constant: {value}")
+
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                payload_json = row["payload_json"]
+                if not isinstance(payload_json, str):
+                    raise ValueError("Manifest storage is not text")
+                if len(payload_json.encode("utf-8", errors="strict")) > MAX_TOTAL_BYTES * 3:
+                    raise ValueError("Manifest exceeds its storage limit")
+                payload = json.loads(
+                    payload_json,
+                    object_pairs_hook=reject_duplicate_keys,
+                    parse_constant=reject_nonfinite_constant,
+                )
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
                 for entry in payload:
