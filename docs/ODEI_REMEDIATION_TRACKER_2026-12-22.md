@@ -853,3 +853,15 @@ Correction commits:
 - `d51dd1a963251bc5e9def8137c83adc5056cd188` — align regression test with the type contract.
 
 The latest PR #380 head is `d51dd1a963251bc5e9def8137c83adc5056cd188`. The earlier run at `c77fa87febd6d18d781bdd3aaac7e220faa456c0` had successful API Container Build and MongoDB integration, but Ruff failed in all four Python test matrix jobs on the same TRY004 finding; CodeQL was still running at the time inspected. No workflow run was returned for the corrected head at the time of this note. Verification is therefore pending, not green.
+
+
+## PR #380 corrected-head verification — 2026-12-24
+
+The corrected Companion journal receipt-type validation and regression expectation were pushed to PR #380. Latest head: `d51dd1a963251bc5e9def8137c83adc5056cd188`.
+
+Exact-head GitHub Actions evidence:
+- API CI: success. Jobs successful: MongoDB integration, web, Windows Python 3.10 and 3.12, Ubuntu Python 3.10 and 3.12, desktop security, production smoke script.
+- API Container Build: success (`build-and-smoke`).
+- Security Scanning: success. Desktop dependency audit, CodeQL Python/TypeScript, web dependency audit, secret scanning and Python dependency audit all succeeded.
+
+This resolves the earlier Ruff TRY004 failure at the prior head. It verifies the corrected PR #380 commit against the listed workflows; it does not establish PR merge, complete Companion multi-file transaction acceptance, or production deployment. PR #380 remains open and draft.
