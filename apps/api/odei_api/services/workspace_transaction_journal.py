@@ -381,6 +381,8 @@ class DurableWorkspaceJournal:
 
         try:
             receipt_json = row["receipt_json"]
+            if receipt_json is not None and not isinstance(receipt_json, str):
+                raise ValueError("Receipt storage is not text")
             if receipt_json is not None and len(receipt_json.encode("utf-8", errors="strict")) > 64 * 1024:
                 raise ValueError("Receipt exceeds its size limit")
             receipt = (
