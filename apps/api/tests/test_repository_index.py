@@ -557,6 +557,49 @@ def test_directory_entry_stat_error_fails_closed_without_publishing_index(
     assert repository_index.search("remain unpublished") == []
 
 
+def test_mid_iteration_directory_error_does_not_publish_partial_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    (tmp_path / "first.txt").write_text(
+        "must not publish after interrupted scan", encoding="utf-8"
+    )
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    class InterruptedScandir:
+        def __init__(self, iterator):
+            self._iterator = iterator
+
+        def __enter__(self):
+            self._iterator.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self._iterator.__exit__(exc_type, exc, traceback)
+
+        def __iter__(self):
+            iterator = iter(self._iterator)
+            yield next(iterator)
+            raise PermissionError("directory iteration interrupted")
+
+    def interrupted_scandir(path):
+        iterator = original_scandir(path)
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(tmp_path)):
+            return InterruptedScandir(iterator)
+        return iterator
+
+    monkeypatch.setattr(os, "scandir", interrupted_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("interrupted scan") == []
+
+
 def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
     tmp_path, monkeypatch,
 ):
