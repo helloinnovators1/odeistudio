@@ -1109,3 +1109,14 @@ All PRs above remain open and unmerged. Feature-branch checks are not production
 - Issue #87 defines the required Companion multi-file transaction acceptance: manifest with base/result hashes, before-images, journal, atomic replacement, ordered commit, reverse rollback, idempotent receipts, crash recovery, external-edit conflict detection, Windows reparse-point and POSIX symlink protections, and fault injection at every journal/write/rename/flush boundary. PR #380's lease/journal validation is only an incremental foundation and does not close issue #87.
 - Issue #88 remains the complete governed agent-loop acceptance: explicit lifecycle states, durable correlation, cancellation, bounded deployment-owned build/test profiles, repair iterations with new patch versions and renewed policy/approval, hard budgets, and an end-to-end owner-approved apply/test/repair journey. Feature-stack progress is real but not equivalent to complete production acceptance.
 - Issue #86 remains repository intelligence acceptance: multi-language symbols/references/dependency graph, incremental updates, exclusions, deletion propagation, stale-hash detection, tenant isolation, measured retrieval quality and authenticated UI provenance. Existing Python AST and TypeScript compiler indexing are slices, not a complete multilingual semantic index.
+
+
+### Final exact-head workflow result — PR #370
+
+As of the latest check on 24 December 2026, PR #370 head `cfd1eda4b645a444f1c7ee6fefef9398f9360577` completed all three recorded workflows successfully:
+
+- API CI run `51578513329`: success. All eight observed jobs passed: production smoke script, MongoDB integration, desktop security, Ubuntu Python 3.10 and 3.12, Windows Python 3.10 and 3.12, and web.
+- API Container Build run `51578513212`: success.
+- Security Scanning run `51578513271`: success.
+
+This resolves the two Ruff SIM102 lint findings on the preceding head and validates this exact PR head under the reported workflows. PR #370 remains open and unmerged; this is not a production security acceptance. The MCP DNS rebinding/connection-time resolved destination and deployment egress controls remain outstanding.
