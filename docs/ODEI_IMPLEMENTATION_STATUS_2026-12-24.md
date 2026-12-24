@@ -539,3 +539,43 @@ PR #376 head `a538bcd15777e9b46b70c8c37c67f0b776df4a29`: API CI queued; API Cont
 PR #364 security failure was inspected from job logs: desktop and web dependency audit jobs failed on inherited vulnerable dependency trees (DOMPurify and desktop plist/semver); Python audit, CodeQL and secret scanning passed. PR #365 has a separate dependency-remediation branch with exact-head API, security, container and desktop checks passing, but it remains unmerged. Reconcile branch bases before attributing those fixes to #364.
 
 Source review of the PR #376 live route confirms it constructs GovernedToolRegistry without an approval_consumer, registers currently exposed workspace/MCP tools with approval_required=False, and calls run_nexus_agent in a worker thread. The registry consumer is synchronous; MongoGovernedToolApprovalStore.consume is asynchronous and transactional. The model runtime calls execute(name, arguments) without a trusted approval object. A simple callback bridge is insufficient because trusted approval issuance, approval inbox handoff and continuation/resume are also absent. Keep write-capable tools disabled until the complete lifecycle is integrated and tested.
+
+
+## Global research expansion and acceptance mapping
+
+### Long-horizon software engineering
+
+- RoadmapBench (May 2026) evaluates 115 real software upgrade tasks across 17 repositories and five languages. The median reference change spans roughly 3,700 lines and 51 files. Use it as a model for multi-target roadmap decomposition and partial-credit verification: https://arxiv.org/abs/2605.15846
+- Multi-step SWE (November 2026) evaluates 69 chains of 5–15 dependent tasks on evolving codebases. Its reported strongest model solve rate is 18.5%, underscoring that repeated modifications and accumulated design debt are much harder than isolated issues: https://arxiv.org/abs/2611.07166
+- Long-Horizon Software Engineering Agents survey (2026) frames the shift from independent tasks to project state that accumulates across agent changes: https://longhorizonswe.github.io/
+- SWE-Bench Pro V2 uses network-restricted agent execution, task correction, pristine re-grading and verifier checks. ODEI should adopt clean-room evaluation, restricted external network access and independent verification rather than trust agent-reported test outcomes: https://labs.scale.com/leaderboard/swe_bench_pro_public_v2
+
+### Agent and MCP security
+
+- OWASP AI Agent Security Cheat Sheet: external execution-side authorization, least privilege, explicit high-impact approvals, exact-action binding, replay protection, step-up authentication, fail-closed execution, bounded retries/costs and adversarial tests: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- OWASP MCP Security Cheat Sheet: pin and revalidate tool definitions, treat descriptions/results as untrusted, validate OAuth audience and request Origin, restrict redirects and egress, and centrally audit tool invocation: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet
+- OWASP DevSecOps AI Agent and MCP guidance: least agency, trusted policy boundaries and risk-based autonomy: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+### ODEI architecture decisions from the research
+
+1. Preserve the ODEI MongoDB-backed task/event model, tenant authorization, approval services, execution workers, Companion protocol and audit evidence. Reuse proven patterns; do not add a competing orchestration framework.
+2. Treat model plans, retrieved files, MCP descriptions and tool outputs as untrusted data. Authorization is decided by trusted API/execution services.
+3. Bind consequential approvals to authenticated actor, organization, project, conversation, task, run, exact tool, canonical arguments digest, expiry and one-use claim.
+4. Keep approval issuance, continuation/resume, async dispatch, side-effect verification and terminal evidence as one lifecycle; no isolated store or UI approval prompt is sufficient.
+5. Evaluate NEXUS on multi-step task chains, independent hidden tests, pristine workspaces, network restrictions, bounded repair and recovery after worker restart.
+6. Treat indexing, Companion writes, MAC deployments and project deletion as lifecycle-sensitive operations requiring explicit tenant fences, crash recovery and auditable receipts.
+7. Keep local and cloud model/provider routing interchangeable without leaking secrets or widening permissions on fallback.
+8. Require privacy/consent, retention, deletion propagation, usage/cost bounds, accessible responsive UX and signed desktop supply-chain evidence across the ecosystem.
+
+### Remaining acceptance work by parallel lane
+
+- NEXUS: connect trusted approval issuance and inbox/resume to the live model loop; design async consume boundary; persist dispatch intent and result evidence; test crashes before/after side effects and ambiguous acknowledgements.
+- Companion: complete transaction journal fault matrix, before-image restore, external-edit conflicts, durable idempotent receipts, path/case/symlink/hard-link/reparse protections and Windows/POSIX parity.
+- Repository intelligence: compiler-backed indexing for supported languages, same-byte hash/parse provenance, bounded query inputs, incremental invalidation, tenant-scoped retrieval and deletion propagation.
+- MCP: operator grant lifecycle, server identity and schema hash pinning, revocation, OAuth audience/Origin validation and DNS/redirect-aware egress controls.
+- Execution: OCI isolation, network/secret boundaries, worker fencing, bounded queues, worktree isolation and restart recovery.
+- MAC/MAD: authenticated operator RBAC, provider adapter capability discovery, deployment state reconciliation, evidence-backed rollback/MTTR and incident audit.
+- IDE/Desktop: responsive IDE and NEXUS experiences, explicit file/folder consent, signed companion distribution, native platform acceptance and authenticated browser E2E/accessibility.
+- Quality/release: benchmark task trajectories, hidden independent verifiers, SBOM/provenance, reproducible builds, branch protection, restore and rollback drills.
+- Design system: Google Fonts and shared tokens verified across all web, IDE, NEXUS, desktop, MAC and MAD surfaces with offline fallback and accessibility.
+
