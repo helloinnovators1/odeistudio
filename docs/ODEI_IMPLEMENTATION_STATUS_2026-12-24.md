@@ -1298,3 +1298,30 @@ This work is an incremental security correction for M13 repository intelligence 
 ## NEXUS implementation classification correction — 2026-12-24
 
 PRs #237, #238, #240 and #241 are closed as merged; exact-head API CI, Security Scanning and (where present) API Container Build passed when queried. These deliver approved test-engineer specialist execution, isolated worker execution, reviewer access to bounded same-task/same-snapshot execution evidence, and governed Anthropic tool calling. PR #219 is also merged and propagates client disconnect cancellation into streaming provider calls with bounded timeouts. Accordingly M28 is now classified **Partial**, not Planned. The module totals are **4 foundation, 25 partial, 1 planned**; M29 remains Planned. This is not completion of issue #88: live durable approval-to-dispatch, full owner approval/apply/retest/repair acceptance, restart recovery and production worker/provider acceptance remain outstanding. NEXUS write-capable tools remain disabled until the security gate is satisfied.
+
+
+## Engineering status refresh — 2026-12-24 (latest observed PR heads)
+
+The following records supersede older workflow snapshots above where they refer to the same PR. Each PR remains open, draft and unmerged unless otherwise stated.
+
+| PR | Latest observed head | Latest evidence | Remaining qualification |
+|---|---|---|---|
+| #371 | `33f45bc09616c1d490b499ce0a8785d0d2b678d3` | API CI, Security Scanning and Desktop Release passed | Documentation/catalogue branch; review and merge still pending |
+| #380 | `693a49b359e85442209ebc39848af4dfbeb619db` | API CI eight jobs passed; Security Scanning five jobs passed; API Container Build passed | Incremental lease/journal file metadata hardening; not full issue #87 transaction acceptance |
+| #385 | `9794690f796b6db1d1d3f4c1844dbb0ee6a5b96c` | API CI passed; API Container Build passed | Security CodeQL analysis still running at latest poll; TOCTOU remains |
+| #354 | `bdd5fdca61c0fd373274199245ffe2c1c506d352` | MongoDB integration and Ubuntu Python 3.10 jobs passed; Windows jobs and web jobs in progress; security scanning queued/running | TypeScript indexer ancestor-symlink regression; not complete M13 acceptance |
+| #383 | `d0c5b5bea64f6b29c17e962b193eb68955389581` | New commit adds Unicode DNS dot-separator regression cases; no exact-head workflow result returned yet | Hostname normalization only; no connection-time DNS/IP pinning or rebinding defense |
+| #384 | `433738212881c23b65c2154a8fa2a3e793d41ff1` | Earlier exact-head API CI, Security Scanning and container build passed | Ancestor lstat/realpath guard is not race-free descriptor-relative traversal |
+| #315 | `ee61d6a100c0b75b45f9b4e890f2d41d187600aa` | Typography stylesheet audit documented; no exact-head workflow result returned | Audit covers four tracked web stylesheets only; native and independently hosted surfaces remain to inspect |
+
+### New MCP endpoint regression coverage
+
+PR #383 now tests Unicode DNS separator equivalents (U+3002, U+FF0E and U+FF61), including terminal separators, so special-use suffix checks are applied after IDNA normalization. This is a regression-test addition, not proof of DNS safety. Connection-time resolution, address validation and egress enforcement remain separate security requirements.
+
+### Google Fonts coverage audit
+
+PR #315 now records a scan of the four tracked web CSS files on its branch. Explicit font-family declarations use shared sans/monospace tokens in the inspected files. This does not prove ecosystem-wide adoption: separately hosted apps, native desktop, embedded webviews, offline font loading and visual consistency still require validation.
+
+### Status interpretation
+
+A workflow that is queued or in progress is not passed. A passed feature-branch workflow does not mean its PR has been merged, deployed or accepted in production. The module inventory remains 4 foundation, 25 partial and 1 planned; this is a logical-module classification, not a count of completed production services.
