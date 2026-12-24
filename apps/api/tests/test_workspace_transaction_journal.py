@@ -486,3 +486,85 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows native namespace crash-recovery boundary")
+@pytest.mark.parametrize("operation", ["create", "update", "delete"])
+def test_windows_restart_recovers_crash_after_native_namespace_mutation(
+    tmp_path, monkeypatch, operation,
+):
+    """A process loss after a native namespace change must recover from the durable journal."""
+    from odei_api.services import windows_file_handles
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "target.py"
+    before = "before"
+    after = "after"
+    if operation != "create":
+        target.write_text(before, encoding="utf-8")
+
+    content = after if operation != "delete" else None
+    patch = {
+        "path": "target.py",
+        "operation": operation,
+        "base_sha256": hashlib.sha256(before.encode()).hexdigest() if operation != "create" else None,
+        "result_sha256": hashlib.sha256(after.encode()).hexdigest() if content is not None else None,
+        "content": content,
+    }
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    first_registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = first_registry.register_selected_root(project, allow_patch_apply=True)
+    calls = {"count": 0}
+
+    if operation == "delete":
+        original = windows_file_handles._mark_for_delete
+
+        def mutate_then_crash(kernel32, handle):
+            result = original(kernel32, handle)
+            if calls["count"] == 0:
+                calls["count"] += 1
+                raise KeyboardInterrupt("simulated process loss after delete disposition")
+            return result
+
+        monkeypatch.setattr(windows_file_handles, "_mark_for_delete", mutate_then_crash)
+    else:
+        original = windows_file_handles._rename_relative
+
+        def mutate_then_crash(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if calls["count"] == 0:
+                calls["count"] += 1
+                raise KeyboardInterrupt("simulated process loss after relative rename")
+            return result
+
+        monkeypatch.setattr(windows_file_handles, "_rename_relative", mutate_then_crash)
+
+    with pytest.raises(KeyboardInterrupt):
+        first_registry.apply_patch_batch(workspace_id, [patch])
+    first_registry.close()
+    monkeypatch.undo()
+
+    # The native operation happened, but its transaction has not been finalized.
+    if operation == "create":
+        assert target.exists()
+    elif operation == "update":
+        assert target.read_text(encoding="utf-8") == after
+    else:
+        assert not target.exists()
+
+    restarted_registry = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = restarted_registry.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        if operation == "create":
+            assert not target.exists()
+        elif operation == "update":
+            assert restarted_registry.read_text(recovered_id, "target.py") == before
+        else:
+            assert restarted_registry.read_text(recovered_id, "target.py") == before
+    finally:
+        restarted_registry.close()
