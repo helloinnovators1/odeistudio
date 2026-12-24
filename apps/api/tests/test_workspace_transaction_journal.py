@@ -978,3 +978,23 @@ def test_companion_refuses_windows_hard_link_patch_target_without_modifying_eith
         assert journal.pending(registry._grants[workspace_id].root_key) == []
     finally:
         registry.close()
+
+
+def test_finish_rejects_receipt_with_lone_surrogate_as_validation_error(tmp_path):
+    """Unpaired Unicode surrogates must not escape as raw encoding failures."""
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+
+    with pytest.raises(ValueError, match="valid UTF-8 JSON values"):
+        journal.finish(
+            transaction_id,
+            state="committed",
+            receipt={"message": "invalid-\\ud800"},
+        )
+
+    pending = journal.pending(root_key)
+    assert len(pending) == 1
+    assert pending[0]["transaction_id"] == transaction_id
