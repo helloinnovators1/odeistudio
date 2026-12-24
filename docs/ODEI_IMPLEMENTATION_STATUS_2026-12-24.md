@@ -1450,3 +1450,17 @@ Issue #269 remains an Actions scheduling investigation, not permission to bypass
 Issue #86 remains open. Existing indexing has project-scoped chunks, snapshot provenance, stale-index checks and exact/semantic search pathways; Python AST symbols are a slice, not complete multi-language references/dependency graph coverage. Do not claim configured semantic indexing without a live provider/index and measured tests.
 
 All PRs remain unmerged. These workflow results do not close their full issue acceptance criteria or authorize production changes.
+
+### Repository-index resource-limit exception regression — PR #387
+
+Opened stacked Draft PR [#387](https://github.com/helloinnovators1/odeistudio/pull/387), branch `fix/repository-index-budget-exception-propagation-20261224`, exact head `65807f4c7ab18706a02b2cc81e03256d9c793f27`, based on PR #385 head `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`.
+
+Code review found a concrete resource-limit enforcement defect in `RepositoryIndex.rebuild_or_update()`: `RepositoryIndexError` inherits from `ValueError`, and the generic `except ValueError` path-containment handler swallowed resource-limit errors, including cumulative `max_total_bytes` violations. The scan could continue rather than fail closed. PR #387 re-raises `RepositoryIndexError` before handling generic `ValueError`, and adds a regression test asserting that the byte-budget violation aborts without publishing an index revision.
+
+Validation status at observation:
+- Push API CI run `51603899477`: pending; Jobs API returned zero jobs.
+- Push Security Scanning run `51603899385`: pending; Jobs API returned zero jobs.
+- No pull_request-event runs returned yet.
+- No passing CI claim. PR #387 is intentionally stacked on #385 and remains draft/unmerged.
+
+This finding reinforces that configured scan budgets must fail closed; it does not establish complete filesystem traversal bounds or race-free Windows handle-relative traversal.
