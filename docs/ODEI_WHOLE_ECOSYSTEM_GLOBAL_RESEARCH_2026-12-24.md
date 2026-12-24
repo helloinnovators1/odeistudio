@@ -258,3 +258,38 @@ Add these independent dimensions to NEXUS and module acceptance:
 8. **Recovery quality:** restart, timeout, ambiguous side effect and concurrent-worker outcomes are deterministic and auditable.
 
 Do not optimize a single aggregate score. Report capability, safety, reliability, latency and cost separately.
+
+
+## Additional 2026 research incorporated — 2026-12-24
+
+### Long-horizon upgrade work: RoadmapBench
+
+RoadmapBench evaluates 115 version-upgrade tasks across 17 repositories and five programming languages. The benchmark's median task changes approximately 3,700 lines across 51 files; the strongest reported evaluated model resolves 39.1% of tasks. This reinforces the need for dependency-aware roadmaps, intermediate acceptance gates, multi-file change impact and continuous regression verification.
+
+Source: https://arxiv.org/abs/2605.15846
+
+### Project continuity: Multi-step SWE
+
+Multi-step SWE evaluates 69 chains of 5–15 dependent engineering tasks on one codebase. The strongest reported solve rate is 18.5%, and 38 task chains are not solved by any evaluated model. ODEI should preserve project-level decisions, tests, task dependencies and prior-run evidence across successive user requests rather than optimizing only for one-turn completion.
+
+Source: https://arxiv.org/abs/2611.07166
+
+### Proposal-to-implementation grounding: LoLBench
+
+LoLBench evaluates 100 enhancement tasks across 29 software systems. The best evaluated agent resolves 14% in the reported setting; adding reference-derived file trees and API specifications improved resolved rates by 16–22 percentage points in the study. This directly supports ODEI's repository-intelligence priority: expose trustworthy file trees, symbol/API contracts, ownership and provenance before planning large changes.
+
+Source: https://arxiv.org/abs/2609.37143
+
+### Agent and MCP security: execution-time authorization
+
+The OWASP AI Agent Security Cheat Sheet emphasizes least privilege, human approval for high-risk operations, separating decision-making from irreversible execution, structured adversarial testing, and preventing model output from becoming the authorization authority. The OWASP MCP Security Cheat Sheet additionally calls for execution-time scope enforcement, tool/schema integrity, OAuth audience and HTTP Origin validation, centralized invocation logs, and protection against redirect-based SSRF and tool-definition changes.
+
+Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+ODEI acceptance update: every model-requested operation must be authorized by an independent host-side policy at dispatch time; every approval must bind the exact principal, tenant, conversation, task/run, tool identity and canonical arguments; MCP server and schema identity must be revalidated before execution; redirect and egress policy must be enforced outside model context.
+
+### Updated research synthesis
+
+These benchmarks show that current agent capability remains unreliable on sustained, cross-file, multi-step work. ODEI's differentiation should be measured through durable state, exact repository context, safe execution, independent verification and recoverable outcomes—not unrestricted autonomy or raw tool-call volume. Keep ODEI's existing MongoDB-backed task, approval, worker and audit architecture; use these findings to harden it rather than adding a competing orchestration framework.
