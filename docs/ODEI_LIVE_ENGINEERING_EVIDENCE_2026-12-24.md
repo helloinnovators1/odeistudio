@@ -218,3 +218,10 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - Inspected exact-head API CI failure at PR #379 head `0addfd60c8dac90a618329da61109499a9f88624`. All four Python matrix jobs failed at the Ruff import-order check in `apps/api/tests/test_mcp_gateway.py`; security scanning and API container build passed. The test code was not reached in those jobs because lint stopped the suite.
 - Corrected the import ordering only; commit `e2259f421cafee2c8bd9c6c6df2cfbb999bbb5d0` on `fix/nexus-recursive-tool-schema-validation-20261223`.
 - New exact-head workflows had not materialized at the time of this record. No new pass is claimed. The schema validator patch already includes per-type keyword allowlists, recursive nested validation, typed/bounded enum checks and tests rejecting unsupported keywords; full runtime acceptance and live dispatch governance remain separate.
+
+
+### Latest exact-head workflow poll — current session
+- PR #379 head `e2259f421cafee2c8bd9c6c6df2cfbb999bbb5d0`: API CI run `51589050359` has production smoke, desktop security, MongoDB integration and Windows Python 3.12 completed successfully; Windows Python 3.10, Ubuntu Python 3.10/3.12 and web jobs were still running. Security run `51589049962`: Python dependency audit, secret scanning, web dependency audit and desktop dependency audit passed; CodeQL was still running. API container build run `51589049906` passed. No all-checks-passed claim; PR remains open/unmerged.
+- PR #380 head `310fe38741ec015a6c977cf86a1b7e4508096b05`: API CI, Security Scanning and API Container Build all completed successfully. PR remains open/unmerged.
+- PR #371 head `665122f8487f7d1950861aa4bffa4729553f1d3d`: branch is reported mergeable; API CI and Desktop Release queued, Security Scanning pending. PR remains open/unmerged.
+- PRs #383, #384 and #385 retain recorded exact-head success for API CI, Security Scanning and API Container Build. They remain open/unmerged.
