@@ -212,3 +212,9 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - These merged increments justify reclassifying M28 from Planned to Partial. They do not close issue #88 or prove the full plan -> approval -> worker -> proposal -> owner-approved Companion apply -> fresh snapshot -> verify -> repair -> owner acceptance lifecycle.
 - PR #380 exact head `310fe38741ec015a6c977cf86a1b7e4508096b05`: API CI run `51588220906` passed; Security Scanning run `51588220697` passed; API Container Build run `51588220840` passed. PR remains open, mergeable and unmerged.
 - PR #371 documentation branch was updated in this session; after sequential documentation commits, re-query its exact head and workflows before treating any checks as current. The docs PR remains open/unmerged.
+
+
+### PR #379 recursive schema validator lint correction — 2026-12-24
+- Inspected exact-head API CI failure at PR #379 head `0addfd60c8dac90a618329da61109499a9f88624`. All four Python matrix jobs failed at the Ruff import-order check in `apps/api/tests/test_mcp_gateway.py`; security scanning and API container build passed. The test code was not reached in those jobs because lint stopped the suite.
+- Corrected the import ordering only; commit `e2259f421cafee2c8bd9c6c6df2cfbb999bbb5d0` on `fix/nexus-recursive-tool-schema-validation-20261223`.
+- New exact-head workflows had not materialized at the time of this record. No new pass is claimed. The schema validator patch already includes per-type keyword allowlists, recursive nested validation, typed/bounded enum checks and tests rejecting unsupported keywords; full runtime acceptance and live dispatch governance remain separate.
