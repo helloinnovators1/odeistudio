@@ -650,3 +650,24 @@ The durable approval store and conversation binding do not yet equal an integrat
 13. Multimodal: image/screenshot quarantine and verified retrieval, then voice dictation, live voice, video and camera/screen sharing; no silent security downgrade.
 14. Model operations/training: provider capability registry, cost/latency budgets, local Ollama/LM Studio/vLLM support, model evaluation, isolated training jobs and signed model artifacts.
 
+
+
+## Global research update — additional 2026 evidence
+
+- RoadmapBench (May 2026) measures 115 version-upgrade tasks across 17 repositories/five languages. Its best reported model resolved 39.1%; median reference changes touched about 3,700 lines across 51 files. https://arxiv.org/abs/2605.15846
+- Multi-step SWE (November 2026) evaluates 69 dependent task chains of 5–15 steps across nine languages; the best reported solve rate was 18.5%. https://arxiv.org/abs/2611.07166
+- LoLBench (September 2026) evaluates proposal understanding plus implementation across 100 tasks and 29 large software systems. The best agent resolved 14%; providing file trees with API specifications improved resolution by 16–22 percentage points in reported settings. https://arxiv.org/abs/2609.37143
+- Uber SWE Benchmark (December 16, 2026) scores 19 models on 1,075 tasks from the company's own merged PRs and measures cost per task. ODEI should evaluate model+harness pairs against its own repository history and track cost per accepted change, not rely on public model rankings. https://www.uber.com/pr/en/blog/uber-swe-benchmark/
+- LongCLI-Bench (February 2026) uses fail-to-pass and pass-to-pass checks with step-level scoring; reported state-of-the-art pass rates were below 20%. https://arxiv.org/abs/2602.14337
+- OWASP MCP Security guidance now emphasizes full-argument user confirmation, tool-definition pinning, renewed consent when tool definitions change, untrusted tool-return content, dispatch-time policy checks, OAuth audience and Origin validation, and redirect-aware URL checks. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- OWASP AI Agent/MCP guidance emphasizes least agency, isolation, restricted egress, human approval at irreversible boundaries and execution-side authorization that the agent cannot edit or bypass. https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+### Research-to-implementation policy
+
+1. Maintain ODEI's own trajectory benchmark from reviewed repository changes and accepted feature requests.
+2. Score 5–15-step dependent scenarios, partial completion, regression avoidance, recovery and independent verification.
+3. Provide deterministic file trees, symbol graphs, API contracts and module ownership metadata to reduce code-localization failures.
+4. Track model+harness quality, cost per accepted task, latency, retries and human intervention.
+5. Run clean-room, network-restricted evaluations with no production credentials and independent artifact re-grading.
+6. Include MCP tool poisoning, schema changes, malicious outputs, redirect chains, DNS rebinding and approval bypass in adversarial suites.
+
