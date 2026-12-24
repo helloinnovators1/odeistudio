@@ -139,6 +139,15 @@ def test_clear_drops_content_and_advances_revision(tmp_path):
     assert index.file_provenance("a.txt") is None
 
 
+def test_reparse_point_detector_rejects_windows_reparse_attributes():
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import _is_reparse_point
+
+    assert _is_reparse_point(SimpleNamespace(st_file_attributes=0x400))
+    assert not _is_reparse_point(SimpleNamespace(st_file_attributes=0))
+
+
 def test_rejects_hard_linked_files_to_avoid_indexing_external_content(tmp_path):
     source = tmp_path.parent / "outside-sensitive.txt"
     source.write_text("external private material", encoding="utf-8")
