@@ -46,13 +46,13 @@ class MongoGovernedToolApprovalStore:
 
     @staticmethod
     def _validate_binding(
-        *, organization_id: str, project_id: str, task_id: str,
+        *, organization_id: str, project_id: str, conversation_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
         tool_name: str, arguments_sha256: str,
     ) -> None:
         for value, field in (
             (organization_id, "organization_id"), (project_id, "project_id"),
-            (task_id, "task_id"), (run_id, "run_id"), (actor_subject, "actor_subject"),
+            (conversation_id, "conversation_id"), (task_id, "task_id"), (run_id, "run_id"), (actor_subject, "actor_subject"),
         ):
             if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
                 raise ValueError(f"{field} is invalid")
@@ -64,14 +64,14 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("arguments_sha256 is invalid")
 
     async def create(
-        self, *, organization_id: str, project_id: str, task_id: str,
+        self, *, organization_id: str, project_id: str, conversation_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
         tool_name: str, arguments_sha256: str,
         expires_in_seconds: int = 300,
     ) -> dict[str, Any]:
         self._validate_binding(
             organization_id=organization_id, project_id=project_id,
-            task_id=task_id, run_id=run_id, actor_issuer=actor_issuer,
+            conversation_id=conversation_id, task_id=task_id, run_id=run_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, tool_name=tool_name,
             arguments_sha256=arguments_sha256,
         )
@@ -84,6 +84,7 @@ class MongoGovernedToolApprovalStore:
             "approval_id": approval_id,
             "organization_id": organization_id,
             "project_id": project_id,
+            "conversation_id": conversation_id,
             "task_id": task_id,
             "run_id": run_id,
             "actor_issuer": actor_issuer,
@@ -135,6 +136,7 @@ class MongoGovernedToolApprovalStore:
                     "approval_id": approval_id,
                     "organization_id": organization_id,
                     "project_id": project_id,
+                    "conversation_id": conversation_id,
                     "task_id": task_id,
                     "run_id": run_id,
                     "actor_issuer": actor_issuer,
