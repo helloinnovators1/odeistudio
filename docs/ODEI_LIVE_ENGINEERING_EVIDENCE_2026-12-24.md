@@ -656,3 +656,27 @@ These findings update the global research programme. They do not represent compl
 ## Latest workflow recheck — PR #391 (2026-12-24)
 
 At this inspection, PR #391 head remained `438bf7cfb300ce4fa53beae7251615aba40cce68`, Draft/open/mergeable. API CI, Security Scanning and API Container Build were completed successfully. Desktop Release remained queued; its Linux and Windows packaging jobs passed, while macOS packaging remained queued. No all-platform desktop release pass is claimed.
+
+
+## Exact-head verification refresh — 2026-12-24 (10:19 PT)
+
+### PR #392 — Windows Companion recovery boundary tests
+
+Head: `a6d5d6dbf26b4d6b38b5b3dffd7cfe866a7176c7`; PR remains open and Draft.
+- API CI `51628114012`: passed all 8 jobs, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12 and MongoDB integration.
+- API Container Build `51628114082`: passed.
+- Security Scanning `51628114250`: failed only in Web dependency audit. CodeQL Python/TypeScript, secret scanning, Python dependency audit and Desktop dependency audit passed.
+- The web audit reports DOMPurify `<=3.4.18` via Monaco, advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. This is the dependency finding already tracked for remediation in PRs #299/#391, not a Companion test failure.
+- The Windows recovery test injects a Python interruption after the native namespace operation and restarts the registry. It is not a hard OS-level process-kill test; subprocess termination and the broader fault-injection matrix remain outstanding.
+
+### Related exact-head remediation and indexing checks
+
+- PR #299 head `50deeaee3199f7941ccd903a4aede06ede7975f5`: API CI, Security Scanning and Desktop Release all passed. This branch includes the DOMPurify 3.5.1 override/lockfile update and node-gyp 13.2/tar v8 compatibility correction. It remains open and Draft.
+- PR #391 head `438bf7cfb300ce4fa53beae7251615aba40cce68`: API CI, Security Scanning and API Container Build passed. Desktop Linux and Windows packaging passed; macOS packaging was cancelled, so the desktop matrix is incomplete. It remains open and Draft.
+- PR #390 head `cc194947c9e52e002efbc8363c0cafd522b950f2`: API CI, Security Scanning and API Container Build passed. Its fail-closed scan behavior preserves the previous complete index when directory enumeration or entry metadata fails. It remains open and Draft.
+- PR #388 head `6334b1bc956f8a1020b468994ecfefd0d2e17d40`: API CI, Security Scanning and API Container Build passed. Its bounded directory enumeration remains stacked on earlier reparse-point work and is not a complete repository intelligence implementation.
+- PR #371 documentation branch: API CI and Security Scanning passed on head `d85c506e45a102d27ac35b8295b47e01264e161d`; Desktop Release failed because macOS packaging was cancelled while Linux and Windows passed. The docs branch remains open and Draft.
+
+### Integration and release boundary
+
+These are branch-head workflow results, not merged-mainline acceptance. Dependency changes must be reconciled without blindly duplicating lockfile edits across PRs. Companion hard process-kill recovery, the full multi-file transaction matrix, repository-index persistence/tenant isolation, independent review, protected-main checks and production readiness remain open. No production deployment or traffic change is claimed. NEXUS write-capable tools remain disabled pending durable approval-to-dispatch integration and crash/recovery/security acceptance.
