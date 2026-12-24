@@ -564,3 +564,18 @@ def test_durable_workspace_lease_releases_after_holder_process_termination(tmp_p
 
     acquired.close()
     acquired.join_thread()
+
+
+@pytest.mark.parametrize("root_key", [
+    "", "g" * 64, "A" * 64, "a" * 63, "a" * 65, None, 7,
+])
+def test_journal_rejects_noncanonical_root_keys_at_every_boundary(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "before", "after")
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["before"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-1")
