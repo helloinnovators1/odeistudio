@@ -130,6 +130,19 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _tool_definition_digest(tool: dict[str, Any]) -> str:
+    """Pin the complete model-visible MCP tool definition, not only its input schema."""
+    try:
+        canonical = json.dumps(
+            tool, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8", errors="strict")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise McpGatewayError("MCP tool definition is not canonical JSON") from exc
+    if len(canonical) > _MAX_RESPONSE_BYTES:
+        raise McpGatewayError("MCP tool definition exceeds the size limit")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     """Parse a bounded deployment-owned MCP allowlist; never accept client URLs."""
     if not isinstance(raw, str) or not raw.strip():
@@ -209,7 +222,7 @@ class McpGateway:
         self._next_id = 0
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
-        self._tool_schema_digests: dict[tuple[str, str], str] = {}
+        self._tool_definition_digests: dict[tuple[str, str], str] = {}
 
     @property
     def configured(self) -> bool:
@@ -348,9 +361,7 @@ class McpGateway:
                     raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
                 raw_schema = tool.get("inputSchema", {"type": "object"})
                 schema = _strict_tool_schema(raw_schema)
-                self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
-                    json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
-                ).hexdigest()
+                self._tool_definition_digests[(server.server_id, tool_name)] = _tool_definition_digest(tool)
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
@@ -398,11 +409,9 @@ class McpGateway:
         )
         if current_tool is None:
             raise McpGatewayError("MCP tool is no longer available")
-        current_digest = __import__("hashlib").sha256(
-            json.dumps(current_tool.get("inputSchema", {"type": "object"}), sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
-        if current_digest != self._tool_schema_digests.get((server_id, tool_name)):
-            raise McpGatewayError("MCP tool schema changed after it was approved for this session")
+        current_digest = _tool_definition_digest(current_tool)
+        if current_digest != self._tool_definition_digests.get((server_id, tool_name)):
+            raise McpGatewayError("MCP tool definition changed after it was approved for this session")
         annotations = current_tool.get("annotations")
         if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
             raise McpGatewayError("MCP tool is no longer marked read-only")
