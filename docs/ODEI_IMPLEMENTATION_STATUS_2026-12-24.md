@@ -523,3 +523,8 @@ PRs #314/#315 establish shared Google Fonts tokens and expand technical monospac
 ### Release operations note
 
 A Vercel bot comment on PR #370 recorded the API deployment quota error `api-deployments-free-per-day` on 2026-12-23. No release should be forced through that limit. Continue repo/CI validation and wait for the available deployment allowance; this is not evidence of a successful deployment.
+
+
+### Documentation branch CI status
+
+The latest documentation commit is `707388e5ef5a3ba3e2f43ff666ff94e60c07b9b9`. Security Scanning run 13422 was pending at the time of this refresh. No successful result is claimed for that exact documentation head yet.
