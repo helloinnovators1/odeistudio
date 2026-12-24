@@ -173,3 +173,17 @@ Review of PR #379's exact patch found an additional contract risk: the recursive
 The branch search also confirms dedicated typography work remains open: PR #314 establishes the global Google Fonts system and PR #315 extends font-token coverage to technical surfaces. These must be reconciled with the explicit ecosystem-wide Google Fonts requirement and verified across web, IDE, NEXUS, desktop, MAC/MAD and any shared design-system packages before being called complete. Both PRs were observed open/unmerged; their stacked base relationship must be preserved or deliberately reconciled.
 
 PR #370's patch now enforces organization/project pairs at both tool exposure and invocation via a scope-capturing handler, with tests for mismatched organization and project. This is a stronger boundary than visibility filtering alone; still require final exact-head tests and review how caller identity is sourced from trusted request authorization context.
+
+### Exact-head verification refresh — 2026-12-24
+
+A subsequent workflow lookup for these PR head SHAs returned:
+
+| PR | API CI | Security | Container |
+|---:|---|---|---|
+| #379 recursive tool schemas | pass | pass | pass |
+| #370 MCP tenant/project grants | pass | pass | pass |
+| #380 Companion lease recovery | pass | pass | pass |
+| #314 global Google Fonts foundation | pass | pass | not returned |
+| #315 technical-surface typography | pass | pass | not returned |
+
+All five PRs remain open/unmerged. These checks do not resolve the source review findings or establish full product acceptance. PR #371's latest docs commit had no workflow runs returned in the subsequent lookup; its API, security and desktop checks must be triggered or observed on the final exact head before merge.
