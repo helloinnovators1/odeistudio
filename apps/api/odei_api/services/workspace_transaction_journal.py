@@ -318,7 +318,12 @@ class DurableWorkspaceJournal:
 
         if aggregate_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Journal transaction exceeds the aggregate before-image and patch limit")
-        return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+        try:
+            payload_json = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+            payload_json.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError("Journal manifest must contain valid UTF-8 text") from exc
+        return payload_json
 
     def prepare(
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
