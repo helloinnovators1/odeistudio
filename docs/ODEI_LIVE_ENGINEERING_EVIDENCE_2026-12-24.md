@@ -404,3 +404,11 @@ PR #380 received commit \`7a6157d8db514ecbf07419823baa2bb96a8d1802\`, adding a W
 - PR #371 head `2f73338ef0ac038b52c0757686e9a24c78852890`: API CI, Security Scanning and Desktop Release runs `51595956761`, `51595956707`, and `51595956794` were pending/queued at this poll. Earlier workflow results on older heads do not validate this latest head.
 
 All PRs above remain open and unmerged. Workflow state is a snapshot; pending and queued jobs are not treated as passes. No production traffic, protected-main branch or NEXUS write-tool settings were changed.
+
+
+### Companion receipt UTF-8 validation regression — 2026-12-24
+
+- PR #380 adds explicit UTF-8 encoding validation inside the receipt serialization error boundary. A receipt containing an unpaired Unicode surrogate now fails as a controlled `ValueError` rather than leaking a raw `UnicodeEncodeError` after JSON serialization.
+- Regression test `test_finish_rejects_receipt_with_lone_surrogate_as_validation_error` verifies the invalid receipt is rejected and the durable transaction remains pending for recovery; no false terminal receipt is written.
+- Commits: implementation `595598913bdee5ca2d65d6bf6d982068c017f5c7`; regression test `7134e6151740b5c49934f09d5afb8a203527b9d5`.
+- At evidence refresh, PR #380's new head had no workflow runs returned yet. The code/test change is committed but not CI-verified. The earlier PR workflow results do not validate this head.
