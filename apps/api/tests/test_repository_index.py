@@ -463,3 +463,197 @@ def test_directory_enumeration_budget_bounds_empty_directory_trees(tmp_path):
 
     assert repository_index.revision == 0
     assert repository_index.iter_files() == ()
+
+
+def test_nested_directory_enumeration_error_does_not_publish_root_files(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    (tmp_path / "a-root-file.txt").write_text(
+        "must not publish partial root inventory", encoding="utf-8"
+    )
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "nested-file.txt").write_text(
+        "nested inventory marker", encoding="utf-8"
+    )
+
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    def denied_nested_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(nested)):
+            raise PermissionError("nested directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_nested_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    # The root file may have been discovered before the nested failure, but
+    # no partial revision or searchable content may become visible.
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("partial root inventory") == []
+
+
+def test_directory_entry_stat_error_fails_closed_without_publishing_index(
+    tmp_path, monkeypatch,
+):
+    import os
+    from pathlib import Path
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    target = tmp_path / "discovered.txt"
+    target.write_text("must remain unpublished after stat failure", encoding="utf-8")
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    class FailingEntry:
+        def __init__(self, entry):
+            self._entry = entry
+            self.path = entry.path
+
+        def stat(self, *, follow_symlinks=True):
+            if Path(self.path) == target:
+                raise PermissionError("entry metadata unavailable")
+            return self._entry.stat(follow_symlinks=follow_symlinks)
+
+    class WrappedScandir:
+        def __init__(self, iterator):
+            self._iterator = iterator
+
+        def __enter__(self):
+            self._iterator.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self._iterator.__exit__(exc_type, exc, traceback)
+
+        def __iter__(self):
+            for entry in self._iterator:
+                yield FailingEntry(entry)
+
+    def failing_stat_scandir(path):
+        entries = original_scandir(path)
+        if Path(path) == tmp_path:
+            return WrappedScandir(entries)
+        return entries
+
+    monkeypatch.setattr(os, "scandir", failing_stat_scandir)
+
+    with pytest.raises(
+        RepositoryIndexError, match="changed during directory enumeration"
+    ):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("remain unpublished") == []
+
+
+def test_mid_iteration_directory_error_does_not_publish_partial_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    (tmp_path / "first.txt").write_text(
+        "must not publish after interrupted scan", encoding="utf-8"
+    )
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    class InterruptedScandir:
+        def __init__(self, iterator):
+            self._iterator = iterator
+
+        def __enter__(self):
+            self._iterator.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self._iterator.__exit__(exc_type, exc, traceback)
+
+        def __iter__(self):
+            iterator = iter(self._iterator)
+            yield next(iterator)
+            raise PermissionError("directory iteration interrupted")
+
+    def interrupted_scandir(path):
+        iterator = original_scandir(path)
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(tmp_path)):
+            return InterruptedScandir(iterator)
+        return iterator
+
+    monkeypatch.setattr(os, "scandir", interrupted_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
+    assert repository_index.search("interrupted scan") == []
+
+
+def test_failed_incremental_scan_preserves_previous_complete_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    original_file = tmp_path / "original.txt"
+    original_file.write_text("previous complete index marker", encoding="utf-8")
+    repository_index = RepositoryIndex(tmp_path)
+    first = repository_index.rebuild_or_update()
+    assert first.indexed == 1
+    previous_revision = repository_index.revision
+
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "new-file.txt").write_text(
+        "must not leak from failed incremental scan", encoding="utf-8"
+    )
+    original_scandir = os.scandir
+
+    def denied_nested_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(nested)):
+            raise PermissionError("nested directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_nested_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == previous_revision
+    assert [item.path for item in repository_index.iter_files()] == ["original.txt"]
+    assert repository_index.search("previous complete index marker")
+    assert repository_index.search("failed incremental scan") == []
+
+
+def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    def denied_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(tmp_path)):
+            raise PermissionError("directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
