@@ -112,6 +112,34 @@ def test_finish_rejects_unhashable_terminal_state_without_leaking_type_error(tmp
     assert len(journal.pending(root_key)) == 1
 
 
+@pytest.mark.parametrize("transaction_id", [" ", "../escape", "x" * 129, None, 7])
+def test_receipt_rejects_noncanonical_transaction_identifiers(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.receipt("d" * 64, transaction_id)
+
+
+def test_pending_revalidates_persisted_manifest_before_recovery(tmp_path):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('[{"patch":{"path":"../outside.py","operation":"update",'
+             '"base_sha256":"' + hashlib.sha256(b"before").hexdigest() +
+             '","result_sha256":"' + hashlib.sha256(b"after").hexdigest() +
+             '","content":"after"},"before":"before"}]', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
 def test_journal_rejects_oversized_or_mismatched_before_images(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     patch = _patch("main.py", "old", "new")
