@@ -172,3 +172,12 @@ See `docs/MODULE_CATALOG.md` and `docs/ODEI_IMPLEMENTATION_STATUS_2026-12-24.md`
 The open issue search returned the following active tracks: #195 workflow dependency gating; #87 durable Companion transactions; #86 project-scoped repository indexing; #269 Actions scheduling; #88 governed NEXUS tool loop and verification; #175 DOMPurify remediation; #84 production deployment; #265 MongoDB production readiness; #64 authenticated browser E2E/accessibility; #90 browser/MCP/event-driven agents; #89 parallel agents and resumable sessions; #170 project deletion/lease/GridFS recovery; and #63 protected-main governance.
 
 No merge, production traffic change, production credential mutation, or NEXUS write-tool enablement was performed in this session.
+
+
+### PR #385 follow-up test coverage — current session
+- Added platform-independent simulated Windows reparse-point traversal tests for both directory entries and file entries. The tests synthesize the FILE_ATTRIBUTE_REPARSE_POINT metadata so the policy is exercised on POSIX CI as well as Windows CI.
+- Test commit: 45c6ce3749155737d7da33e0588bd3c17f828704.
+- Import-cleanup commit: 405200b93029e7f70233e2aa1d6181f31c22f3c9.
+- Latest PR head: 405200b93029e7f70233e2aa1d6181f31c22f3c9.
+- Latest exact-head workflow lookup returned no workflow runs yet. Mergeability metadata was false at the time of lookup; do not infer a conflict cause without a refreshed diff/base comparison.
+- The earlier exact-head container build pass belongs to 3482fd7998ca210561e88e7c9f9b25010dee3011, not this new head, and does not transfer. API CI, Security Scanning and API Container Build must be checked again on the new head.
