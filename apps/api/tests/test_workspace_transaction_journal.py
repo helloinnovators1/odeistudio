@@ -428,7 +428,7 @@ def test_batch_compensates_when_native_namespace_operation_mutates_then_raises(
 def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_raises(
     tmp_path, monkeypatch, operation,
 ):
-    from odei_api.services import windows_file_handles, workspace_patch_apply
+    from odei_api.services import windows_file_handles
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
     from odei_api.services.workspace_patch_apply import WorkspacePatchBatchError
 
