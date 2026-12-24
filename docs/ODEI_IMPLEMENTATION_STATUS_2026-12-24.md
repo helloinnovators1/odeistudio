@@ -1501,7 +1501,7 @@ Architecture implications: preserve an independently enforced authorization boun
 
 ### Follow-up repository-index integrity fix — 2026-12-24
 
-- PR #389: [fail closed on incomplete directory scans](https://github.com/helloinnovators1/odeistudio/pull/389), branch `fix/repository-index-fail-closed-scan-errors-20261224`.
+- PR #390: [fail closed on incomplete directory scans](https://github.com/helloinnovators1/odeistudio/pull/390), branch `fix/repository-index-fail-closed-scan-errors-20261224`.
 - Finding: PR #388 bounded directory traversal, but `_walk()` still silently skipped a directory when `os.scandir` failed, and skipped entries whose no-follow stat failed. The caller could then publish an incomplete replacement index and evict previously indexed files as though the scan had completed.
 - Fix: convert directory-open, directory-iteration and entry-stat failures into `RepositoryIndexError`, preventing publication of a partial index. Added regression coverage that denied root enumeration leaves revision and indexed files unchanged.
 - Latest head observed: `d8b263862e557d3f681057a599f0493eec3e9a00`. CI had not yet appeared in the workflow list at inspection. PR is open/draft and stacked on #388; independent review and exact-head CI remain required.
@@ -1510,5 +1510,11 @@ Architecture implications: preserve an independently enforced authorization boun
 ### Traversal lint follow-up — 2026-12-24
 
 - The first PR #388 API CI completed with failure in the Python lint step on all four Python 3.10/3.12 Linux/Windows jobs. The only reported diagnostic was Ruff C413 on `reversed(sorted(child_directories))`.
-- Updated PR #388 to the equivalent explicit descending sort `sorted(child_directories, reverse=True)`; applied the same ordering expression to PR #389's stacked branch.
+- Updated PR #388 to the equivalent explicit descending sort `sorted(child_directories, reverse=True)`; applied the same ordering expression to PR #390's stacked branch.
 - New commits: #388 `dd4234d77f85b54fcc694fca837ba567c0708b8b`; #389 `e67ae9ccbe411f4c10f318c1f33dd467aa8a475c`. Fresh exact-head workflow runs were not yet visible at the last poll.
+
+
+### Follow-up PR stack reconciliation — 2026-12-24
+
+- The initial PR #389 branch was superseded after the traversal lint correction changed the PR #388 base. Its fail-closed changes were reapplied directly on the latest PR #388 head in PR #390.
+- PR #389 is closed as superseded; PR #390 is the active review target and is mergeable against the latest #388 branch. Exact-head CI is pending.
