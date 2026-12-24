@@ -145,3 +145,52 @@ Production remains NO-GO until independently evidenced:
 8. Secrets rotation, SBOM, signed artifacts and verified rollback.
 
 No deployment, merge, database mutation or write-tool activation is implied by this research document.
+
+## Research refresh — additional 2026 evidence
+
+### Multi-step SWE: retention across dependent changes
+
+The November 2026 *Multi-step SWE* benchmark contains 69 tasks arranged into 5–15 dependent steps on a single codebase. The strongest evaluated model solves 18.5%, and 38 tasks are unsolved by every evaluated model. This directly supports testing whether ODEI preserves earlier engineering decisions, catches regressions caused by later tasks and can recover from its own prior mistakes.
+
+Sources:
+- https://arxiv.org/abs/2611.07166
+- https://multistepswe.com/paper.pdf
+
+### Doc2Harness: evaluate the harness as a black box
+
+Doc2Harness evaluates harness construction across 328 test cases, observes model requests, files, process exit status and command output, and uses positive controls to prevent vacuous passes. Its best reported result is 53.05%, leaving substantial room for improvement even in harness engineering.
+
+Sources:
+- https://arxiv.org/abs/2610.20344
+- https://www.geyuyao.com/doc2harness/paper/
+
+ODEI action: build black-box NEXUS harness tests with scripted model responses and independently inspect tool calls, files, process exit, command output and durable records. Positive controls must demonstrate that each test actually exercised its target.
+
+### E2E-SWE: complete repository generation
+
+E2E-SWE uses 186 whole-repository generation tasks across 11 languages. The evaluated frontier models' pass@1 ranges from 11.7% to 67.7%, demonstrating that model choice and task type matter and that repository-level engineering remains unsolved.
+
+Source:
+- https://arxiv.org/abs/2609.38335
+
+ODEI action: introduce clean-workspace generation, install/build checks, hidden acceptance tests, multi-language test fixtures and cross-file consistency checks.
+
+### OWASP: least agency and pre-execution policy enforcement
+
+OWASP's current agent/MCP guidance recommends deny-by-default, narrowly scoped permissions, sandboxing, human approval for consequential operations and a pre-execution check that cannot be changed or skipped by the agent. It also warns that repository configuration and tool descriptions can themselves carry prompt-injection instructions.
+
+Sources:
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+
+ODEI action: project files may narrow permissions but must never widen them; authority must come from trusted server-side policy. Tool identity and schema changes require re-review, and every consequential action must pass a server-side policy check immediately before execution.
+
+### Updated global engineering decision
+
+Add three evaluation dimensions across NEXUS:
+1. **Retention:** can the system build on prior code without losing earlier obligations?
+2. **Harness conformance:** do observable external effects match the declared contract?
+3. **Authority integrity:** can untrusted repository context, tool metadata or an agent-authored setting widen permissions?
+
+These are separate from ordinary unit-test pass rates and must be represented in the module acceptance ledger.
