@@ -374,7 +374,7 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        if row["state"] not in {"committed", "recovered", "conflict"}:
+        if row["state"] not in {"pending", "committed", "recovered", "conflict"}:
             raise WorkspaceJournalError("Workspace transaction receipt has an invalid state")
         def reject_nonfinite_constant(value: str) -> None:
             raise ValueError(f"Non-finite JSON constant: {value}")
