@@ -1506,3 +1506,9 @@ Architecture implications: preserve an independently enforced authorization boun
 - Fix: convert directory-open, directory-iteration and entry-stat failures into `RepositoryIndexError`, preventing publication of a partial index. Added regression coverage that denied root enumeration leaves revision and indexed files unchanged.
 - Latest head observed: `d8b263862e557d3f681057a599f0493eec3e9a00`. CI had not yet appeared in the workflow list at inspection. PR is open/draft and stacked on #388; independent review and exact-head CI remain required.
 - This strengthens completeness semantics but does not eliminate filesystem TOCTOU risks; handle-relative traversal and cross-platform adversarial testing remain separate acceptance work.
+
+### Traversal lint follow-up — 2026-12-24
+
+- The first PR #388 API CI completed with failure in the Python lint step on all four Python 3.10/3.12 Linux/Windows jobs. The only reported diagnostic was Ruff C413 on `reversed(sorted(child_directories))`.
+- Updated PR #388 to the equivalent explicit descending sort `sorted(child_directories, reverse=True)`; applied the same ordering expression to PR #389's stacked branch.
+- New commits: #388 `dd4234d77f85b54fcc694fca837ba567c0708b8b`; #389 `e67ae9ccbe411f4c10f318c1f33dd467aa8a475c`. Fresh exact-head workflow runs were not yet visible at the last poll.
