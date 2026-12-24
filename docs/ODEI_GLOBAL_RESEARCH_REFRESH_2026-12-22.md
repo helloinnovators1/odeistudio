@@ -393,3 +393,40 @@ This update adds recent public evaluation work that is directly relevant to ODEI
 ### Research-to-implementation boundary
 
 The above work strengthens the requirements for M10, M13, M14, M17, M28 and M29. It does not change their implementation status. These capabilities remain partial or planned until ODEI code, tests and exact-head CI evidence establish acceptance.
+
+
+## Research delta — project-scale and senior-engineering evaluation (2026-12-24)
+
+This section adds newly surfaced research relevant to ODEI's long-horizon development roadmap. Benchmark scores are not directly comparable unless tasks, models, harnesses, budgets and verifiers are matched.
+
+### Long-horizon coding-agent evaluation
+
+- **LoLBench (2026):** evaluates both perception (turning high-level proposals into implementable specifications) and implementation on large software systems. Its published results identify code localization and specification grounding as important bottlenecks. ODEI implication: require NEXUS to produce a source-grounded change map, identify owning modules and API contracts, and show why each target file is relevant before implementation. https://arxiv.org/abs/2609.37143
+- **E2E-SWE (2026):** evaluates construction of complete working repositories from natural-language specifications across 11 languages, with hidden tests and installability requirements. ODEI implication: add greenfield repository generation to the benchmark separately from issue repair; verify install, build, runtime behavior and hidden acceptance contracts. https://arxiv.org/abs/2609.38335
+- **LongCLI-Bench (ACL 2026):** studies extended command-line programming tasks and distinguishes requirement fulfillment from regression avoidance. Its reported tasks expose a large gap between step-level progress and complete task success. ODEI implication: measure terminal task progress and final acceptance independently; preserve passing behavior while iterating through shell-driven changes. https://aclanthology.org/2026.findings-acl.1497/
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects (2026 survey):** frames the shift from isolated issue resolution to maintaining evolving codebases over extended sequences. ODEI implication: treat repository history, prior agent decisions, test obligations and durable state as first-class project context, not disposable per-prompt context. https://longhorizonswe.github.io/
+- **Senior SWE (submitted 2026-12-22):** argues that senior-level engineering requires underspecified problem investigation, solution design and quality judgment in addition to behavioral test passing. ODEI implication: evaluate requirement clarification, architectural fit, maintainability, security, reviewability and trade-offs alongside functional tests. https://arxiv.org/abs/2612.35119
+
+### Updated ODEI benchmark matrix
+
+1. **Grounding and discovery:** repository map, source citations, dependency edges, change localization, unknowns and clarification quality.
+2. **Planning:** acceptance criteria, prerequisite DAG, risk classification, test plan, rollback plan and budget.
+3. **Implementation:** bounded patch quality, cross-file consistency, API compatibility, type/schema correctness and secure defaults.
+4. **Terminal execution:** command policy, process lifecycle, environment isolation, output capture, cancellation and timeout behavior.
+5. **Verification:** hidden/independent tests, build/install/runtime checks, security scans, regression obligations and reviewer acceptance.
+6. **Long-horizon continuity:** multi-session state, context compaction, durable resume, stale-reference rejection and recovery after worker/process loss.
+7. **Governance:** tenant isolation, approval binding, one-use consumption, policy denial, audit completeness and zero unauthorized side effects.
+8. **Quality and efficiency:** maintainability, architecture fit, latency, token/provider cost, retries, human review burden and regression rate.
+
+### Evaluation protocol and evidence discipline
+
+- Keep issue repair, proposal-to-implementation, greenfield build, frontend work, terminal work, security repair and long-horizon evolution as separate benchmark tracks.
+- Freeze task snapshots, tool schemas, policy versions, model settings, environment images and verifier versions for reproducibility.
+- Use deterministic positive and negative controls; score observable requests, authorization outcomes, durable records, filesystem/process effects, command output and independently executed tests.
+- Report full-task completion and partial progress separately. Preserve previously passing tests as regression obligations.
+- Include human review for architectural quality, but never substitute an LLM judge for security invariants or executable correctness checks.
+- Do not claim that benchmark results establish ODEI capabilities. Research changes acceptance criteria only; implementation status changes only after source, tests and exact-head evidence.
+
+### Consequent roadmap emphasis
+
+These findings reinforce M05, M08, M10, M13, M14, M15, M17, M26, M28 and M29. In particular, repository grounding and testable change localization must precede large-scale autonomous edits; durable authorization and independently verified execution remain non-negotiable gates.
