@@ -15,6 +15,17 @@ function inside(root, candidate) {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 function relative(root, file) { return path.relative(root, file).split(path.sep).join("/"); }
+function rejectLinkedPathComponents(candidate) {
+  const parsed = path.parse(candidate);
+  let current = parsed.root;
+  for (const component of candidate.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, component);
+    const info = fs.lstatSync(current);
+    if (info.isSymbolicLink()) {
+      throw new TypeError("Workspace root path cannot contain a symbolic link or junction.");
+    }
+  }
+}
 function collectSources(root) {
   const files = [];
   let totalBytes = 0;
@@ -98,7 +109,10 @@ function declarationName(node) {
 /** Offline TypeScript 6 compiler index; not an authorization boundary. */
 export function indexTypescriptRepository(workspaceRoot) {
   const suppliedRoot = path.resolve(workspaceRoot);
-  if (fs.lstatSync(suppliedRoot).isSymbolicLink()) throw new TypeError("Workspace root cannot be a symbolic link.");
+  // A final-component lstat is insufficient: an ancestor may be a symlink or
+  // Windows junction, causing an apparently ordinary workspace to escape its
+  // lexical path boundary. Reject every component before canonicalization.
+  rejectLinkedPathComponents(suppliedRoot);
   const root = fs.realpathSync(suppliedRoot);
   if (!fs.statSync(root).isDirectory()) throw new TypeError("Workspace root must be a directory.");
   const discovered = collectSources(root);
