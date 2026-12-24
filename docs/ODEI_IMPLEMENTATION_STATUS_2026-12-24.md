@@ -1183,3 +1183,14 @@ Correction committed on the same PR branch:
 - Exact-head workflow results for this corrective commit were not yet returned at the latest lookup. Recheck before claiming validation.
 
 Security Scanning passed on preceding head `d7d56364f3f1cd29efef432ec4543e69da10389a`; that result does not transfer to the new head. Issue #87 remains open and the two tests remain incremental coverage only.
+
+### Exact-head workflow completion refresh — 24 December 2026
+
+The following results were re-queried against the exact heads during this refresh:
+
+| PR | Exact head | API CI | Security | Container / desktop | Interpretation |
+|---:|---|---|---|---|---|
+| #380 | `03dd74c77f38a2150bf432819ecc8bcbb3427c70` | Passed (run `51579673444`, all 8 jobs) | Passed (run `51579673784`, all 5 jobs including CodeQL) | Container passed (run `51579673450`) | Companion lease/journal validation increment only; issue #87 full transaction acceptance and the SQLite path TOCTOU review remain open. |
+| #371 | `85acd0bf0837e7898516208c56496e1ef5d08701` | Passed (run `51579704961`, all 8 jobs) | Passed (run `51579705013`, all 5 jobs including CodeQL) | Desktop Release passed (run `51579705252`, Linux/Windows/macOS packaging; publish step skipped) | Documentation/research reconciliation branch validated at this head; remains open/unmerged. |
+
+All jobs listed above completed successfully. The desktop release's asset-publishing step was skipped, so this is packaging validation, not a published release. Both PRs remain open and unmerged. These workflow results do not establish production acceptance or close their associated issues. No protected-main merge or production change is implied.
