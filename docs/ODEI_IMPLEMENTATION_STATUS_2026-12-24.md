@@ -1398,3 +1398,26 @@ Source commit: `4b59cd4f31cbed39ce4284072e2b48d968216489`.
 Test commit: `fc1325dda58b806edf3785c772e55856884d3567`.
 
 PR #376 remains open/draft and stacked. No exact-head workflow run was returned for the latest commit at observation time. The change is therefore awaiting CI evidence. It does not complete the live NEXUS approval-to-dispatch bridge or crash reconciliation.
+
+## Latest autonomous engineering update — 24 December 2026
+
+### PR #385 repository-index scan budget
+
+The indexer now counts every candidate file yielded by the safe workspace walk against `max_files`, including candidates subsequently skipped because they contain binary data or secrets. This prevents a workspace from evading the configured scan-work budget by presenting many files that are not added to the final index.
+
+- Implementation commit: `05639e14920e818bb53fe703793f078ee748358d`.
+- Initial regression-test commit: `5c7a91467e44397ead0fab50015bee50edcf70d6`.
+- Test-fixture correction: `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`, which uses an actual NUL byte in the binary fixture.
+- Latest PR head: `629a3c013e7b0d3af7bb0a09a2cd5729b8912391`.
+
+The latest exact-head workflow lookup returned no runs yet. Do not infer success from earlier PR #385 commits. The corrected regression test still requires execution in CI. The change bounds yielded file candidates; it does not claim a bound on directory traversal metadata operations or eliminate filesystem race conditions.
+
+### Current workflow observations
+
+- PR #385 latest head: no exact-head pull-request workflow runs returned at latest inspection.
+- PR #376 head `fc1325dda58b806edf3785c772e55856884d3567`: API Container Build passed; API CI in progress; Security Scanning queued.
+- PR #371 head `3b84f3397bda1182a2b33280cb3bc1dceae6ed75`: Security Scanning passed; API CI pending; Desktop Release in progress.
+- PR #380 head `dec63d13ac366a97edf105408360230843186aa9`: API CI, Security Scanning and API Container Build passed.
+- PR #386 head `cc60cd1d913b357e46f7b9498d65c0e30c877993`: API CI, Security Scanning and API Container Build passed.
+
+All listed PRs remain open at this observation. No merge, production deployment or NEXUS write-tool enablement is implied.
