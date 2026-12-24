@@ -577,3 +577,28 @@ The live engineering ledger records exact-head results for PR #390. The module c
 - Issue #86 acceptance remains open: project-scoped multilingual indexing, incremental updates, dependency graph, deletion propagation, tenant-safe persistence, retrieval quality/provenance and authenticated UI journey.
 
 This update records workflow evidence and open acceptance boundaries only. It does not claim production readiness, merge, deployment or completion of either issue.
+
+
+## Global research refresh — long-horizon engineering and agent security (2026-12-24)
+
+### Benchmark evidence
+- NL2Repo-Bench evaluates repository generation from a requirements document and empty workspace. Its published experiments report that even the strongest evaluated agents achieve around 40% average test pass rates, with premature termination, global-coherence loss and fragile cross-file dependencies among observed failure modes. Source: https://proceedings.mlr.press/v306/ding26j.html
+- RoadmapBench evaluates 115 long-horizon upgrade tasks across 17 repositories and five languages; its strongest evaluated model resolves 39.1% of tasks. This supports explicit dependency-aware roadmaps and multi-target verification rather than isolated issue completion. Source: https://arxiv.org/abs/2605.15846
+- E2E-SWE evaluates 186 whole-repository generation tasks across 11 languages; pass@1 ranges from 11.7% to 67.7% across evaluated models. Source: https://arxiv.org/abs/2609.38335
+- LoLBench evaluates proposal-to-implementation work across 29 large software systems; the best evaluated agent resolves 14% of tasks. File-tree and API context improve results, emphasizing repository localization and source-grounded context. Source: https://arxiv.org/abs/2609.37143
+- DeepSWE emphasizes held-out engineering tasks and implementation-independent verifiers, supporting independent acceptance oracles rather than relying only on tests authored by the implementation agent. Source: https://arxiv.org/abs/2607.07946
+
+### Security requirements
+- OWASP's AI Agent and MCP guidance recommends least agency, explicit allowlists, isolation, human approval for high-impact operations and independent pre-execution checks that the agent cannot modify or bypass. Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- OWASP MCP guidance requires explicit consent and complete tool-argument visibility for sensitive operations; tool availability or annotations do not establish user authorization. Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- OWASP Secure Coding with AI guidance highlights MCP tool poisoning/rug-pull risks, schema pinning, sandboxing, network egress controls and task-scoped credentials. Source: https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+
+### ODEI engineering implications
+1. Preserve a durable project-obligation ledger: requirements, dependencies, accepted outcomes and regression obligations survive across agent sessions.
+2. Ground code changes in indexed file trees, symbol/API references, hashes and provenance; fail closed when inventory is incomplete or stale.
+3. Use independent acceptance oracles, held-out tests, security checks and fault injection for agent-authored changes.
+4. Bind each sensitive tool dispatch to a durable, one-use, exact-action approval and revalidate authorization immediately before execution.
+5. Keep execution isolated with task-scoped identity, resource bounds and network egress policy; never expose long-lived production credentials to agents.
+6. Measure model routing by task class, secure correctness, reliability, cost and latency on ODEI workloads rather than a single aggregate leaderboard.
+
+These findings are research inputs and design requirements, not claims that the corresponding ODEI modules have already passed implementation acceptance.
