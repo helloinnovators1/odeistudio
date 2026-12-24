@@ -346,11 +346,14 @@ def test_incremental_update_skips_path_that_resolves_outside_root_after_discover
     root.mkdir()
     target = root / "tracked.txt"
     target.write_text("previously indexed safe marker", encoding="utf-8")
+    unaffected = root / "unaffected.txt"
+    unaffected.write_text("unaffected workspace content", encoding="utf-8")
 
     index = RepositoryIndex(root)
     first = index.rebuild_or_update()
-    assert first.indexed == 1
+    assert first.indexed == 2
     assert index.search("previously indexed safe marker")
+    assert index.search("unaffected workspace content")
 
     original_resolve = Path.resolve
     outside = tmp_path.parent / "outside-target.txt"
@@ -364,7 +367,9 @@ def test_incremental_update_skips_path_that_resolves_outside_root_after_discover
 
     second = index.rebuild_or_update()
 
+    assert second.indexed == 1
     assert second.removed == 1
     assert second.skipped == 1
     assert index.search("previously indexed safe marker") == []
+    assert index.search("unaffected workspace content")
     assert index.file_provenance("tracked.txt") is None
