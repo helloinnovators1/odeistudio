@@ -139,6 +139,15 @@ def test_clear_drops_content_and_advances_revision(tmp_path):
     assert index.file_provenance("a.txt") is None
 
 
+def test_reparse_point_detector_rejects_windows_reparse_attributes():
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import _is_reparse_point
+
+    assert _is_reparse_point(SimpleNamespace(st_file_attributes=0x400))
+    assert not _is_reparse_point(SimpleNamespace(st_file_attributes=0))
+
+
 def test_rejects_hard_linked_files_to_avoid_indexing_external_content(tmp_path):
     source = tmp_path.parent / "outside-sensitive.txt"
     source.write_text("external private material", encoding="utf-8")
@@ -190,3 +199,228 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize("entry_kind", ["directory", "file"])
+def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
+    tmp_path, monkeypatch, entry_kind
+):
+    """Simulate Windows reparse metadata so traversal policy is testable on POSIX CI."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    if entry_kind == "directory":
+        entry = root / "linked-dir"
+        entry.mkdir()
+        (entry / "nested.txt").write_text("must not be indexed", encoding="utf-8")
+    else:
+        entry = root / "linked.txt"
+        entry.write_text("must not be indexed", encoding="utf-8")
+
+    original_lstat = Path.lstat
+
+    def simulated_lstat(path):
+        info = original_lstat(path)
+        if path == entry:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", simulated_lstat)
+    index = RepositoryIndex(root)
+    discovered = tuple(index._walk())
+
+    if entry_kind == "directory":
+        assert not any(path == entry or entry in path.parents for path in discovered)
+    else:
+        assert entry not in discovered
+
+
+
+def test_incremental_update_evicts_previously_indexed_file_replaced_by_symlink(tmp_path):
+    """A path that becomes a symlink must not leave stale private text searchable."""
+    outside = tmp_path.parent / "outside-after-index.txt"
+    outside.write_text("external replacement secret marker", encoding="utf-8")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    target = root / "tracked.txt"
+    target.write_text("original authorized workspace marker", encoding="utf-8")
+
+    index = RepositoryIndex(root)
+    first = index.rebuild_or_update()
+    assert first.indexed == 1
+    assert index.search("original authorized workspace marker")
+
+    target.unlink()
+    try:
+        target.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("file symlinks are unavailable on this platform")
+
+    second = index.rebuild_or_update()
+
+    assert second.removed == 1
+    assert index.search("original authorized workspace marker") == []
+    assert index.search("external replacement secret marker") == []
+    assert index.file_provenance("tracked.txt") is None
+
+
+def test_rejects_workspace_root_with_windows_reparse_point_ancestor_on_all_platforms(
+    tmp_path, monkeypatch,
+):
+    """Root authorization must reject reparse ancestors even on non-Windows CI."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    actual_parent = tmp_path / "actual-parent"
+    actual_root = actual_parent / "workspace"
+    actual_root.mkdir(parents=True)
+    linked_parent = tmp_path / "linked-parent"
+    linked_parent.mkdir()
+    original_lstat = Path.lstat
+
+    def simulated_lstat(path):
+        info = original_lstat(path)
+        if path == linked_parent:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", simulated_lstat)
+
+    with pytest.raises(
+        RepositoryIndexError,
+        match="cannot contain a symbolic link or reparse point",
+    ):
+        RepositoryIndex(linked_parent / "workspace")
+
+
+
+@pytest.mark.parametrize(
+    ("replacement", "query"),
+    [
+        ('token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"\n', "previously indexed public marker"),
+        (b"binary\x00replacement", "previously indexed public marker"),
+    ],
+    ids=["newly-detected-secret", "newly-binary-content"],
+)
+def test_incremental_update_evicts_content_that_becomes_excluded(tmp_path, replacement, query):
+    """Previously indexed text must disappear when a file later becomes excluded."""
+    target = tmp_path / "tracked.txt"
+    target.write_text("previously indexed public marker", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path)
+    first = index.rebuild_or_update()
+    assert first.indexed == 1
+    assert index.search(query)
+
+    if isinstance(replacement, bytes):
+        target.write_bytes(replacement)
+    else:
+        target.write_text(replacement, encoding="utf-8")
+
+    second = index.rebuild_or_update()
+
+    assert second.removed == 1
+    assert index.search(query) == []
+    assert index.file_provenance("tracked.txt") is None
+
+
+def test_incremental_update_skips_path_that_resolves_outside_root_after_discovery(
+    tmp_path, monkeypatch,
+):
+    """A post-discovery symlink swap must evict stale data, not abort the scan."""
+    from pathlib import Path
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    target = root / "tracked.txt"
+    target.write_text("previously indexed safe marker", encoding="utf-8")
+    unaffected = root / "unaffected.txt"
+    unaffected.write_text("unaffected workspace content", encoding="utf-8")
+
+    index = RepositoryIndex(root)
+    first = index.rebuild_or_update()
+    assert first.indexed == 2
+    assert index.search("previously indexed safe marker")
+    assert index.search("unaffected workspace content")
+
+    original_resolve = Path.resolve
+    outside = tmp_path.parent / "outside-target.txt"
+
+    def swapped_resolve(path, *args, **kwargs):
+        if path == target:
+            return outside
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", swapped_resolve)
+
+    second = index.rebuild_or_update()
+
+    assert second.indexed == 1
+    assert second.removed == 1
+    assert second.skipped == 1
+    assert index.search("previously indexed safe marker") == []
+    assert index.search("unaffected workspace content")
+    assert index.file_provenance("tracked.txt") is None
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_files": True},
+        {"max_file_bytes": False},
+        {"max_total_bytes": True},
+        {"max_files": 1.5},
+        {"max_file_bytes": "1024"},
+        {"max_total_bytes": None},
+    ],
+)
+def test_constructor_rejects_non_integer_or_boolean_resource_limits(tmp_path, limits):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **limits)
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_files": True},
+        {"max_file_bytes": False},
+        {"max_total_bytes": True},
+        {"max_files": 1.5},
+        {"max_file_bytes": "1024"},
+        {"max_total_bytes": None},
+    ],
+)
+def test_invalid_resource_limits_are_rejected_before_workspace_access(
+    tmp_path, monkeypatch, limits,
+):
+    from pathlib import Path
+
+    def unexpected_lstat(_path):
+        raise AssertionError("workspace filesystem must not be inspected")
+
+    monkeypatch.setattr(Path, "lstat", unexpected_lstat)
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path / "not-created", **limits)
+
+
+def test_max_files_limit_bounds_examined_candidates_including_skipped_files(tmp_path):
+    (tmp_path / "binary.dat").write_bytes(b"binary\x00content")
+    (tmp_path / "safe.txt").write_text("safe content", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path, max_files=1)
+
+    with pytest.raises(RepositoryIndexError, match="configured indexing limits"):
+        index.rebuild_or_update()
+
+    assert index.search("safe content") == []

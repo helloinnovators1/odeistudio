@@ -95,6 +95,12 @@ def _contains_secret(content: str) -> bool:
     return any(pattern.search(content) for pattern in _SECRET_PATTERNS)
 
 
+def _is_reparse_point(info: os.stat_result) -> bool:
+    """Return whether a filesystem entry is a Windows reparse point."""
+    flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(info, "st_file_attributes", 0) & flag)
+
+
 def _read_index_file(
     root: Path, path: Path, max_bytes: int,
     *, root_identity: tuple[int, int] | None = None,
@@ -201,6 +207,18 @@ class RepositoryIndex:
         max_file_bytes: int = _MAX_FILE_BYTES,
         max_total_bytes: int = _MAX_TOTAL_BYTES,
     ) -> None:
+        for name, value, maximum in (
+            ("max_files", max_files, _MAX_FILES),
+            ("max_file_bytes", max_file_bytes, _MAX_FILE_BYTES),
+            ("max_total_bytes", max_total_bytes, _MAX_TOTAL_BYTES),
+        ):
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or not 1 <= value <= maximum
+            ):
+                raise ValueError(f"{name} is outside the supported range")
+
         supplied = Path(workspace_root)
         # Reject symlinks and Windows reparse points in every lexical component,
         # not only the final directory. Otherwise a trusted-looking child path
@@ -228,12 +246,6 @@ class RepositoryIndex:
         self.root = supplied.resolve(strict=True)
         root_info = self.root.stat()
         self._root_identity = (root_info.st_dev, root_info.st_ino)
-        if not (1 <= max_files <= _MAX_FILES):
-            raise ValueError("max_files is outside the supported range")
-        if not (1 <= max_file_bytes <= _MAX_FILE_BYTES):
-            raise ValueError("max_file_bytes is outside the supported range")
-        if not (1 <= max_total_bytes <= _MAX_TOTAL_BYTES):
-            raise ValueError("max_total_bytes is outside the supported range")
         self.max_files = max_files
         self.max_file_bytes = max_file_bytes
         self.max_total_bytes = max_total_bytes
@@ -255,7 +267,12 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not _excluded(relative, is_directory=True):
+                if (
+                    stat.S_ISDIR(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                    and not _excluded(relative, is_directory=True)
+                ):
                     safe_directories.append(name)
             directories[:] = safe_directories
             for name in sorted(filenames):
@@ -267,7 +284,11 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode):
+                if (
+                    stat.S_ISREG(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                ):
                     yield candidate
 
     def rebuild_or_update(self) -> IndexUpdate:
@@ -276,8 +297,12 @@ class RepositoryIndex:
         skipped = 0
         changed = 0
         unchanged = 0
+        examined_files = 0
 
         for path in self._walk():
+            examined_files += 1
+            if examined_files > self.max_files:
+                raise RepositoryIndexError("repository exceeds configured indexing limits")
             relative = path.relative_to(self.root).as_posix()
             try:
                 # Resolve once for an early containment check, then read through
@@ -286,7 +311,11 @@ class RepositoryIndex:
                 resolved = path.resolve(strict=True)
                 resolved.relative_to(self.root)
                 metadata = path.lstat()
-                if not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or stat.S_ISLNK(metadata.st_mode)
+                    or _is_reparse_point(metadata)
+                ):
                     skipped += 1
                     continue
                 if metadata.st_size > self.max_file_bytes:
@@ -329,6 +358,11 @@ class RepositoryIndex:
                 skipped += 1
                 continue
             except OSError:
+                skipped += 1
+                continue
+            except ValueError:
+                # A path can become an out-of-root symlink/reparse target after
+                # discovery. Treat failed containment as an excluded entry.
                 skipped += 1
                 continue
 
