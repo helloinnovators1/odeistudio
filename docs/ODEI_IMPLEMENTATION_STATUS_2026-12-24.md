@@ -1385,3 +1385,16 @@ PR #376 remains open and stacked. No workflow run was returned for this exact he
 ### Research document
 
 The global research document now includes verified OWASP agent/MCP security guidance, HarnessSecurity-Bench, NL2Repo-Bench, E2E-SWE, RoadmapBench and project-continuity research. Each is explicitly recorded as research evidence, not proof of ODEI implementation.
+
+## Additional NEXUS recovery-worker hardening — 24 December 2026
+
+PR #376 now validates recovery-worker polling intervals before starting the loop:
+- Reject booleans, strings, NaN and positive/negative infinity.
+- Reject zero/negative intervals and intervals above one hour.
+- Preserve bounded integer batch-size validation.
+- Added eight parameterized regression cases; invalid configuration must be rejected before the store is called.
+
+Source commit: `4b59cd4f31cbed39ce4284072e2b48d968216489`.
+Test commit: `fc1325dda58b806edf3785c772e55856884d3567`.
+
+PR #376 remains open/draft and stacked. No exact-head workflow run was returned for the latest commit at observation time. The change is therefore awaiting CI evidence. It does not complete the live NEXUS approval-to-dispatch bridge or crash reconciliation.
