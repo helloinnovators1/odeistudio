@@ -83,6 +83,23 @@ def test_rejects_symlink_workspace_and_does_not_follow_file_symlinks(tmp_path):
         RepositoryIndex(root / "linked.txt")
 
 
+def test_rejects_workspace_root_reached_through_symlinked_parent(tmp_path):
+    actual_parent = tmp_path / "actual-parent"
+    actual_root = actual_parent / "workspace"
+    actual_root.mkdir(parents=True)
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(actual_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(
+        RepositoryIndexError,
+        match="cannot contain a symbolic link or reparse point",
+    ):
+        RepositoryIndex(linked_parent / "workspace")
+
+
 def test_search_validates_limits_and_invalid_regex(tmp_path):
     (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
     index = RepositoryIndex(tmp_path)
