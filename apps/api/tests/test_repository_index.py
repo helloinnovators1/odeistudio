@@ -332,3 +332,39 @@ def test_incremental_update_evicts_content_that_becomes_excluded(tmp_path, repla
     assert second.removed == 1
     assert index.search(query) == []
     assert index.file_provenance("tracked.txt") is None
+
+
+def test_incremental_update_skips_path_that_resolves_outside_root_after_discovery(
+    tmp_path, monkeypatch,
+):
+    """A post-discovery symlink swap must evict stale data, not abort the scan."""
+    from pathlib import Path
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    target = root / "tracked.txt"
+    target.write_text("previously indexed safe marker", encoding="utf-8")
+
+    index = RepositoryIndex(root)
+    first = index.rebuild_or_update()
+    assert first.indexed == 1
+    assert index.search("previously indexed safe marker")
+
+    original_resolve = Path.resolve
+    outside = tmp_path.parent / "outside-target.txt"
+
+    def swapped_resolve(path, *args, **kwargs):
+        if path == target:
+            return outside
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", swapped_resolve)
+
+    second = index.rebuild_or_update()
+
+    assert second.removed == 1
+    assert second.skipped == 1
+    assert index.search("previously indexed safe marker") == []
+    assert index.file_provenance("tracked.txt") is None
