@@ -193,3 +193,11 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 ### PR #371 documentation branch refresh
 - Latest evidence commit 97acacca4a43288b539f9f9aa5422da995438d5c.
 - PR metadata reports mergeable=false and no exact-head workflow runs returned at refresh. Reconcile base/branch state before proposing merge.
+
+
+### Engineering refresh — current session
+- PR #385 exact head 405200b93029e7f70233e2aa1d6181f31c22f3c9: API CI run 51587431125 passed; Security Scanning run 51587431124 passed; API Container Build run 51587431344 passed. PR remains open/unmerged.
+- PR #380 exact head 310fe38741ec015a6c977cf86a1b7e4508096b05: API CI run 51588220906 pending; Security Scanning run 51588220697 pending; API Container Build run 51588220840 in progress. PR remains open/unmerged.
+- PR #371 exact head 596bae57fd21da5e2b3ac0a8130ff8898e681860: API CI run 51587513666 passed; Security Scanning run 51587513653 passed; Desktop Release run 51587513654 queued. PR remains open/unmerged.
+- Repository-index issue #86 already documents incremental update and deletion propagation in its existing service; outstanding acceptance remains language-aware parsing, references/dependency graph, exclusions, measured retrieval quality, authenticated UI provenance and integration/security coverage. No duplicate implementation claim is made here.
+- Companion issue #87 remains open: multi-file transactions require durable before-images, ordered commit/rollback, crash recovery and fault injection beyond the current journal/path-guard foundations.
