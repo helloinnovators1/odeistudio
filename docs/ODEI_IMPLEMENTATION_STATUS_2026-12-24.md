@@ -125,3 +125,9 @@ The companion document [ODEI_WHOLE_ECOSYSTEM_GLOBAL_RESEARCH_2026-12-24.md](ODEI
 ## Audit limitations
 
 This status report does not claim every file, route, UI state, infrastructure integration or external service has been exhaustively verified. It is a logical module-level inventory with explicit known gates. The next audit should map every route, component, worker, store, workflow and external integration to these 30 module contracts, then attach source/test evidence to each acceptance item. Never label an item complete based solely on a roadmap, PR description, passing CI or stale deployment status.
+
+### Source-level review finding: durable approval store is not yet the live authorization boundary
+
+Review of PR #376's actual patch confirms it adds a Mongo-backed approval collection and an expiry-recovery worker in API lifespan, but the changed-file set does not include the live NEXUS model-tool dispatch loop. The approval binding currently includes organization, project, task, run, issuer, subject, tool and argument digest, but not `conversation_id`. Its tests use in-memory fake collection/session objects for lifecycle behavior; those tests do not establish real replica-set transaction isolation or cross-process one-winner behavior.
+
+Acceptance remains blocked until the live dispatcher atomically consumes the durable approval immediately before invoking the side-effect handler, with conversation binding and real MongoDB replica-set concurrency/fault-injection tests. The expiry worker correctly fences ambiguous claims into `recovery_required`; do not change that into automatic replay. This finding is a review of the open PR patch, not a claim that the PR is merged or that the complete runtime has been exhaustively traced.
