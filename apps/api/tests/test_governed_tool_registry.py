@@ -437,3 +437,14 @@ def test_invalid_enum_values_are_rejected_at_registration(schema):
             name="inspect_enum", capability="workspace.read",
             schema=schema, handler=lambda _: "ok", approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("conversation_id", ["", " ", "../other", "x" * 129, None, 7])
+def test_registry_rejects_invalid_conversation_scope(conversation_id):
+    with pytest.raises(ValueError, match="conversation_id"):
+        GovernedToolRegistry(
+            mode="agent", organization_id="org-1", project_id="project-1",
+            conversation_id=conversation_id,
+            actor_issuer="https://identity.example", actor_subject="user-1",
+            audit_sink=lambda _: None,
+        )
