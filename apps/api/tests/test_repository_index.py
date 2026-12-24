@@ -600,6 +600,43 @@ def test_mid_iteration_directory_error_does_not_publish_partial_index(
     assert repository_index.search("interrupted scan") == []
 
 
+def test_failed_incremental_scan_preserves_previous_complete_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    from odei_api.services.repository_index import RepositoryIndex
+
+    original_file = tmp_path / "original.txt"
+    original_file.write_text("previous complete index marker", encoding="utf-8")
+    repository_index = RepositoryIndex(tmp_path)
+    first = repository_index.rebuild_or_update()
+    assert first.indexed == 1
+    previous_revision = repository_index.revision
+
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "new-file.txt").write_text(
+        "must not leak from failed incremental scan", encoding="utf-8"
+    )
+    original_scandir = os.scandir
+
+    def denied_nested_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(nested)):
+            raise PermissionError("nested directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_nested_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == previous_revision
+    assert [item.path for item in repository_index.iter_files()] == ["original.txt"]
+    assert repository_index.search("previous complete index marker")
+    assert repository_index.search("failed incremental scan") == []
+
+
 def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
     tmp_path, monkeypatch,
 ):
