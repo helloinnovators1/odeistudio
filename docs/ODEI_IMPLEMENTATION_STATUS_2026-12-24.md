@@ -1548,3 +1548,14 @@ These are research requirements, not claims that the corresponding modules are a
 - Issue #269 remains open. The latest evidence documents delayed/temporarily missing job materialization on some runs, followed by later job creation on others. The connection does not expose organization runner, billing/policy or GitHub Support controls; do not weaken workflows or required checks to work around the scheduling uncertainty.
 - Issues #86 and #88 remain open. Repository-index acceptance still includes tenant isolation, deletion propagation, language-aware symbols/references, retrieval quality and authenticated UI provenance. NEXUS acceptance still requires the complete owner-approved execution, companion apply, fresh-snapshot verification, bounded repair and human acceptance lifecycle.
 - These updates are feature-branch commits and CI observations only. They do not constitute merges, complete issue acceptance or production readiness.
+
+
+## TypeScript repository-indexer hardening — 2026-12-24 (PR #354)
+
+- PR #354 latest head: `7385d8096e167e067f2475a3d52fa7b577e8a13d`.
+- Replaced recursive `readdirSync` discovery (which materialized every entry in a directory before enforcing any budget) with incremental `fs.opendirSync` / `Dir.readSync` enumeration.
+- Added a global 20,000-entry budget counting directories and files, including empty/ignored directory entries encountered during traversal. Overflow fails closed.
+- Replaced recursive directory descent with an explicit stack to avoid call-stack exhaustion on deeply nested trees. Entries and final file paths are sorted for deterministic output.
+- Added a regression creating 20,001 empty child directories and asserting the indexer rejects the workspace on the entry budget.
+- Exact-head API CI run `51606642250` and Security Scanning run `51606642282` were queued at inspection. No pass is claimed.
+- This bounds directory-entry enumeration and recursion depth, but does not make path-based directory opens race-free against concurrent filesystem mutation. The indexer remains an offline primitive and not a tenant authorization boundary or complete persistent repository-intelligence service.
