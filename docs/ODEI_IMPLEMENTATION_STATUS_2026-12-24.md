@@ -7,7 +7,7 @@
 
 ## Executive summary
 
-The proposed canonical logical inventory contains **30 modules: 4 built foundations, 24 partial and 2 planned**. “Built” means a merged foundation with baseline tests; it does not mean production-ready. The row-level evidence and acceptance gates are in [MODULE_CATALOG.md](MODULE_CATALOG.md).
+The proposed canonical logical inventory contains **30 modules: 4 built foundations, 25 partial and 1 planned**. “Built” means a merged foundation with baseline tests; it does not mean production-ready. The row-level evidence and acceptance gates are in [MODULE_CATALOG.md](MODULE_CATALOG.md).
 
 The default-branch README and `docs/IMPLEMENTATION_STATUS.md` still contain older status snapshots. This PR branch now proposes to reconcile them: `README.md` links to the dated research and implementation reports and states the 4/24/2 inventory; `docs/IMPLEMENTATION_STATUS.md` begins with a 2026-12-24 authoritative candidate and explicitly retains older snapshots as history. These corrections are not yet merged into `main`.
 
@@ -42,7 +42,7 @@ The default-branch README and `docs/IMPLEMENTATION_STATUS.md` still contain olde
 | M25 | Demo-data governance | Partial | Product-wide filtering/labels and autonomous cross-module journeys |
 | M26 | CI/supply-chain security | Partial | Full required checks, deterministic tests, branch protection and SBOM |
 | M27 | Browser QA/accessibility | Partial | Authenticated end-to-end journeys, accessibility and visual baselines |
-| M28 | Complete autonomous agent loop | Planned | Governed plan/build/test/repair/review with independent acceptance |
+| M28 | Complete autonomous agent loop | Partial | Merged specialist execution, reviewer evidence and governed provider tool-calling foundations; complete owner-approved apply/verify/repair lifecycle and crash recovery remain open |
 | M29 | Agents Window, CLI and cloud/background agents | Planned | Durable sessions, UI/CLI and production runtime |
 | M30 | Infrastructure and production release | Partial | Staging, secrets, backups/restore, monitoring and rollback |
 
@@ -59,7 +59,7 @@ These are foundations, not complete end-user or production capabilities.
 ## Open engineering branches — not counted as merged
 
 Current repository snapshot shows active draft PRs including:
-- NEXUS approval/dispatch safety: #376, #375, #369, #364, #363, #359, #378, #379, #377, #357.
+- NEXUS approval/dispatch safety: merged specialist execution/reviewer/tool-call increments #237, #238, #240, #241; open approval/dispatch safety #376, #375, #369, #364, #363, #359, #378, #379, #377, #357.
 - MCP grant and scope hardening: #360, #361, #362, #370.
 - Companion reliability: #380 and earlier transaction/journal branches.
 - Repository indexing: #354 and related hardening branches.
@@ -1293,3 +1293,8 @@ Exact-head push workflows observed for this head:
 The PR is open and draft. It reports mergeable at the latest metadata refresh, but remains stacked on the desktop/dependency remediation branch and requires review and exact-head checks. This change reduces symlink traversal exposure; it does not eliminate time-of-check/time-of-use races in ancestor path resolution. Platform-specific descriptor-relative traversal and race-injection acceptance remain outstanding.
 
 This work is an incremental security correction for M13 repository intelligence and issue #86. It does not complete persistent indexing, deletion propagation, multilingual indexing, tenant-scoped retrieval, or authenticated UI provenance. Production remains NO-GO.
+
+
+## NEXUS implementation classification correction — 2026-12-24
+
+PRs #237, #238, #240 and #241 are closed as merged; exact-head API CI, Security Scanning and (where present) API Container Build passed when queried. These deliver approved test-engineer specialist execution, isolated worker execution, reviewer access to bounded same-task/same-snapshot execution evidence, and governed Anthropic tool calling. PR #219 is also merged and propagates client disconnect cancellation into streaming provider calls with bounded timeouts. Accordingly M28 is now classified **Partial**, not Planned. The module totals are **4 foundation, 25 partial, 1 planned**; M29 remains Planned. This is not completion of issue #88: live durable approval-to-dispatch, full owner approval/apply/retest/repair acceptance, restart recovery and production worker/provider acceptance remain outstanding. NEXUS write-capable tools remain disabled until the security gate is satisfied.
