@@ -379,3 +379,20 @@ Uber's benchmark replays 1,075 merged pull-request tasks across three internal r
 Source: https://www.uber.com/af/en/blog/uber-swe-benchmark/
 
 **ODEI implication:** build an ODEI-owned benchmark from accepted repository changes, with sandboxed replay, build and hidden-test verification, security checks, latency and cost per accepted task. Do not select model providers from generic leaderboards alone.
+
+
+### MCP tool-definition integrity — OWASP MCP Security Cheat Sheet (current guidance)
+
+OWASP's current MCP guidance treats the complete tool definition as security-sensitive, not just the input schema. Tool descriptions and metadata can carry prompt-injection instructions or change how a host interprets a tool; schema, output schema and annotations should be reviewed and pinned, with re-consent/review when they change. Runtime authorization must still be enforced independently of the model.
+
+Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+**ODEI implementation decision:** pin a canonical digest of the complete server-returned tool definition (including description, input schema, output schema and annotations) when the tool is exposed to NEXUS, and re-fetch and compare it immediately before dispatch. Reject drift before invoking the remote tool. This supplements, but does not replace, operator-owned allowlists, tenant/project scope checks, egress controls and explicit authorization.
+
+### Least-agency principle and untrusted repository instructions — OWASP DevSecOps Agent/MCP Guidance
+
+OWASP's agent/MCP development guidance emphasizes giving agents only the autonomy and access required for the current task, restricting network egress, treating repository instruction files and tool outputs as untrusted, and reviewing agent configuration under code ownership.
+
+Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI implementation decision:** keep execution permissions outside model-controlled context; protect project instruction files with review/ownership controls; make network egress an explicit sandbox policy; and retain provenance when retrieved text enters NEXUS context.
