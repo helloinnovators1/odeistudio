@@ -566,3 +566,14 @@ This is a complete exact-head workflow pass for PR #390. PR #390 remains open an
 
 ### Current documentation evidence refresh
 The live engineering ledger records exact-head results for PR #390. The module catalogue remains 4 foundational, 25 partial and 1 planned; this classification is not a production-readiness claim. Production MongoDB, credential rotation, API/ODID/worker provisioning and the NEXUS approval-to-write execution gate remain separate release blockers.
+
+
+## Follow-up exact-head workflow audit — 2026-12-24 (session refresh)
+
+- PR #371 head `000a4a2062e7dbd624881970dd6e338945831770`: GitHub now reports mergeable=true (previously false). Security Scanning completed successfully (5/5 jobs). API CI remains in progress at audit time: Ubuntu 3.12 passed; Windows 3.10/3.12, MongoDB integration and browser E2E were still running. Desktop Release remained in progress/queued: Linux packaging passed; Windows native PTY rebuild was still running; macOS packaging was queued. PR remains Draft/open/unmerged. Do not infer complete validation from partial jobs.
+- PR #354 head `7385d8096e167e067f2475a3d52fa7b577e8a13d`: API CI completed successfully (8/8 jobs, including MongoDB replica-set integration, Windows and Ubuntu test matrix, desktop IPC security and browser E2E); Security Scanning completed successfully (5/5). PR remains Draft/open/unmerged and stacked on the desktop/dependency branch.
+- PR #390 head `cc194947c9e52e002efbc8363c0cafd522b950f2`: previously recorded exact-head API CI 8/8, Security Scanning 5/5 and API Container Build passed. PR remains Draft/open/unmerged.
+- Issue #87 acceptance remains open: durable multi-file Companion transaction journal, before-images, atomic apply/rollback, crash recovery and cross-platform fault-injection acceptance.
+- Issue #86 acceptance remains open: project-scoped multilingual indexing, incremental updates, dependency graph, deletion propagation, tenant-safe persistence, retrieval quality/provenance and authenticated UI journey.
+
+This update records workflow evidence and open acceptance boundaries only. It does not claim production readiness, merge, deployment or completion of either issue.
