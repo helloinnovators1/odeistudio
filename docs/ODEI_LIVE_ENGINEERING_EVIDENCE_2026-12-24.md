@@ -505,3 +505,10 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 
 ### Interpretation
 These are feature-branch facts, not merged-mainline or production acceptance. A check result applies only to the exact SHA that was tested. The code and documentation branches have subsequent commits that require their own exact-head checks.
+
+
+### PR #390 follow-up — interrupted directory iteration
+- Added a regression where directory enumeration yields an initial file entry and then raises `PermissionError` during iterator consumption.
+- The test asserts that the incomplete scan raises `RepositoryIndexError` and publishes no index revision, file metadata or searchable content.
+- Commit: `fca56e47f0c43121cf72ac07d1fc859a52641e50`.
+- Latest PR head at refresh: `fca56e47f0c43121cf72ac07d1fc859a52641e50`. Workflow lookup had not returned runs yet; exact-head validation is outstanding.
