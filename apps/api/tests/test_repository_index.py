@@ -301,3 +301,33 @@ def test_rejects_workspace_root_with_windows_reparse_point_ancestor_on_all_platf
         match="cannot contain a symbolic link or reparse point",
     ):
         RepositoryIndex(linked_parent / "workspace")
+
+
+@pytest.mark.parametrize(
+    ("replacement", "query"),
+    [
+        ('token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"\\n', "previously indexed public marker"),
+        ("binary\\x00replacement", "previously indexed public marker"),
+    ],
+    ids=["newly-detected-secret", "newly-binary-content"],
+)
+def test_incremental_update_evicts_content_that_becomes_excluded(tmp_path, replacement, query):
+    """Previously indexed text must disappear when a file later becomes excluded."""
+    target = tmp_path / "tracked.txt"
+    target.write_text("previously indexed public marker", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path)
+    first = index.rebuild_or_update()
+    assert first.indexed == 1
+    assert index.search(query)
+
+    if "\\x00" in replacement:
+        target.write_bytes(replacement.encode("utf-8"))
+    else:
+        target.write_text(replacement, encoding="utf-8")
+
+    second = index.rebuild_or_update()
+
+    assert second.removed == 1
+    assert index.search(query) == []
+    assert index.file_provenance("tracked.txt") is None
