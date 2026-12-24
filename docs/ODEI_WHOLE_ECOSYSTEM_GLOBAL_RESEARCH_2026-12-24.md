@@ -638,3 +638,32 @@ The following additional evidence should be included in the current design revie
 7. Keep multi-agent execution optional and bounded until isolated workspaces, dependency gates, fencing and conflict resolution are proven.
 
 These are research-derived design priorities. They do not establish that the corresponding modules are already implemented or accepted.
+
+
+## Additional research refresh — 2026-12-24 (repository-scale autonomy and agent security)
+
+This refresh adds current evidence on end-to-end repository generation, long-horizon continuity, multi-agent trade-offs, and operational agent security.
+
+### End-to-end and long-horizon evaluation
+
+- **E2E-SWE (September 29, 2026)** evaluates 186 complete repository-generation tasks across 11 programming languages. The reported pass@1 range across 13 evaluated models is 11.7%–67.7%, underscoring that complete repository construction remains materially harder than localized code edits. https://arxiv.org/abs/2609.38335
+- **RoadmapBench (May 15, 2026)** evaluates 115 roadmap tasks across 17 repositories and five languages. Its reported strongest result is 39.1%, supporting a separate long-horizon acceptance suite for multi-file, dependency-aware changes. https://arxiv.org/abs/2605.15846
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** emphasizes that project state accumulates: requirements, architecture and regressions from earlier work constrain later work. ODEI should persist obligations and verify prior behavior across successive changes. https://longhorizonswe.github.io/
+- **MLOps-Bench (October 16, 2026)** evaluates 212 production ML engineering tasks across 31 repositories; the best evaluated system solved 31.2% of tasks. This supports treating operational and lifecycle engineering as a separate evaluation domain, not assuming coding benchmarks predict production competence. https://arxiv.org/abs/2610.23506
+
+### Agent security and MCP governance
+
+- **OWASP AI Agent and MCP Security (2026)** recommends least agency, dedicated and short-lived agent identities, deny-by-default permissions, isolated execution, egress allowlists, pinned MCP server/tool definitions, pre-execution policy checks and human approval for irreversible operations. https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- **OWASP Secure Coding with AI** reinforces that repository content, issue/PR text, dependency metadata and MCP tool descriptions are all untrusted instruction surfaces; it recommends independent policy enforcement, sandboxing and exact tool-definition pinning. https://cheatsheet.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+- **AI coding-agent survey (2026)** cautions that multi-agent decomposition is not automatically superior. It should be used where subtasks are separable and independently verifiable, with matched measurements of success, token use, latency and coordination errors. https://link.springer.com/article/10.1007/s41019-026-00371-9
+
+### Design decisions for ODEI
+
+1. Add whole-repository generation and roadmap-evolution tasks to ODEI's internal evaluation suite, alongside bug-fix and terminal benchmarks.
+2. Track pass@1 and repeated-trial reliability, regression rate, requirement retention, cost, latency, tool actions and recovery success; publish denominators and task provenance.
+3. Use deterministic authorization and connection-time network enforcement as the final security boundary. Model-based reviewers are supplemental, not authoritative.
+4. Give each agent a scoped identity and short-lived credentials; isolate execution and default-deny egress.
+5. Treat MCP endpoint validation as defense in depth. Hostname canonicalization alone does not prevent DNS rebinding or a public hostname resolving to a private destination.
+6. Use multi-agent execution only behind isolated workspaces, dependency gates, worker fencing, bounded budgets and independently verifiable deliverables.
+
+These sources inform the research and acceptance design. They are not evidence that ODEI has implemented or passed the corresponding capabilities.
