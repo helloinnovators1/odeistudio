@@ -436,3 +436,25 @@ def test_directory_enumeration_budget_bounds_empty_directory_trees(tmp_path):
 
     assert repository_index.revision == 0
     assert repository_index.iter_files() == ()
+
+
+def test_directory_enumeration_errors_fail_closed_without_publishing_partial_index(
+    tmp_path, monkeypatch,
+):
+    import os
+
+    repository_index = RepositoryIndex(tmp_path)
+    original_scandir = os.scandir
+
+    def denied_scandir(path):
+        if os.path.abspath(os.fspath(path)) == os.path.abspath(os.fspath(tmp_path)):
+            raise PermissionError("directory access denied")
+        return original_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied_scandir)
+
+    with pytest.raises(RepositoryIndexError, match="completely enumerated"):
+        repository_index.rebuild_or_update()
+
+    assert repository_index.revision == 0
+    assert repository_index.iter_files() == ()
