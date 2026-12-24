@@ -1012,3 +1012,39 @@ def test_prepare_rejects_lone_surrogate_in_manifest_path_before_persistence(tmp_
         journal.prepare(root_key, [patch], ["before"])
 
     assert journal.pending(root_key) == []
+
+@pytest.mark.parametrize(
+    "corrupt_manifest",
+    [
+        '[{"patch":{"path":"main.py","path":"other.py","operation":"update",'
+        '"base_sha256":"' + hashlib.sha256(b"before").hexdigest() + '",'
+        '"result_sha256":"' + hashlib.sha256(b"after").hexdigest() + '",'
+        '"content":"after"},"before":"before"}]',
+        '[{"patch":{"path":"main.py","operation":"update",'
+        '"base_sha256":"' + hashlib.sha256(b"before").hexdigest() + '",'
+        '"result_sha256":"' + hashlib.sha256(b"after").hexdigest() + '",'
+        '"content":"after","extra":NaN},"before":"before"}]',
+        '[{"patch":{"path":"main.py","operation":"update",'
+        '"base_sha256":"' + hashlib.sha256(b"before").hexdigest() + '",'
+        '"result_sha256":"' + hashlib.sha256(b"after").hexdigest() + '",'
+        '"content":"after"},"before":"before","extra":Infinity}]',
+    ],
+)
+def test_pending_rejects_ambiguous_or_nonstandard_json_manifests(
+    tmp_path, corrupt_manifest,
+):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "8" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (corrupt_manifest, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
