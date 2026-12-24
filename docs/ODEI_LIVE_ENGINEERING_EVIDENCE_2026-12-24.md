@@ -331,3 +331,23 @@ Latest head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
 - The expected outcome is that the escaping path is skipped and its stale indexed content removed, while the unaffected file remains indexed and searchable.
 - Exact-head API CI, Security Scanning and API Container Build are currently pending/queued. No pass is claimed.
 - PR #385 remains draft/open/unmerged and still does not claim race-free descriptor-relative Windows traversal.
+
+
+### Research refresh — latest benchmark and security sources
+
+The whole-ecosystem research catalogue now includes:
+- ProgramBench Pro (23 Dec 2026): black-box rebuilding of mature applications and the gap between agent self-report and independent acceptance — https://arxiv.org/abs/2612.33947
+- CORE-Bench: code understanding, issue-to-edit localization and context retrieval — https://aclanthology.org/2026.emnlp-main.1604/
+- FeatureLoop: evolving requirements in persistent coding workspaces — https://arxiv.org/abs/2610.35488
+- Current OWASP AI Agent and MCP security guidance — https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html and https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+These are research inputs and new evaluation requirements, not claims that the relevant ODEI features are complete.
+
+### PR #385 — scan-continuity test update
+
+Latest head: \`d5e82c0cc69356a2694a208dcca68109d128ba85\`.
+- The post-discovery path-escape regression now verifies that unaffected files remain indexed and searchable while the escaped path is skipped and stale content is evicted.
+- API Container Build run \`51594825417\`: one job created and queued.
+- Security Scanning run \`51594825409\`: pending; no jobs returned.
+- API CI run \`51594825545\`: pending; no jobs returned.
+- No exact-head pass is claimed. PR #385 remains draft/open/unmerged.
