@@ -887,3 +887,29 @@ The following primary or research-hosted sources were checked during this refres
 6. Record benchmark version, task split, model, harness, budgets and test-oracle provenance for reproducible ODEI evaluations.
 
 These are research-informed requirements, not claims that the corresponding ODEI capabilities are already implemented.
+
+## Security and evaluation source refresh — 24 December 2026
+
+The following current references were checked against their primary pages:
+
+- **OWASP AI Agent Security Cheat Sheet:** recommends least privilege, policy outside agent-controlled project files, approval bound to exact action scope, short-lived authorization artifacts, replay protection, separate decision and execution, and fail-closed enforcement. ODEI implication: the approval store and policy boundary must remain outside model control; task-level authorization must bind actor, tool, resource and normalized arguments. https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- **OWASP MCP Security Cheat Sheet:** recommends explicit consent for sensitive operations, complete parameter previews, execution-time authorization, input/output validation, tool-definition pinning and centralized invocation audit. ODEI implication: MCP grant state and tool identity need to be checked at dispatch, not only at connection or discovery. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- **HarnessSecurity-Bench (October 2026):** tests whether coding-agent harness protections actually constrain attack paths while preserving legitimate task utility. Its reported experiments show auto-approval can increase attack success, and that allow/deny controls must be evaluated against alternative paths. ODEI implication: acceptance tests must exercise bypass paths and measure both security impact and legitimate task completion. https://arxiv.org/abs/2610.07639
+- **NL2Repo-Bench (ICML 2026):** measures complete repository generation from a requirements document and empty workspace; it reports persistent difficulty with global coherence, cross-file dependencies and premature stopping. ODEI implication: evaluate complete deliverables and long-running plans, not just patch-level tasks. https://proceedings.mlr.press/v306/ding26j.html
+- **E2E-SWE (September 2026):** uses implementation-independent specifications and hidden tests for complete repositories across 11 languages. ODEI implication: retain held-out acceptance tests that are not derived from the candidate implementation. https://arxiv.org/abs/2609.38335
+- **RoadmapBench (May 2026):** evaluates multi-target repository upgrades across multiple files and languages. ODEI implication: measure completion across a sequence of coordinated changes and preserve accepted behavior across revisions. https://arxiv.org/abs/2605.15846
+- **From Tasks to Projects (December 2026):** distinguishes whether future work starts from agent-produced state and whether previously accepted behavior is rechecked. ODEI implication: keep an obligation ledger and report retained functionality as well as active requirement conformance. https://arxiv.org/abs/2612.21569
+
+### Required ODEI evaluation dimensions
+
+Every significant autonomous workflow should report distinct outcomes for:
+1. Functional task completion.
+2. Previously accepted behavior retained.
+3. Active requirement conformance.
+4. Security policy adherence and attack-path resistance.
+5. Tenant and identity isolation.
+6. Crash/restart recovery and idempotency.
+7. Latency, token use and infrastructure cost.
+8. Independent verifier provenance.
+
+A high functional score must never compensate for a failed security, tenant-isolation or recovery gate.
