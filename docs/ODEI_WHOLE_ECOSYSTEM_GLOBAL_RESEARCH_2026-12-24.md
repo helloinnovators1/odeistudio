@@ -604,3 +604,37 @@ Sources:
 A discovered MCP JSON schema is not sufficient if the gateway silently drops optional properties or ignores unsupported keywords. ODEI must either implement a schema keyword's semantics completely or reject that schema; it must retain all supported properties and validate exact keys, required values, types, bounds and enums immediately before network dispatch.
 
 **Implementation follow-up:** PR #379 now contains a patch to retain optional primitive properties, reject unsupported schema keywords and validate arguments against the pinned discovered schema before dispatch. Its new push workflows are pending at the time this document was updated. This is not a claim of passing tests or complete MCP network security; DNS rebinding and connection-time destination enforcement remain separate requirements.
+
+
+## Research refresh — 2026-12-24
+
+The following additional evidence should be included in the current design review. These sources complement, rather than replace, the 25-domain research map above.
+
+### Repository-scale planning and long-horizon continuity
+
+- **RoadmapBench** evaluates roadmap-driven software engineering across 115 tasks, 17 repositories and five programming languages. Its results reinforce that multi-file project changes remain difficult and that repository-scale autonomy should be measured separately from isolated coding tasks. https://arxiv.org/abs/2605.15846
+- **Long-Horizon Software Engineering Agents** highlights the difficulty of building reliably on prior agent work. Retaining conversation history is not enough; systems must preserve requirements, functionality and project obligations. https://longhorizonswe.github.io/
+- **SecureVibeBench (ACL 2026)** evaluates secure and functionally correct C/C++ changes together, demonstrating why security cannot be inferred from functional test success. https://aclanthology.org/2026.acl-long.1107/
+
+### Agent and MCP security
+
+- The 2026 focused code-agent security survey synthesizes 82 studies and describes attack chains spanning tools, memory and software supply chains. ODEI should model these as connected trust boundaries rather than isolated prompt-injection cases. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- OWASP Agent Security guidance supports least agency, deny-by-default dispatch, explicit approvals for elevated operations, and auditable execution. https://cheatsheet.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- OWASP MCP Security guidance emphasizes MCP-specific trust boundaries, consent, authorization and transport risks. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+### Runtime oversight and harness evaluation
+
+- Google DeepMind's stateful security oversight work motivates layered runtime checks: deterministic policy enforcement, checks against the live environment, persistent session security state and selective escalation to model-based analysis. ODEI should use model review as a supplement to deterministic authorization, never as a replacement. https://deepmind.google/documents/63/SecurityOversightAgent.pdf
+- **Doc2Harness** shows that coding-agent harnesses themselves need black-box evaluation with observable side effects and positive controls. ODEI should independently test model requests, tool dispatch, filesystem effects, process exit status and output. https://www.geyuyao.com/doc2harness/
+
+### Engineering implications
+
+1. Maintain a persistent project-obligation ledger covering accepted requirements, architectural decisions, regression obligations and unresolved risks.
+2. Use separate functional, security, compatibility and recovery verifiers; agent-authored tests alone are insufficient.
+3. Enforce authorization at the final side-effect boundary, binding actor, tenant, project, conversation, task/run, tool identity and canonical argument digest.
+4. Persist recovery state and reconcile ambiguous side effects; never blindly replay an operation whose completion is uncertain.
+5. Pin and verify MCP server identity and schema, constrain network egress at connection time, and support immediate grant revocation.
+6. Evaluate model routing with representative ODEI tasks and publish quality, latency, cost and security trade-offs.
+7. Keep multi-agent execution optional and bounded until isolated workspaces, dependency gates, fencing and conflict resolution are proven.
+
+These are research-derived design priorities. They do not establish that the corresponding modules are already implemented or accepted.
