@@ -396,3 +396,17 @@ OWASP's agent/MCP development guidance emphasizes giving agents only the autonom
 Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
 
 **ODEI implementation decision:** keep execution permissions outside model-controlled context; protect project instruction files with review/ownership controls; make network egress an explicit sandbox policy; and retain provenance when retrieved text enters NEXUS context.
+
+
+### MCP execution consent and runtime trust — OWASP MCP Security Cheat Sheet refresh, 24 December 2026
+
+The current OWASP MCP guidance explicitly distinguishes tool availability from consent to invoke a tool. It recommends explicit confirmation for destructive, financial and data-sharing actions; execution-time authorization outside the model; complete tool-definition pinning; input/output validation; per-hop SSRF controls; and treating tool results as untrusted data. Tool annotations such as `readOnlyHint` are hints, not authorization or proof of behavior.
+
+Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+**ODEI implications:**
+- Keep operator-owned capability grants and execution-time checks outside model-controlled context.
+- Continue pinning the complete tool definition, but do not treat the digest as proof that server implementation or behavior is trustworthy.
+- Keep MCP outputs explicitly labeled as untrusted data and minimize/validate returned fields.
+- Require a separate user-confirmed approval for sensitive side effects; a general instruction to autonomously edit the repository is not a blanket authorization for unrelated data disclosure, financial actions or irreversible external operations.
+- Enforce SSRF protections at every redirect/connection hop and at the deployment egress boundary.
