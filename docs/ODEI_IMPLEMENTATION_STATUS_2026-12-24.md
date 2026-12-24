@@ -325,3 +325,18 @@ The default-branch `docs/IMPLEMENTATION_STATUS.md` still reports the 2026-12-03 
 PR #376's durable approval store remains a persistence/recovery foundation, not proof of enforcement in the live model-tool dispatch path. Its current patch omits conversation binding and uses fake Mongo collection/session tests for core store behavior. PR #377's Mongo integration test can skip when `MONGODB_TEST_URI` is absent. No write-capable NEXUS tools may be enabled until the actual dispatch bridge, server-derived conversation binding, real replica-set one-winner concurrency, crash/restart reconciliation and independent verification are demonstrated.
 
 No merge, deployment, production database mutation, secret rotation or production acceptance was performed in this refresh.
+
+
+## Runtime remediation patch — governed schema keyword enforcement
+
+A focused code change was committed to the existing PR #379 head branch `fix/nexus-recursive-tool-schema-validation-20261223`:
+
+- Service commit: `7b7faa65013e18b10fd5ffb0108c1d46da95816e`.
+- Regression-test commit: `7f705b2f7b83f72e412a45827110c3059fad5da8`.
+- Changed `apps/api/odei_api/services/governed_tool_registry.py` and `apps/api/tests/test_governed_tool_registry.py`.
+- Added per-type keyword allowlists, root-schema keyword rejection, bounded non-empty enum validation, enum type compatibility and duplicate rejection.
+- Added registration-time tests for unsupported root, nested object, array-item and scalar keywords, and invalid enum values.
+
+This is a proposed fix on an unmerged PR branch, not a verified passing change. The connector returned no workflow runs for exact head `7f705b2f7b83f72e412a45827110c3059fad5da8`; tests have not been run in this session. Review for compatibility with all registered tool schemas and execute the full API/security suite before merge.
+
+This patch does not fix durable approval-to-live-dispatch integration, conversation binding, MongoDB replica-set concurrency or production readiness.
