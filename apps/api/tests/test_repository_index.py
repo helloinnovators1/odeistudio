@@ -303,11 +303,12 @@ def test_rejects_workspace_root_with_windows_reparse_point_ancestor_on_all_platf
         RepositoryIndex(linked_parent / "workspace")
 
 
+
 @pytest.mark.parametrize(
     ("replacement", "query"),
     [
-        ('token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"\\n', "previously indexed public marker"),
-        ("binary\\x00replacement", "previously indexed public marker"),
+        ('token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"\n', "previously indexed public marker"),
+        (b"binary\x00replacement", "previously indexed public marker"),
     ],
     ids=["newly-detected-secret", "newly-binary-content"],
 )
@@ -321,8 +322,8 @@ def test_incremental_update_evicts_content_that_becomes_excluded(tmp_path, repla
     assert first.indexed == 1
     assert index.search(query)
 
-    if "\\x00" in replacement:
-        target.write_bytes(replacement.encode("utf-8"))
+    if isinstance(replacement, bytes):
+        target.write_bytes(replacement)
     else:
         target.write_text(replacement, encoding="utf-8")
 
