@@ -309,6 +309,7 @@ class McpGateway:
         try:
             with self._client.stream(
                 "POST", server.endpoint, headers=self._headers(server), json=payload,
+                follow_redirects=False,
             ) as response:
                 if response.status_code not in {200, 202, 204}:
                     raise McpGatewayError("MCP server rejected initialization")
