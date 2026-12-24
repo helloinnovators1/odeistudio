@@ -436,3 +436,13 @@ All PRs above remain open and unmerged. Workflow state is a snapshot; pending an
 - Added a regression test proving a lone-surrogate path is rejected before a pending transaction is persisted. The test fixture was reviewed and corrected to contain a single Python Unicode escape, which constructs the actual unpaired surrogate at runtime.
 - Source commit: `68681330c7985085e75e05adf952399ac06c3135`; regression fixture commits: `7704a2c2387ce9f0a6d8efa0e84b52e9b01b90da` and `962ca7cd6258334dd885053e8f5fd1eb21d0e069` on PR #380.
 - The latest PR #380 head is `962ca7cd6258334dd885053e8f5fd1eb21d0e069`. No workflow runs were returned for this exact head at the latest poll. Implementation and test are committed but not CI-verified; no local test execution is claimed.
+
+
+### Latest exact-head workflow poll and research refresh — 2026-12-24
+
+- PR #380 latest head `962ca7cd6258334dd885053e8f5fd1eb21d0e069`: API CI run `51596902579` pending, API Container Build `51596902321` pending, Security Scanning `51596902395` queued. Attempt to fetch job details failed at the connector layer; no job-level conclusion is available. The latest code/test remain unverified.
+- PR #383 exact head `ff6e9471fcaba0d17f55fb23cd06f9beb639bb8b`: API CI `51595604262`, Security Scanning `51595604224`, API Container Build `51595604256` completed successfully.
+- PR #385 exact head `d5e82c0cc69356a2694a208dcca68109d128ba85`: API CI `51594825545`, Security Scanning `51594825409`, API Container Build `51594825417` completed successfully.
+- PR #371 documentation branch exact head `65eb08048678f8782bfa66468762247f480e7591`: API CI `51596928781` pending, Security Scanning `51596928797` pending, Desktop Release `51596928858` queued.
+- Research document refresh committed separately as `4ea96347289d681739ebe6fa9563c6ba12d21fbd`; adds current Vals Index, INTELLECT-4, code-agent security survey, DeepMind stateful oversight and framework-evaluation findings. These sources inform design, not implementation status.
+- No PR merged, production traffic changed, or NEXUS write-capable tools enabled.
