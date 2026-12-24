@@ -388,3 +388,27 @@ def test_incremental_update_skips_path_that_resolves_outside_root_after_discover
 def test_constructor_rejects_non_integer_or_boolean_resource_limits(tmp_path, limits):
     with pytest.raises(ValueError, match="outside the supported range"):
         RepositoryIndex(tmp_path, **limits)
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_files": True},
+        {"max_file_bytes": False},
+        {"max_total_bytes": True},
+        {"max_files": 1.5},
+        {"max_file_bytes": "1024"},
+        {"max_total_bytes": None},
+    ],
+)
+def test_invalid_resource_limits_are_rejected_before_workspace_access(
+    tmp_path, monkeypatch, limits,
+):
+    from pathlib import Path
+
+    def unexpected_lstat(_path):
+        raise AssertionError("workspace filesystem must not be inspected")
+
+    monkeypatch.setattr(Path, "lstat", unexpected_lstat)
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path / "not-created", **limits)
