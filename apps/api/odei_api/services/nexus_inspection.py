@@ -316,6 +316,7 @@ async def inspect_attached_project_excerpts(
             mode=payload.mode,
             organization_id=organization_id,
             project_id=project_id,
+            conversation_id=conversation_id,
             actor_issuer=principal.issuer,
             actor_subject=principal.subject,
             audit_sink=persist_audit_event,
