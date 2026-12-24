@@ -124,6 +124,10 @@ def test_mcp_gateway_rejects_schema_changes_between_discovery_and_call():
 @pytest.mark.parametrize("endpoint", [
     "http://mcp.example.com/mcp",
     "https://localhost/mcp",
+    "https://localhost./mcp",
+    "https://localhost.localdomain./mcp",
+    "https://service.local./mcp",
+    "https://service.internal./mcp",
     "https://127.0.0.1/mcp",
     "https://10.0.0.4/mcp",
     "https://mcp.example.com/mcp?token=secret",
@@ -133,7 +137,8 @@ def test_mcp_configuration_rejects_insecure_endpoints(endpoint):
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
-        "read_only_tools": ["search_docs"],
+            "read_only_tools": ["search_docs"],
+            "scopes": [{"organization_id": "org-1", "project_id": "project-1"}],
         }]))
 
 
