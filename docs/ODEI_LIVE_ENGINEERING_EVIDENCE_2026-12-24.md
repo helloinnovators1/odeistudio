@@ -512,3 +512,21 @@ These are feature-branch facts, not merged-mainline or production acceptance. A 
 - The test asserts that the incomplete scan raises `RepositoryIndexError` and publishes no index revision, file metadata or searchable content.
 - Commit: `fca56e47f0c43121cf72ac07d1fc859a52641e50`.
 - Latest PR head at refresh: `fca56e47f0c43121cf72ac07d1fc859a52641e50`. Workflow lookup had not returned runs yet; exact-head validation is outstanding.
+
+
+### PR #390 follow-up — preserve last complete index on failed incremental refresh
+- Added a regression that first builds a valid index, then creates a nested directory whose enumeration fails.
+- The test asserts that the failed refresh leaves the previous revision and previously indexed file intact, while never exposing content from the incomplete new scan.
+- Commit: `cc194947c9e52e002efbc8363c0cafd522b950f2`.
+- This verifies the intended publish-at-end behavior for failed incremental scans. Exact-head CI remains required.
+
+### Expanded open pull-request portfolio snapshot
+The current GitHub open-PR search includes additional active remediation beyond the previously highlighted PRs:
+- Repository indexing/filesystem safety: #382, #384, #385, #387, #388, #390 and TypeScript indexing #354.
+- NEXUS approvals and lifecycle: #357, #359, #363, #364, #369, #375, #376, #377, #378 and #379.
+- MCP governance and endpoint security: #360, #361, #362, #370 and #383.
+- Companion recovery and journal safety: #380, #386 and earlier journal/lease work.
+- Global typography: #314 and #315.
+- MAC/MAD, desktop, ODID and release work: #317–#328 and related feature PRs.
+- Documentation and roadmap: #351, #353, #355, #367 and #371.
+This search is a point-in-time open-PR snapshot, not a declaration that every listed branch is current, mergeable, or validated. Each must be assessed against its own head SHA and acceptance evidence.
