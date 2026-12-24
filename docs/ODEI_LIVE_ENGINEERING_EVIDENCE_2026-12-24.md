@@ -28,6 +28,17 @@
 - PR state: open, draft, unmerged, mergeable at metadata refresh.
 - Scope limitation: IDNA/trailing-dot canonicalization closes a static hostname denylist bypass only. It does not pin DNS resolution at connection time, prevent DNS rebinding, validate every redirect destination at the socket boundary, or replace deployment egress restrictions. No write-capable MCP tools are enabled.
 
+### PR #384 — Python repository-index workspace-root ancestor guard
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/384
+- Head: `a496eeae6c809551e609e7267132bb01513ded37`
+- Change: reject symbolic links and Windows reparse points in each lexical component of the Python indexer's supplied workspace root; add a regression test for a symlinked parent.
+- API CI run `51585031263`: queued/running at the latest poll; desktop-security and production-smoke jobs passed, MongoDB integration and Windows Python 3.10 were running, remaining jobs queued.
+- Security Scanning run `51585031293`: queued at the latest poll.
+- API Container Build run `51585031320`: in progress at the latest poll.
+- PR state: open, draft, unmerged, mergeable at metadata refresh.
+- Scope limitation: component-wise lstat checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior requires exact-head CI and platform review.
+
 ## Current module classification
 
 The working logical inventory remains 30 modules: 4 implemented foundations, 24 partial modules and 2 planned modules. Foundation classifications are not production-readiness claims. Open PRs are not counted as merged implementation.
