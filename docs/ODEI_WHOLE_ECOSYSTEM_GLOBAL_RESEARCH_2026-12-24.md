@@ -491,3 +491,31 @@ Sources:
 6. Model routing: compare task-level quality, security, cost and latency on ODEI's workload rather than provider marketing metrics.
 7. Multimodal specification: bind screenshots, diagrams, voice and video to explicit project/task context and preserve source provenance; quarantine uploads before model dispatch.
 8. Evaluation discipline: publish per-task outcomes, verifier design, confidence intervals, failure classes and cost; avoid single headline pass rates.
+
+
+## Research refresh — 24 December 2026: stateful security oversight and benchmark comparability
+
+### Stateful, layered oversight for long-running coding agents
+
+Google DeepMind's 16 December 2026 paper, *A stateful neuro-symbolic security oversight agent for autonomous coding agents*, describes a layered runtime monitor: deterministic rules for routine calls, live environment checks for URLs/packages/host files, targeted LLM escalation for unresolved semantic cases, and session-persistent state tracking dataflow, host mutations, intent and attempted bypasses. The paper reports low review friction in its evaluated deployment and improved resistance to adaptive attacks. These are the authors' reported results, not a guarantee that the approach transfers unchanged to ODEI.
+
+Source: https://deepmind.google/documents/63/SecurityOversightAgent.pdf
+
+**ODEI implementation implications:**
+1. Add a session-scoped security evidence record to the NEXUS execution lifecycle: principal, project, tool/action, input provenance, destination, approval decision, observed side effects and terminal evidence.
+2. Keep deterministic policy checks outside the model's control. The model must not be able to edit, suppress or reinterpret its own enforcement state.
+3. Preserve security-relevant state across conversation compaction, worker restart and continuation resume; bind it to the same organization, project, conversation, issuer, subject and run.
+4. Verify destinations and packages at the point of use, not only when configuration is parsed. DNS resolution, redirects, proxy routing and injected clients must not bypass egress policy.
+5. Escalate ambiguous semantic authorization questions, but never use an LLM decision to override hard tenant, identity, destination or capability constraints.
+
+### Long-horizon benchmark interpretation
+
+RoadmapBench evaluates 115 multi-target repository upgrade tasks across 17 repositories and five languages, with a median change size of roughly 3,700 lines across 51 files. Its reported best result of 39.1% illustrates why single-issue bug-fix benchmarks are insufficient proxies for autonomous roadmap delivery.
+
+Source: https://arxiv.org/abs/2605.15846
+
+The OpenHands Software Agent SDK paper likewise emphasizes durable state, sandboxed execution, lifecycle control and interface portability as production foundations, rather than treating the model alone as the agent system.
+
+Source: https://proceedings.mlsys.org/paper_files/paper/2026/file/8ae9cf363ea625161f885b798c1f1f78-Paper-Conference.pdf
+
+**ODEI evaluation policy:** maintain separate scores for task completion, regression rate, security-policy violations, recovery after interruption, independent verifier coverage, cost and human review effort. Do not compare model leaderboards as if they were controlled comparisons unless tasks, harnesses, budgets and verifiers match.
