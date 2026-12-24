@@ -413,3 +413,15 @@ This refresh adds recent benchmark and security findings to the 25-domain resear
 ### Research completeness boundary
 
 The 25-domain catalogue is the ecosystem's research taxonomy, not a claim that every vendor, model, benchmark or open-source project has been exhaustively tested. Before selecting or replacing providers, evaluate model quality, latency, cost, data residency, tool-call reliability, context limits, and task-specific outcomes against ODEI's own workloads. Benchmarks are signals, not proof of production capability.
+
+
+## Exact-head CI refresh — 2026-12-24
+
+- PR #379 exact head `7f705b2f7b83f72e412a45827110c3059fad5da8`: API CI run 11812, Security Scanning run 13390, and API Container Build run 3650 have all completed successfully. This is positive evidence for that exact schema-validation branch head; it does not establish compatibility with every future merge base or prove the separate durable-approval live-dispatch gate.
+- PR #376 exact head `a538bcd15777e9b46b70c8c37c67f0b776df4a29`: no pull-request workflow runs were returned at refresh time. The conversation-binding patch is therefore still not CI-verified.
+- The documentation branch has advanced with the research refresh commit `b7a5c336a69c5dd6adfdd3efd04758be505b6c6b`; no workflow runs were returned for that exact documentation commit at refresh time.
+- PR #376 and #379 remain open and draft. No merge or deployment was performed.
+
+### Additional integration warning
+
+The governed registry's existing `ToolApproval` object and constructor still express organization/project/actor/tool/argument binding without a conversation field. The durable store now requires conversation binding, but the two abstractions are not yet proven to be connected. Do not treat the store-level conversation fix as end-to-end conversation binding until the dispatcher and trusted API/UI approval issuance both pass the same conversation ID from authenticated server state.
