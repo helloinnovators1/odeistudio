@@ -1559,3 +1559,24 @@ These are research requirements, not claims that the corresponding modules are a
 - Added a regression creating 20,001 empty child directories and asserting the indexer rejects the workspace on the entry budget.
 - Exact-head API CI run `51606642250` and Security Scanning run `51606642282` were queued at inspection. No pass is claimed.
 - This bounds directory-entry enumeration and recursion depth, but does not make path-based directory opens race-free against concurrent filesystem mutation. The indexer remains an offline primitive and not a tenant authorization boundary or complete persistent repository-intelligence service.
+
+
+## Global research refresh and exact-head validation — 2026-12-24
+
+### Research refresh
+
+- A 2026 survey of AI coding agents identifies long-horizon persistent state, agent interoperability, repository context, and evaluation limitations as open engineering directions: https://link.springer.com/article/10.1007/s41019-026-00371-9
+- E2E-SWE evaluates 186 whole-repository generation tasks across 11 languages; reported pass@1 ranges from 11.7% to 67.7% across evaluated models, reinforcing the need for independent hidden acceptance tests: https://arxiv.org/abs/2609.38335
+- RoadmapBench evaluates 115 long-horizon upgrade tasks across 17 repositories and five languages; its reported strongest configuration resolves 39.1%, underscoring the gap between issue-level fixes and multi-file roadmap work: https://arxiv.org/abs/2605.15846
+- SWE-Marathon evaluates 20 multi-hour software engineering tasks and combines tests with audit scripts, parity and performance gates; its authors report the strongest evaluated configuration below 30% pass@1: https://www.swe-marathon.org/swe-marathon-paper.pdf
+- A November 2026 code-agent security survey analyzes 82 studies and describes attack chains across tools, memory and supply chain: https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- SecRepoBench evaluates secure code completion across 318 tasks in 27 C/C++ repositories and 15 CWE categories: https://obj.umiacs.umd.edu/secrepobench/2504.21205v3.pdf
+- Engineering implication: ODEI acceptance must combine functional tests, security tests, provenance, bounded resource use, and long-horizon recovery; a single test suite or model-generated evidence is insufficient.
+
+### Exact-head CI refresh
+
+- PR #388 head `6334b1bc956f8a1020b468994ecfefd0d2e17d40`: API CI run `51606247563` completed with all eight jobs successful; Security Scanning run `51606247664` completed with all five jobs successful; API Container Build `51606247886` passed.
+- PR #390 head `a7e84de6f1cdf143c26a15cfac567de7a64efe57`: API Container Build `51606230299` passed. API CI run `51606230273` still had queued jobs at inspection; Security run `51606230275` still had a queued web dependency audit. Not yet a complete green result.
+- PR #354 head `7385d8096e167e067f2475a3d52fa7b577e8a13d`: API CI `51606642250` queued; Security `51606642282` had some completed checks and remaining queued/in-progress jobs. Not yet a complete green result.
+- PR #371 documentation head `17ae837af5714cd76a306db34c8f2d713700127a`: API CI and Security were pending at inspection; Desktop Release packaging was in progress. No completion claim.
+- All referenced PRs remain open and unmerged. Passing CI on PR #388 does not imply merge or production readiness.
