@@ -50,7 +50,7 @@
 - PR base is stacked on PR #365 (`fix/nexus-and-dependency-audit-20261222`) so the dependency remediation is included in the validation base. PR #365 remains open/unmerged; #384 must be revalidated after the dependency branch lands on main.
 - The previous #384 API CI run `51585031263` completed successfully on the old main-based merge ref; its Security Scanning run `51585031293` failed the web dependency audit because main still resolved vulnerable DOMPurify `<=3.4.18` through Monaco. This is the known reason for stacking on #365, which updates DOMPurify to `3.5.1`.
 - Previous container run `51585031320`: success.
-- Latest exact-head API CI run `51585465447`: MongoDB integration, Ubuntu Python 3.10/3.12, Windows Python 3.12, web, desktop security and production smoke jobs passed; Windows Python 3.10 remained in progress at the latest poll. Security run `51585465511`: secret scanning and desktop dependency audit passed; Python dependency audit and web dependency audit were queued, CodeQL was in progress. Container build `51585465542` passed.
+- Latest exact-head API CI run `51585465447`: **success**. MongoDB integration, web, desktop security, production smoke and Ubuntu/Windows Python 3.10/3.12 matrix all passed. Security run `51585465511`: secret scanning and desktop dependency audit passed; Python dependency audit and web dependency audit remained queued, CodeQL was in progress. Container build `51585465542`: **success**.
 - PR state: open, draft, unmerged; mergeability was recalculating after base retarget.
 - Scope limitation: component-wise `lstat` checks do not provide race-free descriptor-relative opening of the entire root path. Windows reparse-point behavior still requires platform CI and review.
 
