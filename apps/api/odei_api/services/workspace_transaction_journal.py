@@ -263,7 +263,7 @@ class DurableWorkspaceJournal:
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
             raise ValueError("Workspace root key is invalid")
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
