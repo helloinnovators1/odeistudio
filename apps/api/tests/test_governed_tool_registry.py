@@ -255,7 +255,7 @@ def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
     calls = []
     events = []
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=events.append,
     )
@@ -295,7 +295,7 @@ def test_nested_object_and_array_arguments_are_validated_recursively():
     calls = []
     events = []
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=events.append,
     )
@@ -343,7 +343,7 @@ def test_nested_schema_violations_stop_before_audit_or_handler(invalid):
     calls = []
     events = []
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=events.append,
     )
@@ -385,7 +385,7 @@ def test_nested_schema_violations_stop_before_audit_or_handler(invalid):
 ])
 def test_incomplete_or_non_strict_nested_schemas_are_rejected_at_registration(schema):
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=lambda _: None,
     )
@@ -408,7 +408,7 @@ def test_incomplete_or_non_strict_nested_schemas_are_rejected_at_registration(sc
 ])
 def test_unsupported_schema_keywords_are_rejected_before_model_exposure(schema):
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=lambda _: None,
     )
@@ -428,7 +428,7 @@ def test_unsupported_schema_keywords_are_rejected_before_model_exposure(schema):
 ])
 def test_invalid_enum_values_are_rejected_at_registration(schema):
     registry = GovernedToolRegistry(
-        mode="agent", organization_id="org-1", project_id="project-1",
+        mode="agent", organization_id="org-1", project_id="project-1", conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=lambda _: None,
     )
