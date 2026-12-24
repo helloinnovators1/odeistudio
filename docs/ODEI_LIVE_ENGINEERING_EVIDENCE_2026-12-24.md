@@ -312,3 +312,13 @@ Latest head: \`3ac5e86fdaede33fe1c7f77d92e3564900666a88\`.
 New tests cover eviction of previously indexed content when the file becomes secret-bearing or binary. These tests are committed but not yet validated by completed exact-head CI.
 
 PRs #383 and #385 remain open, draft and unmerged. These changes do not enable NEXUS write tools or change production traffic.
+
+
+### PR #385 follow-up — post-discovery containment handling
+
+Latest head: \`5659c83f49222651c874888c176b7362d7787a68\`.
+- \`repository_index.py\` now treats a failed post-discovery workspace containment check as an excluded path, rather than allowing \`Path.relative_to\`'s \`ValueError\` to abort the full incremental scan.
+- Regression test simulates a path resolving outside the authorized root after discovery and asserts that the previous indexed record is evicted while the scan continues.
+- The PR also contains the preceding stale-content eviction tests for symlink replacement, newly detected secret content and binary content.
+- Exact-head CI, Security Scanning and API Container Build have not yet been observed for this new head. Do not claim validation until the workflows create jobs and complete.
+- This is still not race-free descriptor-relative Windows traversal. PR #385 remains draft/open/unmerged.
