@@ -553,3 +553,38 @@ Changes:
 This is a clean-mainline port of focused Companion lease hardening previously present on the older stacked PR #350 line. It is intentionally a narrow increment, not full issue #87 acceptance. At the latest check, GitHub had not yet returned workflow runs for the new PR #380 head; no CI pass is claimed. Await exact-head API CI, MongoDB integration where applicable, container and security checks before considering acceptance.
 
 Issue #87 remains open for full transaction-boundary fault injection, restart recovery, path/reparse/hard-link attacks, external-edit conflict preservation, Windows/POSIX parity, idempotent durable receipts and exact approval binding.
+
+
+## Exact-head engineering evidence refresh — 2026-12-24
+
+This refresh records only evidence observed against the exact commit. It does not promote module status based on open PRs.
+
+| PR | Exact head | Evidence observed | Status boundary |
+|---|---|---|---|
+| #381 production smoke / desktop remediation | 3b29d193dcc4ffda155d1a915ca644b0761ea81e | API CI run 51512119644 passed all 9 jobs, including production-smoke-script and MongoDB integration; Security Scanning run 51512119649 passed CodeQL, secret scanning and Web/Desktop/Python dependency audits; Desktop Release run 51512119390 passed macOS, Linux and Windows packaging. | Draft/open/unmerged. This is CI and packaging evidence only. It does not establish a healthy production deployment or change M24/M26/M30 to Built. |
+| #367 global research refresh | 906f2ca45250d6a108df91f0658419ba4f103dc8 | Security Scanning runs 51512062087 and 51512056350 passed all five jobs. | Draft/open/unmerged documentation. Research updates do not change implementation status. |
+| #380 Companion reliability | 027bb4571ce2e8ce966b429580c8f7da916856a6 | API CI, Security Scanning and API Container Build passed on this head (runs 51359231433, 51359231525 and 51359231977). | Draft/open/unmerged. Does not complete multi-file transaction and full recovery acceptance. |
+
+### Production smoke interpretation
+
+The production-smoke-script job validates the shell script and its local test contract. The scheduled Production Smoke workflow on main previously failed against the hosting root. PR #381 removes the incorrect dependency on a separate hosting-root title and checks the configured ODEI application mount instead. A live deployment acceptance run against the intended ODEI origin and mount is still required after merge.
+
+### Current open issue inventory — 2026-12-24
+
+The connected repository search returned 13 open issues. Keep each open until its acceptance contract is met:
+
+- #195 — workflow dependencies gate execution-run dispatch.
+- #87 — durable multi-file Companion transactions and crash recovery.
+- #86 — project-scoped repository indexing and code intelligence.
+- #269 — Actions runs pending with zero jobs.
+- #88 — governed NEXUS agent tool loop and automated verification/repair.
+- #175 — DOMPurify vulnerability remediation.
+- #84 — production deployment acceptance.
+- #265 — production MongoDB readiness.
+- #64 — browser end-to-end, accessibility and responsive visual regression.
+- #90 — isolated browser automation, MCP integrations and event-driven agents.
+- #89 — parallel agents, worktrees, durable jobs and resumable sessions.
+- #170 — project deletion lifecycle, Companion lease and GridFS recovery.
+- #63 — protected main with required reviews and CI/security checks.
+
+The issue list is a point-in-time repository search, not a claim that these are the only possible defects. Continue code, workflow, security, dependency, UX and operational audits. The module count remains 4 built foundations, 24 partial and 2 planned; production readiness remains NO-GO.
