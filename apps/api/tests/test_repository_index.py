@@ -269,3 +269,35 @@ def test_incremental_update_evicts_previously_indexed_file_replaced_by_symlink(t
     assert index.search("original authorized workspace marker") == []
     assert index.search("external replacement secret marker") == []
     assert index.file_provenance("tracked.txt") is None
+
+
+def test_rejects_workspace_root_with_windows_reparse_point_ancestor_on_all_platforms(
+    tmp_path, monkeypatch,
+):
+    """Root authorization must reject reparse ancestors even on non-Windows CI."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    actual_parent = tmp_path / "actual-parent"
+    actual_root = actual_parent / "workspace"
+    actual_root.mkdir(parents=True)
+    linked_parent = tmp_path / "linked-parent"
+    linked_parent.mkdir()
+    original_lstat = Path.lstat
+
+    def simulated_lstat(path):
+        info = original_lstat(path)
+        if path == linked_parent:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", simulated_lstat)
+
+    with pytest.raises(
+        RepositoryIndexError,
+        match="cannot contain a symbolic link or reparse point",
+    ):
+        RepositoryIndex(linked_parent / "workspace")
