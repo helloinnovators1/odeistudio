@@ -205,7 +205,8 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
 def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
     tmp_path, monkeypatch, entry_kind
 ):
-    """Simulate Windows reparse metadata so traversal policy is testable on POSIX CI."""
+    """Simulate Windows reparse metadata at the scandir boundary on every OS."""
+    import os
     from pathlib import Path
     from types import SimpleNamespace
 
@@ -221,18 +222,44 @@ def test_walk_skips_windows_reparse_point_entries_on_all_test_platforms(
         entry = root / "linked.txt"
         entry.write_text("must not be indexed", encoding="utf-8")
 
-    original_lstat = Path.lstat
+    original_scandir = os.scandir
 
-    def simulated_lstat(path):
-        info = original_lstat(path)
-        if path == entry:
-            return SimpleNamespace(
-                st_mode=info.st_mode,
-                st_file_attributes=0x400,
-            )
-        return info
+    class SimulatedEntry:
+        def __init__(self, item):
+            self._item = item
+            self.path = item.path
 
-    monkeypatch.setattr(Path, "lstat", simulated_lstat)
+        def stat(self, *, follow_symlinks=True):
+            info = self._item.stat(follow_symlinks=follow_symlinks)
+            if Path(self.path) == entry:
+                return SimpleNamespace(
+                    st_mode=info.st_mode,
+                    st_file_attributes=0x400,
+                )
+            return info
+
+    class SimulatedScandir:
+        def __init__(self, iterator):
+            self._iterator = iterator
+
+        def __enter__(self):
+            self._iterator.__enter__()
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self._iterator.__exit__(exc_type, exc, traceback)
+
+        def __iter__(self):
+            for item in self._iterator:
+                yield SimulatedEntry(item)
+
+    def simulated_scandir(path):
+        iterator = original_scandir(path)
+        if Path(path) == root:
+            return SimulatedScandir(iterator)
+        return iterator
+
+    monkeypatch.setattr(os, "scandir", simulated_scandir)
     index = RepositoryIndex(root)
     discovered = tuple(index._walk())
 
