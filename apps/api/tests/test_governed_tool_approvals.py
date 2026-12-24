@@ -215,3 +215,33 @@ async def test_completion_requires_the_exact_claim_id():
         status="succeeded", result_sha256="b" * 64,
     )
     assert correct["status"] == "succeeded"
+
+@pytest.mark.parametrize("approval_id", [None, 7, [], "not-an-id", "a" * 31, "A" * 32])
+@pytest.mark.parametrize("status", ["succeeded"])
+@pytest.mark.asyncio
+async def test_finish_rejects_noncanonical_approval_identifier_before_store_access(
+    approval_id, status,
+):
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="approval identifier"):
+        await store.finish(
+            approval_id=approval_id, claim_id="c" * 32,
+            organization_id="org-1", project_id="project-1",
+            status=status, result_sha256="b" * 64,
+        )
+    assert collection.rows == {}
+
+
+@pytest.mark.parametrize("status", [None, 7, True, [], {}, "pending", "CONSUMING"])
+@pytest.mark.asyncio
+async def test_finish_rejects_non_string_or_nonterminal_status_without_store_access(status):
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="final status"):
+        await store.finish(
+            approval_id="a" * 32, claim_id="c" * 32,
+            organization_id="org-1", project_id="project-1",
+            status=status, result_sha256="b" * 64,
+        )
+    assert collection.rows == {}
