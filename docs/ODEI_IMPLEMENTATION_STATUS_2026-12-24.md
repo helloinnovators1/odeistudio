@@ -579,3 +579,11 @@ Source review of the PR #376 live route confirms it constructs GovernedToolRegis
 - Quality/release: benchmark task trajectories, hidden independent verifiers, SBOM/provenance, reproducible builds, branch protection, restore and rollback drills.
 - Design system: Google Fonts and shared tokens verified across all web, IDE, NEXUS, desktop, MAC and MAD surfaces with offline fallback and accessibility.
 
+
+
+### Exact-head workflow refresh after documentation update
+
+- PR #376 exact head `a538bcd15777e9b46b70c8c37c67f0b776df4a29`: API CI 11818, API Container Build 3652 and Security Scanning 13397 all completed successfully. This validates the approval-store branch's CI, not live dispatcher integration.
+- PR #377 exact head `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324`: API CI 11730, API Container Build 3635 and Security Scanning 13248 all completed successfully; its PR evidence reports 34/34 MongoDB 7.0 replica-set integration tests.
+- PR #379 exact head `fac97e048c65159424f78d36e87bfe065af106c6`: API Container Build 3657 completed successfully; API CI 11835 and Security Scanning 13417 were still in progress at this refresh.
+- Documentation PR #371 was updated at commit `20e21a13a337907b4201dfc39e50fb2e8888d2a3`; no pull_request-triggered workflow runs were returned for that exact commit. Do not claim the documentation update is CI-verified.
