@@ -762,3 +762,42 @@ Sources:
 - https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
 
 These findings refine the 25-domain research portfolio. They are design inputs, not evidence that the corresponding ODEI modules are implemented or production-accepted.
+
+
+## Research refresh — 2026-12-24 (current benchmark and runtime-security evidence)
+
+### Benchmark selection and routing policy
+
+The Vals Index leaderboard was updated 22 December 2026 and reports a combination of coding, finance, legal and tax task benchmarks, including Terminal-Bench 4.1, Vibe Code Bench and Code Migration. It explicitly reports cost and accuracy trade-offs and uses different task subsets for some models. ODEI should therefore avoid treating a single aggregate leaderboard as a universal model ranking. Build an ODEI workload matrix with repository localization, multi-file implementation, test repair, security-sensitive changes, terminal operations, latency and per-task cost; preserve benchmark version and task subset in every comparison.
+
+Source: https://www.vals.ai/benchmarks/vals_index (updated 22 Dec 2026)
+
+### Long-horizon execution and harness dependence
+
+The INTELLECT-4 technical report describes evaluation across DeepSWE, SWE-sweep, ProgramBench and Terminal-Bench, and reports different outcomes across model/harness combinations. It also describes long-running rollouts isolated in microVM sandboxes. This reinforces two ODEI design decisions: evaluate model and harness together rather than model-only, and isolate every untrusted execution environment with explicit resource and network boundaries. Vendor-reported results should be labelled as such and independently reproduced before architecture decisions.
+
+Source: https://www.primeintellect.ai/blog/intellect-4 (published 18 Dec 2026)
+
+### Code-agent security as an end-to-end control problem
+
+A November 2026 focused survey of 82 code-agent security studies identifies attack chains spanning untrusted artifacts, shell/filesystem/MCP tools, memory and software supply chain. It proposes prevention, detection, containment and recovery as distinct control stages and reports substantial gaps in current benchmark coverage.
+
+ODEI implication: implement security controls at every lifecycle boundary, not just prompt filtering or pre-tool approval. Persist taint/provenance across context compaction, bind approvals to exact arguments and tool versions, constrain network/filesystem effects, and test recovery after a compromised or interrupted run.
+
+Source: https://www.sciencedirect.com/science/article/pii/S0950584926002776
+
+### Stateful security oversight
+
+Google DeepMind's 16 December 2026 paper describes a stateful neuro-symbolic oversight agent combining deterministic rules, environment checks and targeted semantic escalation, with session state tracking cross-turn dataflow and taint lineage. Its reported results are from its own evaluation and should not be treated as independent proof for ODEI.
+
+ODEI implication: NEXUS should maintain a separate, durable security decision record and stateful provenance ledger outside model-controlled conversation memory. Deterministic policy checks should enforce hard boundaries; ambiguous intent can be escalated, but never used to override explicit denials.
+
+Source: https://deepmind.google/documents/63/SecurityOversightAgent.pdf (16 Dec 2026)
+
+### Framework evidence
+
+A 3 December 2026 empirical study of seven code-centric agent frameworks reports moderate performance overall, with different leaders for software development and vulnerability detection and only a subset repairing about half of evaluated issues. The result argues against adopting an orchestration framework based on a single benchmark or broad product claims. ODEI should retain its MongoDB-backed task, tenancy, approval and worker architecture, while benchmarking specific capabilities and borrowing validated techniques selectively.
+
+Source: https://www.sciencedirect.com/science/article/abs/pii/S016412122600436X
+
+These sources update the research synthesis; they do not establish that any ODEI module has passed implementation or production acceptance.
