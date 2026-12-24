@@ -1518,3 +1518,22 @@ Architecture implications: preserve an independently enforced authorization boun
 
 - The initial PR #389 branch was superseded after the traversal lint correction changed the PR #388 base. Its fail-closed changes were reapplied directly on the latest PR #388 head in PR #390.
 - PR #389 is closed as superseded; PR #390 is the active review target and is mergeable against the latest #388 branch. Exact-head CI is pending.
+
+## Global research refresh — 2026-12-24 (long-horizon continuity, security and evaluation)
+
+New literature checked for this update:
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** (survey, surfaced 2026-12-22): the survey reports a large performance drop when agents continue from their own prior patches rather than reference-fix states; retaining dialogue alone does not close the gap. It recommends measuring retained functionality and conformance to currently active requirements across stages. Engineering implication: NEXUS needs a durable project-obligation ledger, regression verification on previously accepted behavior, and selective-revision evidence, not just longer context or chat history. https://longhorizonswe.github.io/
+- **A focused survey of code agent security: Attacks, defenses, and evaluation** (Information and Software Technology, Nov 2026): maps attack chains across tools, memory, and supply chain; argues current benchmark coverage underrepresents memory, supply-chain and adaptive-attack risks. Engineering implication: test cross-tool and persistent-state attack chains, not just isolated prompt injection or static analysis. https://doi.org/10.1016/j.infsof.2026.108288
+- **Large Language Models at the Intersection of Software Engineering and Software Security** (Aug 2026): proposes an assurance view separating functional correctness, security, operational reliability, evidence provenance and agent authority. Engineering implication: ODEI acceptance reports should make these independent dimensions visible and must not treat passing tests as proof of authorization or security. https://arxiv.org/abs/2608.21107
+- **OpenHands Benchmarks**: currently lists SWE-Bench, SWE-Bench Pro, GAIA, Commit0, multimodal frontend, testing and information-gathering evaluations. Engineering implication: ODEI's evaluation harness should include issue resolution, greenfield, frontend, testing, information gathering and safety tasks, with reproducible harness versions. https://github.com/OpenHands/benchmarks
+- **OpenHands Index benchmark audit**: a documented Commit0 benchmark flaw allowed agents to inspect full Git history and recover stripped code; shallow clones corrected the shortcut and materially changed scores. Engineering implication: ODEI evaluation environments must remove hidden solution leakage, audit tool traces for reward hacking, and version verifier/environment artifacts. https://hub.openhands.dev/blog/analyzing-and-improving-openhands-index
+
+Research synthesis updates:
+1. Measure project continuity with retained-functionality and active-requirement conformance across sequential tasks.
+2. Add persistent-memory and supply-chain threat chains to security tests.
+3. Report correctness, security, authority, reliability, provenance, cost and recovery separately.
+4. Include benchmark anti-leakage and trajectory audits as part of evaluator integrity.
+5. Use multi-agent decomposition only where work is separable and independently verifiable; report coordination cost and failure modes.
+
+These are research requirements, not claims that the corresponding modules are already implemented.
