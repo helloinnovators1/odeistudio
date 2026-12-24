@@ -29,6 +29,7 @@ _MAX_TOOL_OUTPUT_CHARS = 16_000
 _SERVER_ID = re.compile(r"^[a-z][a-z0-9_]{0,15}$")
 _TOOL_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
+_SCOPE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _ALLOWED_PROPERTY_TYPES = {"string", "integer", "number", "boolean"}
 
 
@@ -41,17 +42,21 @@ class McpServerConfig:
     server_id: str
     endpoint: str
     allowed_tools: tuple[str, ...]
+    read_only_tools: tuple[str, ...]
+    scopes: tuple[tuple[str, str], ...]
     bearer_token_env: str | None = None
 
     @classmethod
     def parse(cls, value: Any) -> McpServerConfig:
         if not isinstance(value, dict) or set(value) - {
-            "id", "endpoint", "allowed_tools", "bearer_token_env"
+            "id", "endpoint", "allowed_tools", "read_only_tools", "scopes", "bearer_token_env"
         }:
             raise ValueError("MCP server configuration contains unsupported fields")
         server_id = value.get("id")
         endpoint = value.get("endpoint")
         allowed = value.get("allowed_tools")
+        read_only = value.get("read_only_tools")
+        raw_scopes = value.get("scopes")
         token_env = value.get("bearer_token_env")
         if not isinstance(server_id, str) or not _SERVER_ID.fullmatch(server_id):
             raise ValueError("MCP server id is invalid")
@@ -81,11 +86,48 @@ class McpServerConfig:
             or len(set(allowed)) != len(allowed)
         ):
             raise ValueError("MCP allowed tool names are invalid or duplicated")
+        if (
+            not isinstance(read_only, list)
+            or any(not isinstance(name, str) or not _TOOL_NAME.fullmatch(name) for name in read_only)
+            or len(set(read_only)) != len(read_only)
+            or set(allowed) != set(read_only)
+        ):
+            raise ValueError(
+                "MCP read_only_tools must exactly match the configured allowed read-only tools"
+            )
+        if (
+            not isinstance(raw_scopes, list) or not 1 <= len(raw_scopes) <= 256
+        ):
+            raise ValueError("MCP scopes must contain 1 to 256 organization/project pairs")
+        scopes: list[tuple[str, str]] = []
+        for scope in raw_scopes:
+            if (
+                not isinstance(scope, dict) or set(scope) != {"organization_id", "project_id"}
+                or not isinstance(scope.get("organization_id"), str)
+                or not _SCOPE_ID.fullmatch(scope["organization_id"])
+                or not isinstance(scope.get("project_id"), str)
+                or not _SCOPE_ID.fullmatch(scope["project_id"])
+            ):
+                raise ValueError("MCP scope must contain valid organization_id and project_id")
+            pair = (scope["organization_id"], scope["project_id"])
+            if pair in scopes:
+                raise ValueError("MCP organization/project scopes must be unique")
+            scopes.append(pair)
         if token_env is not None and (
             not isinstance(token_env, str) or not _ENV_NAME.fullmatch(token_env)
         ):
             raise ValueError("MCP bearer token environment variable name is invalid")
-        return cls(server_id, endpoint, tuple(allowed), token_env)
+        return cls(server_id, endpoint, tuple(allowed), tuple(read_only), tuple(scopes), token_env)
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys in operator-owned MCP configuration."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("NEXUS_MCP_SERVERS_JSON contains duplicate object keys")
+        result[key] = value
+    return result
 
 
 def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
@@ -95,7 +137,7 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     if len(raw) > 65_536:
         raise ValueError("NEXUS_MCP_SERVERS_JSON exceeds the configuration limit")
     try:
-        values = json.loads(raw)
+        values = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
     except json.JSONDecodeError as exc:
         raise ValueError("NEXUS_MCP_SERVERS_JSON must be valid JSON") from exc
     if not isinstance(values, list) or not 1 <= len(values) <= _MAX_SERVERS:
@@ -263,11 +305,18 @@ class McpGateway:
             raise McpGatewayError("MCP initialization failed safely") from exc
         self._initialized.add(server.server_id)
 
-    def agent_tools(self) -> list[dict[str, Any]]:
-        """Fetch and expose only configured allowlisted MCP tools."""
+    def agent_tools(self, *, organization_id: str, project_id: str) -> list[dict[str, Any]]:
+        """Expose tools only to an explicitly configured organization/project pair."""
+        if (
+            not isinstance(organization_id, str) or not _SCOPE_ID.fullmatch(organization_id)
+            or not isinstance(project_id, str) or not _SCOPE_ID.fullmatch(project_id)
+        ):
+            raise McpGatewayError("MCP caller organization/project scope is invalid")
         exposed: list[dict[str, Any]] = []
         names: set[str] = set()
         for server in self._servers.values():
+            if (organization_id, project_id) not in server.scopes:
+                continue
             self._initialize(server)
             result = self._rpc(server, "tools/list", {})
             available = result.get("tools")
@@ -278,6 +327,8 @@ class McpGateway:
                 if isinstance(item, dict) and isinstance(item.get("name"), str)
             }
             for tool_name in server.allowed_tools:
+                if tool_name not in server.read_only_tools:
+                    raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
                 tool = by_name.get(tool_name)
                 if tool is None:
                     raise McpGatewayError("A configured MCP tool is not available")
@@ -304,20 +355,38 @@ class McpGateway:
                     "name": name,
                     "description": redact_secrets(description)[:1000],
                     "parameters": schema,
-                    "handler": self._handler(server.server_id, tool_name),
+                    "handler": self._handler(server.server_id, tool_name, organization_id, project_id),
                 })
         return exposed
 
-    def _handler(self, server_id: str, tool_name: str):
+    def _handler(self, server_id: str, tool_name: str, organization_id: str, project_id: str):
         def invoke(arguments: dict[str, Any]) -> str:
-            return self.call_tool(server_id, tool_name, arguments)
+            return self.call_tool(
+                server_id, tool_name, arguments,
+                organization_id=organization_id, project_id=project_id,
+            )
         return invoke
 
-    def call_tool(self, server_id: str, tool_name: str, arguments: dict[str, Any]) -> str:
+    def call_tool(
+        self, server_id: str, tool_name: str, arguments: dict[str, Any], *,
+        organization_id: str, project_id: str,
+    ) -> str:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        if tool_name not in server.read_only_tools:
+            raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
+        if (organization_id, project_id) not in server.scopes:
+            raise McpGatewayError("MCP tool has no grant for this organization/project")
+        if not isinstance(arguments, dict):
+            raise McpGatewayError("MCP tool arguments must be a JSON object")
+        try:
+            encoded_arguments = json.dumps(
+                arguments, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise McpGatewayError("MCP tool arguments must contain canonical JSON values") from exc
+        if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
