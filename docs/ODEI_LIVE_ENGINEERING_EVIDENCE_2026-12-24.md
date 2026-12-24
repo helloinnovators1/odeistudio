@@ -109,7 +109,7 @@
 
 ## Current module classification
 
-The working logical inventory remains 30 modules: 4 implemented foundations, 24 partial modules and 2 planned modules. Foundation classifications are not production-readiness claims. Open PRs are not counted as merged implementation.
+The working logical inventory remains 30 modules: 4 implemented foundations, 25 partial modules and 1 planned module. Foundation classifications are not production-readiness claims. Open PRs are not counted as merged implementation.
 
 - Foundations: M01 API/config/health; M04 Companion pairing and bounded reads; M07 persisted owner-scoped conversations; M09 durable task/event records.
 - Partial: M02–M03, M05–M06, M08, M10–M27 and M30.
@@ -238,3 +238,20 @@ No merge, production traffic change, production credential mutation, or NEXUS wr
 - PR #380 latest head `693a49b359e85442209ebc39848af4dfbeb619db`: API CI and Security Scanning passed, along with API Container Build.
 
 All changes are on reviewable branches. No production traffic, protected-main merge or NEXUS write-capability gate was changed.
+
+## Evidence correction and continuation — 2026-12-24 (latest session)
+
+**Canonical module count:** 30 modules = 4 foundations, 25 partial, 1 planned. This supersedes the stale 4/24/2 paragraph above.
+
+### New exact-head observations
+
+- PR #383 latest head `d0c5b5bea64f6b29c17e962b193eb68955389581`: API Container Build passed; API CI and Security Scanning were not complete at latest inspection. The patch adds Unicode DNS dot-equivalent hostname regression cases. It does not implement connection-time DNS/IP pinning or egress enforcement.
+- PR #385 latest inspected head `9794690f796b6db1d1d3f4c1844dbb0ee6a5b96c`: API CI, Security Scanning and API Container Build all completed successfully. It adds nested reparse-point traversal protection and stale-index eviction coverage. This remains component-metadata defense, not race-free handle-relative Windows traversal.
+- PR #354 head `bdd5fdca61c0fd373274199245ffe2c1c506d352`: API CI and Security Scanning passed. This validates the TypeScript workspace-root ancestor guard at that head; it does not establish full issue #86 acceptance.
+- PR #315 head `ee61d6a100c0b75b45f9b4e890f2d41d187600aa`: API CI and Security Scanning passed. The documented typography audit covers four web stylesheets only; native desktop and independently hosted modules remain to be audited.
+- PR #380 head `693a49b359e85442209ebc39848af4dfbeb619db`: API CI, Security Scanning and API Container Build passed on the inspected head. It hardens Companion database-file metadata checks and adds simulated Windows reparse-point tests. This does not satisfy issue #87 multi-file transaction acceptance.
+- PR #371 research/documentation branch: commit `878e686217a411d1cdd0a0295e829a601666d7e4` updated the global research document. No pull-request workflow runs were returned for this new commit at inspection time; validation is pending.
+
+### Validation boundary
+
+All listed PRs are feature branches and remain subject to review, merge requirements and fresh mainline validation. Passing CI applies only to the exact commit tested. No production deployment, database mutation, protected-main merge or NEXUS write-tool activation occurred in this continuation.
