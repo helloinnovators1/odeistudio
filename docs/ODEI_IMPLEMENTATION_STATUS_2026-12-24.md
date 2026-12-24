@@ -1580,3 +1580,12 @@ These are research requirements, not claims that the corresponding modules are a
 - PR #354 head `7385d8096e167e067f2475a3d52fa7b577e8a13d`: API CI `51606642250` queued; Security `51606642282` had some completed checks and remaining queued/in-progress jobs. Not yet a complete green result.
 - PR #371 documentation head `17ae837af5714cd76a306db34c8f2d713700127a`: API CI and Security were pending at inspection; Desktop Release packaging was in progress. No completion claim.
 - All referenced PRs remain open and unmerged. Passing CI on PR #388 does not imply merge or production readiness.
+
+
+## Nested incomplete-scan regression — PR #390 follow-up (2026-12-24)
+
+- Added a regression test where root-level files are discovered before a nested directory enumeration fails with `PermissionError`.
+- The test asserts that no partial revision, file inventory or searchable content is published after the nested scan failure.
+- Commit: `525c14879080fd12f7357fb8f5e10be39de454a1` on `fix/repository-index-fail-closed-rebased-20261224`.
+- The commit has been pushed to the existing draft PR #390. Exact-head workflow runs were not yet returned at the time of this update; validation is outstanding.
+- This test strengthens fail-closed publication semantics. It does not resolve path-based filesystem TOCTOU races; the indexer must not be described as race-free against concurrent filesystem mutation.
