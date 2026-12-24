@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import multiprocessing
 import os
 
@@ -1012,3 +1013,38 @@ def test_prepare_rejects_lone_surrogate_in_manifest_path_before_persistence(tmp_
         journal.prepare(root_key, [patch], ["before"])
 
     assert journal.pending(root_key) == []
+
+
+@pytest.mark.parametrize(
+    ("corrupt_receipt", "corrupt_payload"),
+    [
+        ('{"ok":true,"ok":false}', False),
+        (None, True),
+    ],
+)
+def test_journal_rejects_duplicate_json_object_keys(tmp_path, corrupt_receipt, corrupt_payload):
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "7" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        if corrupt_payload:
+            connection.execute(
+                "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+                ('[{"patch":{"path":"main.py","path":"other.py"},"before":"before"}]', transaction_id),
+            )
+        else:
+            journal.finish(transaction_id, state="committed", receipt={"ok": True})
+            connection.execute(
+                "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+                (corrupt_receipt, transaction_id),
+            )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        if corrupt_payload:
+            journal.pending(root_key)
+        else:
+            journal.receipt(root_key, transaction_id)
