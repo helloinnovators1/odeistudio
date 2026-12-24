@@ -257,39 +257,50 @@ class RepositoryIndex:
         return self._revision
 
     def _walk(self) -> Iterable[Path]:
-        for current, directories, filenames in os.walk(self.root, topdown=True, followlinks=False):
-            current_path = Path(current)
-            safe_directories = []
-            for name in sorted(directories):
-                candidate = current_path / name
-                relative = candidate.relative_to(self.root)
-                try:
-                    info = candidate.lstat()
-                except OSError:
-                    continue
-                if (
-                    stat.S_ISDIR(info.st_mode)
-                    and not stat.S_ISLNK(info.st_mode)
-                    and not _is_reparse_point(info)
-                    and not _excluded(relative, is_directory=True)
-                ):
-                    safe_directories.append(name)
-            directories[:] = safe_directories
-            for name in sorted(filenames):
-                candidate = current_path / name
-                relative = candidate.relative_to(self.root)
-                if _excluded(relative, is_directory=False):
-                    continue
-                try:
-                    info = candidate.lstat()
-                except OSError:
-                    continue
-                if (
-                    stat.S_ISREG(info.st_mode)
-                    and not stat.S_ISLNK(info.st_mode)
-                    and not _is_reparse_point(info)
-                ):
-                    yield candidate
+        # os.walk materializes every entry in a directory before yielding it.
+        # Use scandir incrementally and cap all encountered entries (including
+        # empty/ignored directories) so a repository with no files cannot force
+        # unbounded directory enumeration or traversal work.
+        max_entries = min(40_000, max(8, self.max_files * 8))
+        examined_entries = 0
+        pending_directories = [self.root]
+        while pending_directories:
+            current_path = pending_directories.pop()
+            child_directories: list[Path] = []
+            try:
+                entries = os.scandir(current_path)
+            except OSError:
+                continue
+            with entries:
+                for entry in entries:
+                    examined_entries += 1
+                    if examined_entries > max_entries:
+                        raise RepositoryIndexError(
+                            "repository exceeds configured indexing limits"
+                        )
+                    candidate = Path(entry.path)
+                    relative = candidate.relative_to(self.root)
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if (
+                        stat.S_ISDIR(info.st_mode)
+                        and not stat.S_ISLNK(info.st_mode)
+                        and not _is_reparse_point(info)
+                    ):
+                        if not _excluded(relative, is_directory=True):
+                            child_directories.append(candidate)
+                        continue
+                    if _excluded(relative, is_directory=False):
+                        continue
+                    if (
+                        stat.S_ISREG(info.st_mode)
+                        and not stat.S_ISLNK(info.st_mode)
+                        and not _is_reparse_point(info)
+                    ):
+                        yield candidate
+            pending_directories.extend(reversed(sorted(child_directories)))
 
     def rebuild_or_update(self) -> IndexUpdate:
         discovered: dict[str, IndexedFile] = {}
