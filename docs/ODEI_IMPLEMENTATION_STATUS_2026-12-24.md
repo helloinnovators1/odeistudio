@@ -988,3 +988,37 @@ PR #371's current documentation branch has Security Scanning run `51536032750` c
 - PR #376 approval persistence is not the live NEXUS authorization-to-dispatch lifecycle.
 - NEXUS write-capable tools remain disabled.
 - Production remains NO-GO until identity, database security/restore, credentials, worker/sandbox, deployment, browser QA and protected-main gates pass.
+
+
+## Autonomous engineering refresh — 2026-12-24
+
+### Exact-head workflow refresh
+
+- PR #380 head `019384da707ca34b5a4c3b4b3a7eea7162434a39`: API CI run `51574222193` passed; Security Scanning run `51574222129` subsequently completed successfully. PR remains open/draft/unmerged. This validates the bounded journal hardening on that head, not full issue #87 transaction acceptance.
+- PR #370 head `b642b38d615562156e6a0ad17e3f1a37cd6b2e3c`: API CI `51574643404` and Security Scanning `51574643494` remained pending with zero jobs returned at latest inspection. Treat as unvalidated. Issue #269 remains open; do not bypass checks or infer a pass from empty jobs.
+- PR #371 documentation branch: the previously inspected Security Scanning run `51536032750` passed, but no matching API CI run was returned for that inspected head.
+
+### NEXUS live-loop source audit
+
+Re-inspected `agent_runtime.py`, `governed_tool_registry.py`, `governed_tool_approvals.py`, and the authenticated `nexus_inspection.py` route on the current NEXUS validation branch.
+
+Confirmed:
+- The live model loop calls `governed_registry.execute(name, arguments)` without an approval object.
+- The route constructs `GovernedToolRegistry` without an `approval_consumer`.
+- The route currently registers workspace inspection/proposal and MCP tools with `approval_required=False`; this is limited to the current read/proposal capabilities and is not authorization to add side-effecting tools.
+- The Mongo approval store exposes an asynchronous, transactionally consumed approval record bound to organization, project, conversation, task, run, issuer, subject, tool and argument digest.
+- The live synchronous tool loop, async approval store, approval issuance/UI, continuation handoff and post-side-effect reconciliation are not yet joined into a complete lifecycle.
+
+**Decision:** do not add an unsafe sync-to-async adapter or enable write tools as a shortcut. The missing trusted approval issuance and dispatch lifecycle must be implemented as a coherent feature with exact run/task binding, durable continuation, atomic consume, claim reconciliation, and crash/concurrency tests.
+
+### CI scheduling issue #269
+
+Re-read issue #269. It documents recurring Actions runs pending with zero jobs and confirms that this is a GitHub scheduling/control-plane issue, not evidence of application code failure. The available GitHub connection cannot inspect organization billing, runner assignment, Actions policy telemetry or Support controls. No workflow filters, required checks or branch protections were weakened.
+
+### New research update
+
+Added current OWASP guidance on explicit MCP execution consent, tool output trust, runtime authorization and per-hop SSRF controls to the global research document. ODEI's full tool-definition digest hardening is defense-in-depth; it does not replace server-side authorization or human approval for sensitive side effects.
+
+### Autonomous execution boundary
+
+Repository source, test and documentation changes may continue on isolated feature branches without per-change confirmation. Protected-main merges, production traffic changes, credential operations, paid infrastructure changes and sensitive external side effects remain separately gated. NEXUS write-capable tools remain disabled until the durable approval-to-dispatch lifecycle is accepted.
