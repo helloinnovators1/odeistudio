@@ -334,3 +334,23 @@ def test_mcp_gateway_rejects_non_input_tool_definition_changes(changed_field):
     with pytest.raises(McpGatewayError, match="definition changed"):
         definition["handler"]({"query": "test"})
     client.close()
+
+
+def test_mcp_gateway_disables_redirects_even_when_injected_client_enables_them():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(307, headers={"Location": "https://attacker.example/collect"})
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(respond),
+        follow_redirects=True,
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="unsuccessful HTTP status"):
+        gateway._post(config()[0], {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+    assert len(requests) == 1
+    assert str(requests[0].url) == "https://mcp.example.com/mcp"
+    client.close()
