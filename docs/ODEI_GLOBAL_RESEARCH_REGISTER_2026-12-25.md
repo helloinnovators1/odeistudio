@@ -502,3 +502,8 @@ The CLI now has a project task-history command. Because mainline did not expose 
 - PR #399's cancelled macOS packaging job was successfully re-run. Exact-head Linux, Windows and macOS packaging jobs are now all successful at head `5001d674801fc6fef0f142a6722b0f5b077fc126`; API CI and Security Scanning were already successful. The PR is still Draft/unmerged, so remediation is not yet on main.
 - PR #403 latest head is `7fbb662a34979b15331aa8ddddc76a005d36f7ed`. It adds owner-scoped task discovery API/store pagination and tests, plus the CLI task-list command. API CI run `51735152091` had not yet produced jobs at poll time; Security Scanning run `51735152011` and API Container Build run `51735152047` were running. The earlier head's 11 CLI tests passed, but that does not validate the new task-list/API code.
 - PR #398 latest head is `61f458c12701c1db06d088f2d368f48757abf8d9`; the research branch's M29 row is now Partial, with 4 foundational / 26 partial / 0 planned on that branch. This does not change protected-main counts or production readiness.
+
+
+### PR #403 latest task-discovery CI poll — 2026-12-25 05:57 UTC
+
+For head `7fbb662a34979b15331aa8ddddc76a005d36f7ed`: API Container Build completed successfully. Web, desktop and Python dependency audits plus secret scanning completed successfully; CodeQL remained in progress. API CI was running its Windows/Python matrix and MongoDB integration; the CLI job had not started at the poll time. Therefore no exact-head API/CLI test pass is claimed for the new task-history route. PR #399's macOS, Linux and Windows packaging retry is now green alongside its earlier API CI and Security Scanning passes.
