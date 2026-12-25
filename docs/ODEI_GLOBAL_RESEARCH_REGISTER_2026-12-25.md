@@ -441,3 +441,12 @@ Initial CLI CI attempt found a testability defect: `build_opener` was bound as a
 ### PR #403 CLI unit-test correction and latest evidence
 
 The first CLI job exposed an incorrect test seam (the opener factory was captured in a default parameter). The implementation was corrected to resolve the opener factory at request time. On PR #403 head `bf47fb8917f14e9ee672720fdebbe89b1b71f1b5`, the dedicated CLI job `159920118038` completed successfully: **6 tests passed**. In the same API CI run `51731041776`, production smoke and desktop-security jobs passed; web, MongoDB integration and the Python OS/version matrix were still running at the latest poll. Security Scanning run `51731041879` was still in progress. Do not infer full PR acceptance from the CLI job alone.
+
+
+## 2026-12-25 follow-up: M29 execution-history CLI and CI reconciliation
+
+The read-only CLI was extended after auditing the existing FastAPI contracts in `nexus_tasks.py` and `nexus_execution.py`. It now reads (1) task detail and versioned task events, (2) project execution history, (3) approved execution profile identifiers, (4) a specific run bound to its task, and (5) versioned run events. Project execution history is server-filtered: project owners can inspect the project history, while other project members see only runs they requested. Pagination uses the server's stable timestamp + run-ID cursor. No CLI write operations were added.
+
+The expanded PR #403 head is `13a80cdcbd60cea31be4d3f87f9549566ec99dda`; it remains Draft, open and unmerged, based on PR #399's dependency-remediation branch. Added tests cover stable history cursors, run/task binding, execution profiles, run details and paired cursor validation. The previous head `bf47fb8917f14e9ee672720fdebbe89b1b71f1b5` passed its complete API CI and Security Scanning workflows, including six CLI tests, but those checks do not validate the newer expanded head; exact-head workflows must complete before claiming acceptance.
+
+PR #398 latest head `9fe1aa84312774917e2b9366393c403021af63ad`: Security Scanning completed with CodeQL, secret scanning, Python dependency audit and desktop dependency audit passing; web dependency audit failed on the known Monaco -> DOMPurify inherited advisory chain. The remediation remains PR #399 and is not merged. The research register/catalogue update remains documentation-only and must not be treated as production readiness evidence.
