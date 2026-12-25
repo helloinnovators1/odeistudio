@@ -144,7 +144,7 @@ class MongoGovernedToolApprovalStore:
                     "tool_name": tool_name,
                     "arguments_sha256": arguments_sha256,
                     "status": "pending",
-                    "expires_at": {"$gt": now},
+                    "$expr": {"$gt": ["$expires_at", "$NOW"]},
                 },
                 {
                     "$set": {
