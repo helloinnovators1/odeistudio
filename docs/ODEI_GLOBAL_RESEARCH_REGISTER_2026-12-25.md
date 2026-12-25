@@ -634,3 +634,16 @@ Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-A
 5. Keep protected-main merge, production deployment, destructive changes and permission widening under independent authorization.
 
 This update is research guidance only. It does not claim that these controls or tests have been implemented.
+
+
+## 2026-12-25 implementation audit update — database-clock predicates
+
+A source-level follow-up on the governed approval store found that a MongoDB aggregation system variable must be spelled `$$NOW`, not `$NOW`. Mock tests that repeat the implementation's incorrect expression can provide false confidence. The approval-store branch now asserts the exact `$$NOW` expression in its fake collection and uses it for approval expiry, completion lease fencing, and expired-claim recovery selection/transition.
+
+This is an implementation audit finding, not a claim of real MongoDB acceptance. Required next evidence:
+- Execute the relevant predicates against supported MongoDB replica-set versions with transactions enabled.
+- Verify the integration test actually ran (not skipped for a missing URI).
+- Exercise concurrent claim, lease renewal versus sweeper races, transaction retry, worker crash and uncertain side-effect reconciliation.
+- Keep write-capable NEXUS tools disabled until the positive authorization-to-dispatch and recovery path passes.
+
+Related code review: [PR #376](https://github.com/helloinnovators1/odeistudio/pull/376).
