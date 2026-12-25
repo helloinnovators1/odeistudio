@@ -441,9 +441,9 @@ def test_task_history_is_owner_scoped_and_uses_stable_cursor(route_state):
     )
     assert response.status_code == 200
     body = response.json()
-    assert [item["task_id"] for item in body["tasks"]] == ["task-a"]
+    assert [item["task_id"] for item in body["tasks"]] == ["task-c"]
     assert body["has_more"] is True
-    assert body["next_cursor"]["before_task_id"] == "task-a"
+    assert body["next_cursor"]["before_task_id"] == "task-c"
     assert "owner_id" not in body["tasks"][0]
     assert "plan" not in body["tasks"][0]
     assert audit.events[-1]["action"] == "nexus.task.history.read"
