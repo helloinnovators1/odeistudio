@@ -317,7 +317,13 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        try:
+            encoded_arguments = json.dumps(
+                arguments, separators=(",", ":"), allow_nan=False,
+            )
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise McpGatewayError("MCP tool arguments are not valid JSON values") from exc
+        if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
@@ -337,6 +343,10 @@ class McpGateway:
         annotations = current_tool.get("annotations")
         if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
             raise McpGatewayError("MCP tool is no longer marked read-only")
+        approved_schema = _strict_tool_schema(
+            current_tool.get("inputSchema", {"type": "object"})
+        )
+        _validate_tool_arguments(approved_schema, arguments)
         result = self._rpc(server, "tools/call", {"name": tool_name, "arguments": arguments})
         if result.get("isError") is True:
             raise McpGatewayError("MCP tool reported an execution error")
