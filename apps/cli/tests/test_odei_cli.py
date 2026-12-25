@@ -112,5 +112,48 @@ class CliTests(unittest.TestCase):
         self.assertIn("limit=20", opener.request.full_url)
 
 
+    def test_execution_history_uses_server_owner_scoped_cursor(self):
+        opener = FakeOpener(response=FakeResponse(b'{"runs":[],"has_more":false,"next_cursor":null}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "execution", "list", "--organization", "org", "--project", "project",
+                    "--limit", "25", "--before-created-at", "2026-12-24T12:00:00+00:00",
+                    "--before-run-id", "run-previous",
+                ]), 0)
+        self.assertIn("/organizations/org/projects/project/executions?", opener.request.full_url)
+        self.assertIn("limit=25", opener.request.full_url)
+        self.assertIn("before_run_id=run-previous", opener.request.full_url)
+        self.assertIn("before_created_at=2026-12-24T12%3A00%3A00%2B00%3A00", opener.request.full_url)
+
+    def test_execution_events_use_task_and_run_binding(self):
+        opener = FakeOpener(response=FakeResponse(b'{"events":[],"has_more":false,"next_after_version":3}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "execution", "events", "--organization", "org", "--project", "project",
+                    "--task", "task", "--run", "run", "--after-version", "3",
+                ]), 0)
+        self.assertIn("/tasks/task/executions/run/events?", opener.request.full_url)
+        self.assertIn("after_version=3", opener.request.full_url)
+
+    def test_execution_history_rejects_partial_cursor(self):
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with self.assertRaises(SystemExit):
+                main([
+                    "execution", "list", "--organization", "org", "--project", "project",
+                    "--before-run-id", "run-previous",
+                ])
+
+
 if __name__ == "__main__":
     unittest.main()
