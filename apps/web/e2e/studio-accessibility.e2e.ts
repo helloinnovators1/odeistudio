@@ -5,8 +5,10 @@ const viewports = [
   { name: "mobile-360", width: 360, height: 800 },
   { name: "mobile-390", width: 390, height: 844 },
   { name: "tablet-768", width: 768, height: 1024 },
-  { name: "desktop-1024", width: 1024, height: 900 },
+  { name: "tablet-1024", width: 1024, height: 768 },
+  { name: "desktop-short-1366", width: 1366, height: 687 },
   { name: "desktop-1440", width: 1440, height: 1000 },
+  { name: "desktop-1920", width: 1920, height: 1080 },
 ];
 
 test("visible interactive controls have programmatic accessible names", async ({ page }) => {
@@ -67,6 +69,24 @@ test("responsive visual evidence has no horizontal overflow at supported breakpo
       body: await page.screenshot({ fullPage: true, animations: "disabled" }),
       contentType: "image/png",
     });
+  }
+});
+
+
+test("IDE workspace has no horizontal overflow across supported viewports", async ({ page }) => {
+  for (const viewport of viewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/?window=ide");
+    await expect(page.locator(".ide-titlebar")).toBeVisible();
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      shell: document.querySelector(".ide-shell")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(dimensions.document, `IDE document overflow at ${viewport.name}: ${JSON.stringify(dimensions)}`)
+      .toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.shell, `IDE shell overflow at ${viewport.name}`)
+      .toBeLessThanOrEqual(dimensions.viewport);
   }
 });
 
