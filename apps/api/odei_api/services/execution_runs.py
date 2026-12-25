@@ -1001,14 +1001,27 @@ class MongoExecutionRunStore:
             if predecessor_id in visited:
                 continue
             visited.add(predecessor_id)
-            dependents = await self._runs.find({
-                "organization_id": completed_run["organization_id"],
-                "project_id": completed_run["project_id"],
-                "status": ExecutionRunStatus.QUEUED.value,
-                "dispatch_gate.state": "blocked",
-                "dispatch_gate.depends_on_run_ids": predecessor_id,
-            }, session=session).limit(100).to_list(length=100)
-            for dependent in dependents:
+            # Page by immutable run ID rather than silently truncating fan-out
+            # at 100. Each dependent is conditionally transitioned before advancing
+            # the cursor, and the enclosing transaction keeps the propagation atomic.
+            last_dependent_id = None
+            while True:
+                dependent_query = {
+                    "organization_id": completed_run["organization_id"],
+                    "project_id": completed_run["project_id"],
+                    "status": ExecutionRunStatus.QUEUED.value,
+                    "dispatch_gate.state": "blocked",
+                    "dispatch_gate.depends_on_run_ids": predecessor_id,
+                }
+                if last_dependent_id is not None:
+                    dependent_query["_id"] = {"$gt": last_dependent_id}
+                dependents = await self._runs.find(
+                    dependent_query, session=session,
+                ).sort("_id", 1).limit(100).to_list(length=100)
+                if not dependents:
+                    break
+                for dependent in dependents:
+                    last_dependent_id = dependent["_id"]
                 gate = dependent.get("dispatch_gate") or {}
                 predecessor_ids = gate.get("depends_on_run_ids", [])
                 if not predecessor_succeeded:
