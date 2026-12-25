@@ -84,7 +84,7 @@ class Collection:
         return dict(row)
     def find(self, query):
         operator, (field, server_now) = next(iter(query["$expr"].items()))
-        assert operator == "$lte" and field == "$lease_expires_at" and server_now == "$NOW"
+        assert operator == "$lte" and field == "$lease_expires_at" and server_now == "$$NOW"
         current = datetime.now(timezone.utc)
         rows = [
             row for row in self.rows.values()
