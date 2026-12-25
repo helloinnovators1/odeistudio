@@ -40,7 +40,7 @@ python -m pip install --editable ./apps/cli --no-deps
 odei --help
 ```
 
-The package has no runtime third-party dependencies. The editable install is a developer workflow; signed installers and platform-specific distribution are not part of this increment.
+The package has no runtime third-party dependencies. The editable install is a developer workflow; signed installers and platform-specific distribution are not part of this increment. Remove it with `python -m pip uninstall odei-cli`.
 
 ## Commands
 
