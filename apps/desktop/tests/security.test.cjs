@@ -97,7 +97,7 @@ test("node-gyp 13 tar v8 upstream iterator layout is recognized without rewritin
     "  input: source.iterator({ destroyOnReturn: false })",
     "})",
     "await finished(source.resume())",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), false);
@@ -118,7 +118,7 @@ test("node-gyp unknown layouts fail closed without modifying the file", () => {
     fs.writeFileSync(fixture, source);
     assert.throws(
       () => patchNodeGypInstallFile(fixture),
-      /Unsupported node-gyp install\\.js layout; refusing an unsafe partial patch/
+      /Unsupported node-gyp install\.js layout; refusing an unsafe partial patch/
     );
     assert.equal(fs.readFileSync(fixture, "utf8"), source);
   } finally {
