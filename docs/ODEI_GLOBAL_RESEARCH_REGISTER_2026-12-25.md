@@ -425,3 +425,14 @@ Do not replace ODEI's MongoDB-backed task/approval/worker/audit architecture wit
 - PR #399 head `5001d674801fc6fef0f142a6722b0f5b077fc126`: API CI passed; Security Scanning passed; Linux and Windows packaging passed in Desktop Release run `51725310572`; macOS packaging remained queued at latest poll. The remediation has not been merged, so mainline and PR #398 remain exposed to the inherited audit failure until the fix is accepted into their base.
 - PR #402 head `cac63b9a4080dbdaddacfb5b477cf8712f88e056`: API CI, Security Scanning and API Container Build all passed. It is a Draft regression-test PR stacked on PR #399; it proves fail-closed rejection, not end-to-end approved dispatch.
 - This register update is documentation only. It does not change production readiness or relax any security gate.
+
+
+## M29 CLI implementation slice — PR #403
+
+A separate Draft PR #403 starts the planned M29 CLI work without waiting for NEXUS durable dispatch completion. It adds a read-only Python CLI for the existing owner/project-authorized task detail and durable task-event cursor endpoints. It reuses the current task/event APIs and does not create a second task/session store.
+
+Security boundaries in this first slice: HTTPS for remote API roots (loopback HTTP only for local development), bearer token from an environment variable rather than command-line arguments, visible-ASCII/trimmed token validation, no HTTP redirects, bounded response reads, encoded resource path segments and no raw HTTP error-body display. Commands are read-only; no task approval, execution, patch, shell, MCP, merge or deployment actions are exposed. It does not yet implement background agents, session queue/steer/resume, child-agent management, task discovery or signed distribution.
+
+Files: `apps/cli/odei.py`, `apps/cli/README.md`, `apps/cli/tests/test_odei_cli.py`; `.github/workflows/api-ci.yml` adds CLI path filters and a Python 3.10 unit-test job. PR #403 is Draft and unmerged, stacked on the DOMPurify remediation branch PR #399 to avoid treating the known mainline dependency audit failure as a CLI regression.
+
+Initial CLI CI attempt found a testability defect: `build_opener` was bound as a default argument before the test patched it. The implementation now resolves the opener factory at request time. The corrected exact-head workflow runs are pending; no passing CLI test result is claimed yet. Live ODID/API acceptance, full task discovery, durable background-session controls and signed cross-platform packaging remain open.
