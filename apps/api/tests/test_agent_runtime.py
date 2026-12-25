@@ -326,6 +326,7 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     audit_events = []
     governed = GovernedToolRegistry(
         mode="agent", organization_id="org-1", project_id="project-1",
+        conversation_id="conversation-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=audit_events.append,
     )
