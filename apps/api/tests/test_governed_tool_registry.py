@@ -288,3 +288,20 @@ def test_execution_run_tool_cannot_be_registered_without_explicit_approval():
             handler=lambda _: "must not run",
             approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("approval_required", [None, 0, 1, "false", "true", [], {}])
+def test_registry_rejects_non_boolean_approval_requirement(approval_required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(TypeError, match="approval_required must be a boolean"):
+        registry.register(ToolDefinition(
+            name="ambiguous_approval", capability="workspace.read",
+            schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            handler=lambda _: "must not run",
+            approval_required=approval_required,
+        ))
+    assert registry.schemas() == []
