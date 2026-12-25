@@ -157,3 +157,12 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+def test_regex_search_enforces_per_line_execution_timeout(tmp_path):
+    (tmp_path / "large.txt").write_text("a" * 20_000 + "!", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError, match="bounded execution budget"):
+        index.search("(a+)+$", regex=True)
