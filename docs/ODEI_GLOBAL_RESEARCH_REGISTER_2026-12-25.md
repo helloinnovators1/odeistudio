@@ -523,3 +523,10 @@ PR #403 remains read-only and Draft. Live ODID/API acceptance, signed distributi
 ### PR #398 exact-head security audit — 2026-12-25 06:07 UTC
 
 For the documentation PR #398 head `c811df5bdef167a2989ffdc64c38551167f68365`, Security Scanning run `51740600540` reports Python dependency audit, desktop dependency audit and secret scanning passed; CodeQL was still running at the latest poll; **web dependency audit failed**. The exact log identifies `dompurify <=3.4.18` inherited through `monaco-editor`, with advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. This is the known mainline dependency issue, not a documentation change. PR #399 contains the candidate DOMPurify 3.5.1 remediation and has passed API CI, Security Scanning and Linux/Windows/macOS packaging at its recorded head, but it remains Draft/unmerged. Do not suppress the audit or claim protected-main remediation until the dependency change is accepted and verified on main.
+
+
+### PR #403 latest corrected-head validation — 2026-12-25 06:10 UTC
+
+The workflow-trigger correction commit `c19b51d3bd13e124c3c84a52eb17c79fc413d0db` has now completed exact-head validation. API CI run `51740518688` passed all 9 jobs, including both Windows and Ubuntu Python versions, MongoDB integration, web, desktop security, production smoke and CLI. CLI job `159950103689` ran **13 tests; all passed**. Security Scanning run `51740518699` passed all 5 jobs, including CodeQL and all dependency audits. API Container Build run `51740518765` passed. The corrected PR path filters now include `apps/cli/**` for both push and pull-request events, without duplicate entries.
+
+PR #403 remains Draft/open/unmerged and read-only. This evidence validates the CLI/API code and CI wiring at the corrected head; it does not establish live ODID acceptance, signed distribution or production readiness.
