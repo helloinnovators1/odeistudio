@@ -495,3 +495,10 @@ The 11-test CLI result is an independently useful acceptance slice, but it does 
 ### M29 task-discovery implementation — PR #403 latest work
 
 The CLI now has a project task-history command. Because mainline did not expose a task-list route, the same Draft PR adds one rather than fabricating a client-side discovery API. The new GET collection endpoint delegates to MongoTaskStore's stable (created_at DESC, _id DESC) cursor query, uses an owner-only filter for non-owner project members, and lets the project owner inspect project history. It returns only task summary fields (no internal owner identifier or full plan), records a fail-closed audit event, and validates paired cursor fields. Compound MongoDB indexes cover both project history and owner-scoped history. Route/store tests cover project-owner visibility, member isolation, cursor pagination and invalid cursor rejection. The CLI consumes this server cursor. This is unmerged branch work; exact-head CI/Security must validate the new API route before acceptance.
+
+
+### Latest parallel-checkpoint update — 2026-12-25 05:55 UTC
+
+- PR #399's cancelled macOS packaging job was successfully re-run. Exact-head Linux, Windows and macOS packaging jobs are now all successful at head `5001d674801fc6fef0f142a6722b0f5b077fc126`; API CI and Security Scanning were already successful. The PR is still Draft/unmerged, so remediation is not yet on main.
+- PR #403 latest head is `7fbb662a34979b15331aa8ddddc76a005d36f7ed`. It adds owner-scoped task discovery API/store pagination and tests, plus the CLI task-list command. API CI run `51735152091` had not yet produced jobs at poll time; Security Scanning run `51735152011` and API Container Build run `51735152047` were running. The earlier head's 11 CLI tests passed, but that does not validate the new task-list/API code.
+- PR #398 latest head is `61f458c12701c1db06d088f2d368f48757abf8d9`; the research branch's M29 row is now Partial, with 4 foundational / 26 partial / 0 planned on that branch. This does not change protected-main counts or production readiness.
