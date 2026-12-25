@@ -314,3 +314,39 @@ async def test_expired_claim_cannot_finish_before_recovery_sweeper_runs():
 
     assert stale_completion is None
     assert collection.rows[approval["_id"]]["status"] == "consuming"
+
+
+@pytest.mark.parametrize("claim_id", [None, 7, [], "not-a-claim", "c" * 31, "C" * 32])
+@pytest.mark.asyncio
+async def test_finish_rejects_noncanonical_claim_identifier_before_store_access(claim_id):
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="claim identifier"):
+        await store.finish(
+            approval_id="a" * 32, claim_id=claim_id,
+            organization_id="org-1", project_id="project-1",
+            status="succeeded", result_sha256="b" * 64,
+        )
+    assert collection.rows == {}
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"status": "succeeded"}, "requires a result digest"),
+        ({"status": "succeeded", "result_sha256": "not-a-digest"}, "result_sha256"),
+        ({"status": "failed", "failure_code": "bad code"}, "failure_code"),
+        ({"status": "failed", "failure_code": "x" * 65}, "failure_code"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_finish_rejects_invalid_terminal_evidence_before_store_access(kwargs, message):
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match=message):
+        await store.finish(
+            approval_id="a" * 32, claim_id="c" * 32,
+            organization_id="org-1", project_id="project-1",
+            **kwargs,
+        )
+    assert collection.rows == {}
