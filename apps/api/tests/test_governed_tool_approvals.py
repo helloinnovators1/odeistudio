@@ -62,7 +62,7 @@ class Collection:
                 continue
             if key == "$expr":
                 field, server_now = expected["$gt"]
-                assert field in {"$lease_expires_at", "$expires_at"} and server_now == "$NOW"
+                assert field in {"$lease_expires_at", "$expires_at"} and server_now == "$$NOW"
                 field_name = field[1:]
                 if row.get(field_name) is None or row[field_name] <= datetime.now(timezone.utc):
                     return None
@@ -79,7 +79,7 @@ class Collection:
         return dict(row)
     def find(self, query):
         field, server_now = query["$expr"]["$lte"]
-        assert field == "$lease_expires_at" and server_now == "$NOW"
+        assert field == "$lease_expires_at" and server_now == "$$NOW"
         now = datetime.now(timezone.utc)
         rows = [
             row for row in self.rows.values()
@@ -90,7 +90,7 @@ class Collection:
         return FakeCursor(rows)
     async def update_many(self, query, update):
         field, server_now = query["$expr"]["$lte"]
-        assert field == "$lease_expires_at" and server_now == "$NOW"
+        assert field == "$lease_expires_at" and server_now == "$$NOW"
         now = datetime.now(timezone.utc)
         count = 0
         for row in self.rows.values():
