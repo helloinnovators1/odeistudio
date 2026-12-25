@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -432,7 +432,7 @@ def test_task_history_is_owner_scoped_and_uses_stable_cursor(route_state):
             id=task_id, organization_id="org-1", project_id="project-1",
             owner_id=owner, goal=f"Goal {task_id}",
             status=TaskStatus.AWAITING_APPROVAL, version=3,
-            created_at=now.replace(microsecond=max(0, now.microsecond - offset)),
+            created_at=now - timedelta(seconds=offset),
             updated_at=now,
         )
     response = TestClient(app).get(
