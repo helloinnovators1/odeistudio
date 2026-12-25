@@ -661,3 +661,33 @@ Exact-head workflow evidence for that commit:
 - API CI was pending and had not yet produced job results.
 
 These workflow results do not prove the MongoDB integration test executed. No real replica-set execution has yet been established. Application-clock timestamp creation and lease/recovery audit timestamps also remain in the approval-store implementation and require follow-up; only the server-time predicates are corrected. Keep NEXUS write-capable tools disabled until the real database, positive dispatch, concurrency and crash-recovery acceptance gates pass.
+
+
+## Parallel engineering inventory refresh — 2026-12-25 (PRs #399–#405 and Companion/index/MCP hardening)
+
+This section records branch-level evidence discovered during the latest open-PR inventory refresh. It does not reclassify protected-main modules and does not imply any PR is merged.
+
+### Dependency and desktop release security
+PR #399 combines a patched DOMPurify 3.5.1 override/lockfile update for the Monaco dependency with a node-gyp 13 / tar v8 compatibility correction. Its recorded exact-head API CI, Security Scanning and Desktop Release workflows completed successfully on head `5001d674801fc6fef0f142a6722b0f5b077fc126`. PR #400 isolates the node-gyp compatibility correction. Keep the dependency remediation under independent review; do not suppress the dependency audit gate.
+
+### NEXUS argument canonicalization and approval boundary
+PR #401 rejects non-finite JSON numbers (NaN and infinities) in governed tool argument canonicalization, preventing ambiguous/non-standard argument digests. PR #402 proves that an unapproved model-issued governed tool call is rejected before handler dispatch, audit emission or another provider round. These are complementary negative-path protections; neither proves the positive approved dispatch lifecycle.
+
+### Read-only CLI and task inspection
+PR #403 introduces a read-only Python CLI and owner-scoped project task history API, using existing task/event/run stores and server-issued cursors. Its recorded exact-head API CI passed all nine jobs, including MongoDB integration, Windows/Ubuntu Python matrix, web, desktop security and production smoke; its CLI tests passed 13 cases; Security Scanning passed five jobs and the container build passed. PR #404 adds package installation and a console-script entry point; its recorded exact-head API CI, Security Scanning and container build passed. The CLI remains deliberately read-only; signed distribution, live ODID/API acceptance and Agents Window/background-agent workflows remain incomplete.
+
+### Companion transaction durability
+PRs #392–#397 add Windows and POSIX subprocess-termination tests at distinct journal/filesystem boundaries: post-namespace mutation, external-edit conflict preservation, mid-batch, final mutation, pre-mutation and pre-directory-fsync. Several exact-head CI/security/container runs are recorded as passing in their PR descriptions. These tests improve crash-boundary coverage but do not simulate host power loss or storage cache loss, and do not complete all filesystem/link/reparse-point parity requirements. Preserve conflict data and fail closed on ambiguous recovery.
+
+### Repository indexing and MCP governance
+PRs #384–#390 add or test rejection of symlinked workspace-root ancestors and nested filesystem reparse points, bounded directory enumeration, and fail-closed handling of incomplete scans/resource-limit violations. PR #383 canonicalizes endpoint hostnames before MCP denylist checks. These are important trust-boundary controls: repository traversal must not escape its authorized root, resource limits must not silently produce a falsely complete index, and endpoint normalization must precede policy evaluation.
+
+### Acceptance follow-ups
+1. Re-run the dependency-remediation branch's complete Desktop Release matrix on the exact final head and independently review the vendor compatibility patch.
+2. Add negative tests for Unicode/IDNA hostname normalization, trailing dots, IP literals, alternate numeric IP forms, DNS rebinding and redirect targets to MCP endpoint policy.
+3. Add repository-index tests for junctions/reparse points, hard links, permission errors, cycles, mutation during scan and deterministic partial-result reporting.
+4. Extend Companion crash testing to Windows directory-handle durability, host/storage failure limits, concurrent external edits, and every journal write/rename/fsync boundary.
+5. Keep CLI read-only until separately reviewed approval and execution APIs are designed and tested; do not infer agent authority from CLI access.
+6. Keep NEXUS write-capable tools disabled until the durable positive approval-to-dispatch path and crash-recovery acceptance pass.
+
+This inventory is branch evidence. It is not a claim that these PRs are merged, production accepted, or that all open PRs have been independently revalidated in this turn.
