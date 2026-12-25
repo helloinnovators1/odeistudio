@@ -298,3 +298,20 @@ Inspected the current `main` versions of:
 **Next implementation contract:** introduce a typed trusted execution context and a distinct async governed dispatch boundary that atomically consumes the durable approval and records a fenced dispatch intent; persist encrypted continuation bound to organization/project/conversation/issuer/subject/task/run/tool/argument digest; recover without replaying uncertain side effects; and verify outcomes independently. Until these pieces and crash/concurrency tests are complete, keep runtime capability restricted to inspection/read-only behavior.
 
 This entry records source-level facts and an implementation contract; it does not claim that the proposed lifecycle is implemented.
+
+
+## Exact-head CI refresh — 2026-12-25 (latest poll)
+
+The following workflow states were retrieved for the listed PR head commits:
+
+| PR | Head | API CI | Security | Desktop / container |
+|---|---|---|---|---|
+| #398 | `21d22572ced987d2d974f78da355be725f15719e` | No run returned | Pending | No run returned |
+| #399 | `5001d674801fc6fef0f142a6722b0f5b077fc126` | Passed | Passed | Desktop Release queued |
+| #400 | `2680213877c2f8633d2af8772fdb217d2073ca60` | Passed | Failed | Desktop Release passed |
+| #401 | `d5c9a9f3be01afe0934ddfc728665e8f6a85dea5` | Passed | Failed | API Container Build passed |
+| #402 | `cac63b9a4080dbdaddacfb5b477cf8712f88e056` | Passed | Passed | API Container Build passed |
+
+PR #399 is the dependency remediation candidate for the Monaco/DOMPurify audit issue, but its Desktop Release job remains queued at this poll. PR #400 and #401 still have failed security checks on their tested heads. Do not call these checks green, do not suppress audit findings, and do not treat #399 as merged. PR #398's new commit has a pending Security Scanning run; its API CI result is not yet available in this poll.
+
+All five PRs remain open and Draft. This is an observation snapshot, not merge or production acceptance.
