@@ -480,3 +480,13 @@ Newly surfaced December 2026 research reinforces that issue-level success is not
 6. Preserve explicit human approval for high-impact and irreversible actions; do not let an agent approve or merge its own work.
 
 This research refresh changes the evaluation and implementation priorities, not the production security gates.
+
+
+## Exact-head checkpoint — 2026-12-25 05:52 UTC
+
+- **PR #403 / M29 CLI**: head `13a80cdcbd60cea31be4d3f87f9549566ec99dda`, Draft/open/unmerged, based on PR #399's dependency-remediation branch. The expanded CLI job `159931930295` passed **11 unit tests** covering API root/token boundaries, redirect refusal, response bounds, task events, execution history cursor, paired cursor validation, execution profiles, run detail and task/run binding. In API CI run `51734661242`, production smoke and desktop-security jobs passed; MongoDB integration, web and Python OS/version jobs were still in progress at poll time. In Security Scanning run `51734661238`, desktop and Python dependency audits, secret scanning and web dependency audit passed; CodeQL was still in progress. These are partial exact-head results, not full acceptance.
+- **PR #399 / dependency remediation**: API CI and Security Scanning passed at head `5001d674801fc6fef0f142a6722b0f5b077fc126`. Linux and Windows packaging passed; the earlier macOS job had been cancelled. The cancelled macOS job was explicitly re-run; Linux/Windows remain green and the macOS retry was in progress at the latest poll. PR remains Draft/unmerged.
+- **PR #402 / NEXUS live-loop regression**: exact-head API CI, Security Scanning and API Container Build passed at `cac63b9a4080dbdaddacfb5b477cf8712f88e056`. It proves missing approvals fail closed before handler invocation; it does not prove successful approval issuance or end-to-end authorized dispatch.
+- **PR #398 / module catalogue and research register**: latest branch head `5872d8cd188ab37958146a636c3070450d257be7`, Draft/open/unmerged. The research-branch catalogue now classifies M29 as Partial due to the CLI prototype, yielding 4 built foundations / 26 partial / 0 planned. Protected-main counts remain unchanged; the latest catalogue-only head had no workflow result at the poll time.
+
+The 11-test CLI result is an independently useful acceptance slice, but it does not authorize write-capable commands, background agent lifecycle controls, production deployment or protected-main merge.
