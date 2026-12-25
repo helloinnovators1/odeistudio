@@ -61,7 +61,7 @@ class SandboxProfile:
             if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
                 raise ValueError(f"Sandbox {field} must be an integer between {minimum} and {maximum}")
         if isinstance(self.cpus, bool) or not isinstance(self.cpus, (int, float)):
-            raise ValueError("Sandbox CPU quota must be a finite number")
+            raise TypeError("Sandbox CPU quota must be a finite number")
         if not self.name or len(self.name) > 64 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", self.name):
             raise ValueError("Sandbox profile name is invalid")
         if not isinstance(self.image, str) or not _IMAGE_DIGEST.fullmatch(self.image):
