@@ -351,3 +351,24 @@ For PR #398 head `358d920e0e7d4a200612bf18d72551018cacbb86`, Security Scanning r
 - CodeQL Python and TypeScript: **in progress** at the time of polling.
 
 The web audit log confirms the same dependency chain: `monaco-editor >=0.54.0-dev-20250909` resolves vulnerable `dompurify <=3.4.18`; advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j are reported. The suggested forced remediation downgrades Monaco to 0.53.0 and is breaking; it is not an acceptable blind fix. PR #399 remains the candidate patched override/lockfile remediation and remains unmerged. Keep #398 Draft and require the vulnerable dependency to be fixed in its tested base before treating its security gate as passed.
+
+
+## Follow-up audit and desktop matrix — 2026-12-25
+
+The subsequent Security Scanning run `51729316250`, triggered by the prior research-register update commit `68b2ca1b3d3407269760e3df73a7d288e908ab9f`, reported:
+
+- Python dependency audit: **passed**.
+- Desktop dependency audit: **passed**.
+- Secret scanning: **passed**.
+- Web dependency audit: **failed**.
+- CodeQL Python and TypeScript: **in progress** at the last poll.
+
+The web audit failure remains the Monaco-to-DOMPurify vulnerable dependency chain documented above. The proposed fix is on PR #399 and has not been merged into `main`; do not interpret a research-branch documentation change as resolving the dependency. PR #399's latest observed Desktop Release matrix still had Linux and Windows packaging passed, with macOS queued (job `159913478767`). Keep the remediation and research PRs Draft pending exact-head checks, including the full three-platform desktop matrix and web audit on a base containing the remediation.
+
+## NEXUS live-dispatch integration boundary — implementation status
+
+The current `main` agent runtime remains a bounded, stateless, read-only Responses API loop (`store=False`). It dispatches model function calls through the governed registry but does not itself provide a trusted, durable approval/continuation context. The registry validates scope and argument binding and requires explicit approval for approval-required tools, but its in-process consumed-ID set is not a restart-safe source of truth.
+
+PR #376 adds a MongoDB-backed approval-intent store with transactional one-use claims, task/run/actor/tool/argument binding, execution claim ownership and stale-claim recovery. It is a persistence and fencing foundation, not a completed live runtime integration. PR #402 adds a regression test proving the live loop rejects an approval-required tool when no explicit approval is supplied, before handler invocation, approval consumption, audit emission or another provider round trip.
+
+Required next engineering boundary: an asynchronous trusted dispatch service that accepts server-derived identity and task/run context, atomically consumes the bound approval and records a fenced dispatch intent, persists encrypted restart-safe continuation state, and reconciles uncertain outcomes without replaying side effects. Completion must be independently verified. Do not bridge the async store with a synchronous-to-asynchronous adapter, and keep all write-capable tools disabled until crash, concurrency, tenant-binding and recovery tests pass.
