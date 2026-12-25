@@ -691,3 +691,14 @@ PRs #384–#390 add or test rejection of symlinked workspace-root ancestors and 
 6. Keep NEXUS write-capable tools disabled until the durable positive approval-to-dispatch path and crash-recovery acceptance pass.
 
 This inventory is branch evidence. It is not a claim that these PRs are merged, production accepted, or that all open PRs have been independently revalidated in this turn.
+
+
+## CI test-discovery audit — 2026-12-25 (PR #376)
+
+A direct inspection of the API CI MongoDB job log found a test-discovery defect: the job ran a fixed list of MongoDB integration tests but omitted `tests/integration/test_governed_tool_approvals_mongodb.py`. The workflow exported `MONGODB_TEST_URI`, while the new approval test reads `ODEI_TEST_MONGODB_URI`. Thus a green generic MongoDB integration job did not prove that the approval-store test ran; the test could be skipped.
+
+Corrective workflow change committed to PR #376 as `68574bce3711ae7e79892063578beb14d3f16989`:
+- Export `ODEI_TEST_MONGODB_URI` for the disposable MongoDB 7 replica-set job.
+- Add the governed approval integration test to the mandatory test list.
+
+Exact-head API CI, Security Scanning and container-build workflows were queued after this change. Acceptance remains pending until the new MongoDB job log shows the approval test executed and passed, and all required exact-head checks complete. The earlier MongoDB job's 17 passes covered the pre-existing listed test suite only and are not evidence for the approval-store integration test.
