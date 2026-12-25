@@ -358,3 +358,65 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+
+def test_live_agent_loop_rejects_approval_required_tool_without_dispatch(tmp_path) -> None:
+    """The live model loop must never turn a model call into implicit approval."""
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolError,
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+
+    handler_calls = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent",
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="user-1",
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="approval_required_probe",
+        capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+        handler=lambda arguments: handler_calls.append(arguments),
+        approval_required=True,
+    ))
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    workspace_tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="approval_required_probe",
+                arguments="{}",
+                call_id="approval_required_call_1",
+            )
+        ])
+    ])
+
+    try:
+        with pytest.raises(GovernedToolError, match="explicit user approval"):
+            run_nexus_agent(
+                client,
+                model="test-model",
+                task="Try the approval-required operation",
+                workspace_tools=workspace_tools,
+                cloud_model_consent=True,
+                governed_registry=governed,
+            )
+        assert handler_calls == []
+        assert audit_events == []
+        assert len(client.responses.calls) == 1
+    finally:
+        registry.close()
