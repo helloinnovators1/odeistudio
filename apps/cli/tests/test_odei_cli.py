@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import io
+import json
+import os
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from odei_cli import CliError, _required_identifier, _validate_api_root, _request_json, main
+
+
+class FakeResponse:
+    def __init__(self, payload: bytes):
+        self.payload = payload
+    def __enter__(self):
+        return self
+    def __exit__(self, *_args):
+        return False
+    def read(self, limit: int):
+        return self.payload[:limit]
+
+
+class FakeOpener:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.request = None
+        self.timeout = None
+    def open(self, request, timeout):
+        self.request = request
+        self.timeout = timeout
+        if self.error:
+            raise self.error
+        return self.response
+
+
+class CliTests(unittest.TestCase):
+    def test_api_root_requires_https_or_loopback_http(self):
+        self.assertEqual(_validate_api_root("https://api.example.test/api/v1/"), "https://api.example.test/api/v1")
+        self.assertEqual(_validate_api_root("http://127.0.0.1:8000/api/v1"), "http://127.0.0.1:8000/api/v1")
+        for value in (
+            "http://api.example.test/api/v1",
+            "https://user:pass@api.example.test/api/v1",
+            "https://api.example.test/api/v1?token=secret",
+            "https://api.example.test/",
+        ):
+            with self.subTest(value=value), self.assertRaises(CliError):
+                _validate_api_root(value)
+
+    def test_identifier_is_encoded_as_one_path_segment(self):
+        self.assertEqual(_required_identifier("team/a", "organization"), "team%2Fa")
+        with self.assertRaises(CliError):
+            _required_identifier(" team ", "organization")
+
+    def test_request_uses_bearer_and_rejects_redirects(self):
+        opener = FakeOpener(response=FakeResponse(b'{"task_id":"t1"}'))
+        payload = _request_json(
+            api_root="https://api.example.test/api/v1",
+            token="secret-token",
+            path="organizations/o/projects/p/tasks/t",
+            opener_factory=lambda *_: opener,
+        )
+        self.assertEqual(payload, {"task_id": "t1"})
+        self.assertEqual(opener.request.get_method(), "GET")
+        self.assertEqual(opener.request.get_header("Authorization"), "Bearer secret-token")
+        self.assertEqual(opener.timeout, 15)
+
+        redirect = HTTPError("https://api.example.test", 302, "redirect", {}, io.BytesIO(b""))
+        with self.assertRaisesRegex(CliError, "HTTP 302"):
+            _request_json(
+                api_root="https://api.example.test/api/v1",
+                token="secret-token",
+                path="task",
+                opener_factory=lambda *_: FakeOpener(error=redirect),
+            )
+
+    def test_request_rejects_oversized_and_non_object_json(self):
+        oversized = FakeResponse(b"x" * 1_000_001)
+        with self.assertRaisesRegex(CliError, "1 MB"):
+            _request_json(api_root="https://api.example.test/api/v1", token="t", path="x",
+                          opener_factory=lambda *_: FakeOpener(response=oversized))
+        array = FakeResponse(b'[]')
+        with self.assertRaisesRegex(CliError, "response shape"):
+            _request_json(api_root="https://api.example.test/api/v1", token="t", path="x",
+                          opener_factory=lambda *_: FakeOpener(response=array))
+
+    def test_task_events_builds_versioned_cursor_query(self):
+        opener = FakeOpener(response=FakeResponse(b'{"events":[],"has_more":false,"next_after_version":0}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei_cli.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "task", "events", "--organization", "org", "--project", "project",
+                    "--task", "task", "--after-version", "4", "--limit", "20",
+                ]), 0)
+        self.assertIn("after_version=4", opener.request.full_url)
+        self.assertIn("limit=20", opener.request.full_url)
+
+
+if __name__ == "__main__":
+    unittest.main()
