@@ -28,6 +28,21 @@ class RepositoryIndexConflict(RepositoryIndexStoreError):
     """A concurrent index refresh changed the active project revision."""
 
 
+
+
+def _bounded_query_limit(value: int, *, maximum: int, field: str = "limit") -> int:
+    """Reject unbounded or ambiguous caller-controlled MongoDB result limits."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+        raise ValueError(f"{field} must be an integer between 1 and {maximum}")
+    return value
+
+
+def _validated_symbol_query(name: str) -> str:
+    """Keep caller-controlled MongoDB regex queries small and non-empty."""
+    if not isinstance(name, str) or not name or len(name) > 256:
+        raise ValueError("name must be a non-empty string of at most 256 characters")
+    return name
+
 class MongoRepositoryIndexStore:
     """Publish immutable index revisions and expose only tenant-scoped active data."""
 
@@ -81,6 +96,7 @@ class MongoRepositoryIndexStore:
     async def get_active_files(
         self, *, organization_id: str, project_id: str, limit: int = 5_000,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_query_limit(limit, maximum=5_000)
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -112,6 +128,7 @@ class MongoRepositoryIndexStore:
     async def get_active_chunks(
         self, *, organization_id: str, project_id: str, limit: int = 500,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_query_limit(limit, maximum=500)
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -399,6 +416,8 @@ class MongoRepositoryIndexStore:
     async def search_symbols(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 50,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_query_limit(limit, maximum=50)
+        name = _validated_symbol_query(name)
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -412,6 +431,8 @@ class MongoRepositoryIndexStore:
     async def search_references(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 100,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_query_limit(limit, maximum=100)
+        name = _validated_symbol_query(name)
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -425,6 +446,7 @@ class MongoRepositoryIndexStore:
     async def dependency_graph(
         self, *, organization_id: str, project_id: str, limit: int = 2_000,
     ) -> dict[str, Any]:
+        limit = _bounded_query_limit(limit, maximum=2_000)
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return {"revision": None, "nodes": [], "edges": []}
