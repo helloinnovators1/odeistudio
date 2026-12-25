@@ -212,6 +212,7 @@ class MongoGovernedToolApprovalStore:
         """Fence expired in-flight approvals for operator recovery; never requeue them."""
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("recovery batch limit is invalid")
+        now = datetime.now(timezone.utc)
         cursor = self._approvals.find({
             "status": "consuming",
             "$expr": {"$lte": ["$lease_expires_at", "$NOW"]},
