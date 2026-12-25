@@ -518,3 +518,8 @@ For head `7fbb662a34979b15331aa8ddddc76a005d36f7ed`: API Container Build complet
 - **Catalogue counts**: research-branch catalogue is 4 foundational / 26 partial / 0 planned across 30 logical modules. Protected main's canonical catalogue remains 4 foundational / 23 partial / 3 planned until the documentation PR is reviewed and merged. These are branch-local counts, not production readiness percentages.
 
 PR #403 remains read-only and Draft. Live ODID/API acceptance, signed distribution, Agents Window, durable background sessions and session steering/queue/stop/resume remain outstanding. No write-capable NEXUS tools are enabled by this work.
+
+
+### PR #398 exact-head security audit — 2026-12-25 06:07 UTC
+
+For the documentation PR #398 head `c811df5bdef167a2989ffdc64c38551167f68365`, Security Scanning run `51740600540` reports Python dependency audit, desktop dependency audit and secret scanning passed; CodeQL was still running at the latest poll; **web dependency audit failed**. The exact log identifies `dompurify <=3.4.18` inherited through `monaco-editor`, with advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. This is the known mainline dependency issue, not a documentation change. PR #399 contains the candidate DOMPurify 3.5.1 remediation and has passed API CI, Security Scanning and Linux/Windows/macOS packaging at its recorded head, but it remains Draft/unmerged. Do not suppress the audit or claim protected-main remediation until the dependency change is accepted and verified on main.
