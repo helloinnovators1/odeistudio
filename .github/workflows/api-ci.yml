@@ -6,6 +6,7 @@ on:
       - "apps/api/**"
       - "apps/web/**"
       - "apps/desktop/**"
+      - "apps/cli/**"
       - "scripts/**"
       - ".github/workflows/api-ci.yml"
   pull_request:
@@ -52,6 +53,21 @@ jobs:
         run: python -m ruff check odei_api tests
       - name: Run tests
         run: python -m pytest
+
+  cli:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/cli
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Run read-only CLI unit tests
+        run: python -m unittest discover -s tests -v
 
   mongodb-integration:
     runs-on: ubuntu-latest
