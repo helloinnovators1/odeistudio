@@ -556,3 +556,8 @@ Security Scanning run `51740600540` for the preceding documentation head has now
 - PR #403 `c19b51d3bd13e124c3c84a52eb17c79fc413d0db`: API CI 9/9, Security 5/5, Container 1/1 passed.
 - PR #404 `d17b3da2c58ca850536e669097967d429d6ce5ff`: API CI 9/9, Security 5/5, Container 1/1 passed, including Windows/Ubuntu Python matrix, MongoDB integration, package install and console entry point.
 - Both remain Draft/unmerged. PR #398 remains Draft; retargeted to the DOMPurify remediation branch to address inherited dependency-audit ordering.
+
+
+### DeepSWE-Pro — interdependent requirements and joint verification
+
+DeepSWE-Pro (arXiv:2612.37611, submitted 22 Dec 2026) adds 227 original tasks across 94 repositories and 22 languages, emphasizing interdependent requirements and shared constraints. Its strongest reported pass@1 is 49.78% across nine frontier models. The paper highlights cases where individual behavior checks pass while interactions between behaviors violate shared constraints. ODEI implication: NEXUS acceptance criteria must map both individual requirements and cross-requirement constraints to explicit joint verifiers; task completion should fail if mandatory checks are missing, skipped or interrupted. This supports a durable obligation ledger with dependency links, requirement-to-test mapping, and regression revalidation. https://arxiv.org/abs/2612.37611
