@@ -43,6 +43,16 @@ def _validate_api_root(value: str) -> str:
     return value.strip().rstrip("/")
 
 
+def _validate_access_token(value: str) -> str:
+    if (
+        not isinstance(value, str) or not value or value != value.strip()
+        or len(value) > 16_384
+        or any(ord(char) < 33 or ord(char) == 127 for char in value)
+    ):
+        raise CliError("ODEI_ACCESS_TOKEN is malformed; use a trimmed short-lived token.")
+    return value
+
+
 def _required_identifier(value: str, field: str) -> str:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise CliError(f"{field} is required and must not contain surrounding whitespace.")
@@ -121,8 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         env = os.environ
         api_root = _validate_api_root(env.get("ODEI_API_URL", ""))
         token = env.get("ODEI_ACCESS_TOKEN", "")
-        if not token or not token.strip():
-            raise CliError("ODEI_ACCESS_TOKEN must contain a valid access token.")
+        token = _validate_access_token(token)
         org = _required_identifier(args.organization, "organization")
         project = _required_identifier(args.project, "project")
         task = _required_identifier(args.task, "task")
