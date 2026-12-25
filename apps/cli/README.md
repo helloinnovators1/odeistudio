@@ -52,3 +52,12 @@ not print response bodies for HTTP failures.
 - API authorization and audit behavior remain authoritative.
 - This is a source-level CLI prototype, not a signed installer or a production
   distribution. Live ODID/API acceptance is still required.
+
+
+## Run the unit tests
+
+From the repository root:
+
+```bash
+PYTHONPATH=apps/cli python -m unittest discover -s apps/cli/tests -v
+```
