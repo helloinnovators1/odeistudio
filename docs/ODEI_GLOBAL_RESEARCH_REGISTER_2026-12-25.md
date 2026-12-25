@@ -507,3 +507,14 @@ The CLI now has a project task-history command. Because mainline did not expose 
 ### PR #403 latest task-discovery CI poll — 2026-12-25 05:57 UTC
 
 For head `7fbb662a34979b15331aa8ddddc76a005d36f7ed`: API Container Build completed successfully. Web, desktop and Python dependency audits plus secret scanning completed successfully; CodeQL remained in progress. API CI was running its Windows/Python matrix and MongoDB integration; the CLI job had not started at the poll time. Therefore no exact-head API/CLI test pass is claimed for the new task-history route. PR #399's macOS, Linux and Windows packaging retry is now green alongside its earlier API CI and Security Scanning passes.
+
+
+## Exact-head acceptance update — 2026-12-25 06:05 UTC
+
+- **PR #403 / M29 read-only CLI and task discovery**: at head `7fbb662a34979b15331aa8ddddc76a005d36f7ed`, API CI run `51735152091` completed successfully across all 9 jobs: Ubuntu/Windows Python 3.10/3.12, MongoDB integration, web, desktop security, production smoke and CLI. The CLI job `159933266148` ran **13 tests**, all passed. Security Scanning run `51735152011` passed all 5 jobs (web, desktop and Python dependency audits, secret scanning, CodeQL). API Container Build run `51735152047` passed. This validates the owner-scoped task-history API/store/CLI slice at that exact head.
+- A subsequent workflow-file audit found a duplicate `apps/cli/**` push path and a missing `apps/cli/**` pull-request path filter. Fixed both in commit `c19b51d3bd13e124c3c84a52eb17c79fc413d0db`. This is a new PR #403 head; its exact-head workflows must rerun before claiming current-head acceptance. The correction ensures CLI-only pull requests trigger CI.
+- **PR #399 / dependency remediation**: exact-head API CI, Security Scanning and Linux, Windows and macOS packaging passed at `5001d674801fc6fef0f142a6722b0f5b077fc126`. It remains Draft/unmerged; the patched dependency is not yet on protected main.
+- **PR #402 / live NEXUS approval guard**: API CI, Security Scanning and API Container Build passed at `cac63b9a4080dbdaddacfb5b477cf8712f88e056`. It proves unapproved approval-required calls fail before handler dispatch, not successful durable approved dispatch.
+- **Catalogue counts**: research-branch catalogue is 4 foundational / 26 partial / 0 planned across 30 logical modules. Protected main's canonical catalogue remains 4 foundational / 23 partial / 3 planned until the documentation PR is reviewed and merged. These are branch-local counts, not production readiness percentages.
+
+PR #403 remains read-only and Draft. Live ODID/API acceptance, signed distribution, Agents Window, durable background sessions and session steering/queue/stop/resume remain outstanding. No write-capable NEXUS tools are enabled by this work.
