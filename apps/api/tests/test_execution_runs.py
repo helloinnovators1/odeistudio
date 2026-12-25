@@ -129,6 +129,9 @@ class _GateCollection:
                     return False
                 if "$gt" in expected and not (actual is not None and actual > expected["$gt"]):
                     return False
+            elif isinstance(actual, list):
+                if expected not in actual:
+                    return False
             elif actual != expected:
                 return False
         return True
