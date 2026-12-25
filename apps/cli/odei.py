@@ -32,6 +32,10 @@ def _validate_api_root(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise CliError("ODEI_API_URL must be set to the API root (including /api/v1).")
     parsed = urlsplit(value.strip())
+    try:
+        parsed.port
+    except ValueError:
+        raise CliError("ODEI_API_URL contains an invalid port.") from None
     host = (parsed.hostname or "").lower()
     local_hosts = {"localhost", "127.0.0.1", "::1"}
     if parsed.scheme != "https" and not (parsed.scheme == "http" and host in local_hosts):
