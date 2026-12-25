@@ -144,3 +144,36 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+@pytest.mark.parametrize("nested_value", [
+    float("nan"),
+    float("inf"),
+    float("-inf"),
+    {"items": [float("nan")]},
+])
+def test_tool_argument_digest_rejects_non_finite_numbers_before_audit_or_handler(nested_value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"value": nested_value}})
+
+    assert calls == []
+    assert events == []

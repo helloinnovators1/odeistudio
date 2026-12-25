@@ -186,9 +186,11 @@ class GovernedToolRegistry:
 
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
+        """Hash strict JSON only; reject NaN/Infinity before approval or dispatch."""
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
