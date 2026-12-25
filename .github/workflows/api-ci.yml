@@ -60,6 +60,7 @@ jobs:
         working-directory: apps/api
     env:
       MONGODB_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+      ODEI_TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -99,6 +100,7 @@ jobs:
             tests/test_execution_stores_mongodb_integration.py
             tests/test_nexus_patch_proposals_mongodb_integration.py
             tests/test_parallel_jobs_mongodb_integration.py
+            tests/integration/test_governed_tool_approvals_mongodb.py
           )
           for optional_test in \
             tests/test_mac_store_mongodb_integration.py \
