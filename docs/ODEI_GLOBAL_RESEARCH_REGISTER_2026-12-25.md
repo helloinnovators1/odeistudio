@@ -450,3 +450,33 @@ The read-only CLI was extended after auditing the existing FastAPI contracts in 
 The expanded PR #403 head is `13a80cdcbd60cea31be4d3f87f9549566ec99dda`; it remains Draft, open and unmerged, based on PR #399's dependency-remediation branch. Added tests cover stable history cursors, run/task binding, execution profiles, run details and paired cursor validation. The previous head `bf47fb8917f14e9ee672720fdebbe89b1b71f1b5` passed its complete API CI and Security Scanning workflows, including six CLI tests, but those checks do not validate the newer expanded head; exact-head workflows must complete before claiming acceptance.
 
 PR #398 latest head `9fe1aa84312774917e2b9366393c403021af63ad`: Security Scanning completed with CodeQL, secret scanning, Python dependency audit and desktop dependency audit passing; web dependency audit failed on the known Monaco -> DOMPurify inherited advisory chain. The remediation remains PR #399 and is not merged. The research register/catalogue update remains documentation-only and must not be treated as production readiness evidence.
+
+
+## Global research refresh — 2026-12-25
+
+### Long-horizon agent evaluation and repository-scale development
+
+Newly surfaced December 2026 research reinforces that issue-level success is not a sufficient proxy for project-level autonomy:
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects** (survey, 2026-12-21): frames the key distinction as persistent project evolution, where prior changes constrain future work. ODEI implication: evaluate agents across sequential roadmap increments on the same evolving repository, not isolated disposable tickets. https://longhorizonswe.github.io/
+- **DeepSWE-Pro** (arXiv:2612.37611, submitted 2026-12-22): adds interdependent requirements to long-horizon repository-level evaluation. ODEI implication: acceptance suites must include cross-module dependency consistency and regressions from earlier accepted changes. https://arxiv.org/abs/2612.37611
+- **NL2Repo-Bench** (ICML/PMLR 306, 2026): evaluates complete repository generation from a requirements document and empty workspace; its reported results expose premature termination, global coherence loss and fragile cross-file dependencies. ODEI implication: add whole-project installability, hidden tests and coherence checks to model evaluations. https://proceedings.mlr.press/v306/ding26j.html
+- **E2E-SWE** (2026): evaluates end-to-end generation of working codebases across 11 languages with hidden tests. ODEI implication: keep a multilingual, implementation-independent acceptance suite alongside repository-repair evaluations. https://arxiv.org/abs/2609.38335
+- **LoLBench** (2026): evaluates both intent/specification grounding and implementation on large codebases; its analysis highlights code localization as a bottleneck and reports improvements from providing reference-derived file trees/API specifications. ODEI implication: prioritize repository graph, symbol/API maps and grounded file localization before broad autonomous edits. https://arxiv.org/abs/2609.37143
+- **RoadmapBench** (2026): evaluates multi-target, long-horizon version-upgrade roadmaps rather than isolated fixes. ODEI implication: build a roadmap evaluator that scores subtask completion, dependency order and retained functionality. https://arxiv.org/abs/2605.15846
+
+### Agent and MCP security
+
+- OWASP's current AI Agent and MCP guidance emphasizes least agency, distinct revocable agent identities, short-lived scoped credentials, isolation and egress controls, treating repository/web/MCP content as untrusted, pinned tool definitions, centralized audit, and a non-bypassable pre-execution policy check. It also explicitly preserves human decisions for irreversible actions such as merge, deploy, destructive changes and permission changes. https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+- OWASP MCP Security Cheat Sheet emphasizes explicit user consent, full tool-argument visibility, risk-based authorization at execution time, pinned tool schemas and fail-closed pre-execution checks. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+### Research-driven implementation priorities
+
+1. Keep ODEI's MongoDB task/approval/worker/audit architecture; do not add a competing orchestrator.
+2. Make project state cumulative and test sequential roadmap changes against earlier accepted behavior.
+3. Improve repository localization and API/symbol graph retrieval before expanding tool autonomy.
+4. Use hidden, implementation-independent tests plus independent verification and retained-functionality checks.
+5. Keep per-task identity, short-lived scoped credentials, tool/schema pinning, pre-dispatch policy evaluation, audit and egress controls mandatory.
+6. Preserve explicit human approval for high-impact and irreversible actions; do not let an agent approve or merge its own work.
+
+This research refresh changes the evaluation and implementation priorities, not the production security gates.
