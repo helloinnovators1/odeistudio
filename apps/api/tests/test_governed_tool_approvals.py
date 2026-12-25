@@ -60,7 +60,12 @@ class Collection:
         for key, expected in query.items():
             if key == "_id":
                 continue
-            if isinstance(expected, dict) and "$gt" in expected:
+            if key == "$expr":
+                field, server_now = expected["$gt"]
+                assert field == "$lease_expires_at" and server_now == "$NOW"
+                if row.get("lease_expires_at") is None or row["lease_expires_at"] <= datetime.now(timezone.utc):
+                    return None
+            elif isinstance(expected, dict) and "$gt" in expected:
                 if row.get(key) is None or row[key] <= expected["$gt"]:
                     return None
             elif row.get(key) != expected:
