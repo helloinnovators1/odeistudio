@@ -62,8 +62,9 @@ class Collection:
                 continue
             if key == "$expr":
                 field, server_now = expected["$gt"]
-                assert field == "$lease_expires_at" and server_now == "$$NOW"
-                if row.get("lease_expires_at") is None or row["lease_expires_at"] <= datetime.now(timezone.utc):
+                assert field in {"$lease_expires_at", "$expires_at"} and server_now == "$NOW"
+                field_name = field[1:]
+                if row.get(field_name) is None or row[field_name] <= datetime.now(timezone.utc):
                     return None
             elif isinstance(expected, dict) and "$gt" in expected:
                 if row.get(key) is None or row[key] <= expected["$gt"]:
