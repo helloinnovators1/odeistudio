@@ -647,3 +647,17 @@ This is an implementation audit finding, not a claim of real MongoDB acceptance.
 - Keep write-capable NEXUS tools disabled until the positive authorization-to-dispatch and recovery path passes.
 
 Related code review: [PR #376](https://github.com/helloinnovators1/odeistudio/pull/376).
+
+
+## 2026-12-25 follow-up implementation evidence — replica-set test and container hardening
+
+The governed approval-store Draft PR now includes a real-MongoDB integration test at `apps/api/tests/integration/test_governed_tool_approvals_mongodb.py`. It requires `ODEI_TEST_MONGODB_URI` for a disposable replica set and exercises transaction-backed creation/consumption, server-clock expiry, stale-lease completion rejection, recovery transition, and a stale completion attempt after recovery. If the URI is absent, pytest skips the test; a skip is not acceptance evidence.
+
+The same test was extended to assert that an expired worker cannot finish after the sweeper has moved its claim to `recovery_required`. Latest test commit at the time of this update: `f9aad901a1c03d3389805d2db95c20fc2827650c`.
+
+Exact-head workflow evidence for that commit:
+- API Container Build completed successfully. Its job built the image, verified non-root execution, started the API with a read-only filesystem and dropped capabilities, and passed liveness plus fail-closed readiness checks.
+- Security Scanning was still in progress; secret scanning and web/desktop dependency audits had passed, while CodeQL and the Python dependency audit were still running.
+- API CI was pending and had not yet produced job results.
+
+These workflow results do not prove the MongoDB integration test executed. No real replica-set execution has yet been established. Application-clock timestamp creation and lease/recovery audit timestamps also remain in the approval-store implementation and require follow-up; only the server-time predicates are corrected. Keep NEXUS write-capable tools disabled until the real database, positive dispatch, concurrency and crash-recovery acceptance gates pass.
