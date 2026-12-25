@@ -7,7 +7,14 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from odei import (\n    CliError, _request_json, _required_identifier, _validate_access_token,\n    _validate_api_root, main,\n)
+from odei import (
+    CliError,
+    _request_json,
+    _required_identifier,
+    _validate_access_token,
+    _validate_api_root,
+    main,
+)
 
 
 class FakeResponse:
