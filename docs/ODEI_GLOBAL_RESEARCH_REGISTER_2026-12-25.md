@@ -530,3 +530,8 @@ For the documentation PR #398 head `c811df5bdef167a2989ffdc64c38551167f68365`, S
 The workflow-trigger correction commit `c19b51d3bd13e124c3c84a52eb17c79fc413d0db` has now completed exact-head validation. API CI run `51740518688` passed all 9 jobs, including both Windows and Ubuntu Python versions, MongoDB integration, web, desktop security, production smoke and CLI. CLI job `159950103689` ran **13 tests; all passed**. Security Scanning run `51740518699` passed all 5 jobs, including CodeQL and all dependency audits. API Container Build run `51740518765` passed. The corrected PR path filters now include `apps/cli/**` for both push and pull-request events, without duplicate entries.
 
 PR #403 remains Draft/open/unmerged and read-only. This evidence validates the CLI/API code and CI wiring at the corrected head; it does not establish live ODID acceptance, signed distribution or production readiness.
+
+
+### PR #398 security audit completion update — 2026-12-25 06:14 UTC
+
+Security Scanning run `51740600540` for the preceding documentation head has now completed: CodeQL Python/TypeScript analysis passed; Python dependency audit passed; desktop dependency audit passed; secret scanning passed; web dependency audit failed on the known inherited `monaco-editor -> dompurify <=3.4.18` advisory chain. This remains a mainline dependency blocker, not a defect introduced by the documentation PR. PR #399 remains the candidate remediation and is still Draft/unmerged.
