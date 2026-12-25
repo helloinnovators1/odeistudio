@@ -297,7 +297,7 @@ def test_registry_rejects_non_boolean_approval_requirement(approval_required):
         actor_issuer="https://identity.example", actor_subject="user",
         audit_sink=lambda _: None,
     )
-    with pytest.raises(ValueError, match="approval_required must be a boolean"):
+    with pytest.raises(TypeError, match="approval_required must be a boolean"):
         registry.register(ToolDefinition(
             name="ambiguous_approval", capability="workspace.read",
             schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
