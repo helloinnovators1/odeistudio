@@ -490,3 +490,8 @@ This research refresh changes the evaluation and implementation priorities, not 
 - **PR #398 / module catalogue and research register**: latest branch head `5872d8cd188ab37958146a636c3070450d257be7`, Draft/open/unmerged. The research-branch catalogue now classifies M29 as Partial due to the CLI prototype, yielding 4 built foundations / 26 partial / 0 planned. Protected-main counts remain unchanged; the latest catalogue-only head had no workflow result at the poll time.
 
 The 11-test CLI result is an independently useful acceptance slice, but it does not authorize write-capable commands, background agent lifecycle controls, production deployment or protected-main merge.
+
+
+### M29 task-discovery implementation — PR #403 latest work
+
+The CLI now has a project task-history command. Because mainline did not expose a task-list route, the same Draft PR adds one rather than fabricating a client-side discovery API. The new GET collection endpoint delegates to MongoTaskStore's stable (created_at DESC, _id DESC) cursor query, uses an owner-only filter for non-owner project members, and lets the project owner inspect project history. It returns only task summary fields (no internal owner identifier or full plan), records a fail-closed audit event, and validates paired cursor fields. Compound MongoDB indexes cover both project history and owner-scoped history. Route/store tests cover project-owner visibility, member isolation, cursor pagination and invalid cursor rejection. The CLI consumes this server cursor. This is unmerged branch work; exact-head CI/Security must validate the new API route before acceptance.
