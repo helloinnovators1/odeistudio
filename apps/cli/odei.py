@@ -51,7 +51,7 @@ def _validate_access_token(value: str) -> str:
     if (
         not isinstance(value, str) or not value or value != value.strip()
         or len(value) > 16_384
-        or any(ord(char) < 33 or ord(char) == 127 for char in value)
+        or any(not char.isascii() or ord(char) < 33 or ord(char) == 127 for char in value)
     ):
         raise CliError("ODEI_ACCESS_TOKEN is malformed; use a trimmed short-lived token.")
     return value
