@@ -595,3 +595,42 @@ OWASP's AI Agent and MCP guidance further recommends dedicated agent identities,
 ### Evidence discipline
 
 This is a research addendum, not implementation evidence. A benchmark result, passing branch workflow, open PR or test fixture does not establish production acceptance. Module status must continue to distinguish protected-main code, branch-local work, test execution against real services and production verification.
+
+
+## Fresh global research update — 2026-12-25 (AgentSWE and current OWASP guidance)
+
+This update extends the existing 25-domain register and does not change implementation status.
+
+### AgentSWE: evaluate the delivered agent, not just its patch
+
+AgentSWE describes 25 agent software-engineering tasks spanning creation, editing and optimization. Its protocol evaluates frozen agent deliveries on held-out cases, rather than judging only whether the builder produced plausible code. It includes tasks that add capabilities to existing agent codebases and optimize an already-working agent on external agent benchmarks.
+
+Source: https://github.com/VectorSpaceLab/AgentSWE
+
+**ODEI implication:** NEXUS needs two distinct evaluation layers: (1) repository-task acceptance for the patch and (2) held-out capability evaluation of the resulting NEXUS runtime. Freeze model, prompt, tool policy, retrieval version and runtime configuration for each evaluation. Measure capability regressions after changes to the agent itself.
+
+### Current OWASP AI Agent Security controls: protect policy from repository influence
+
+The current OWASP AI Agent Security Cheat Sheet calls out prompt injection, tool misuse, privilege escalation, data exfiltration and memory poisoning. It recommends per-tool scopes, user/admin-controlled permission widening, adversarial CI, evidence of the tested agent version and tool policy, and explicit tests for approval bypass, out-of-scope approval and multi-agent chaining. It warns that repository-provided agent settings are untrusted and must not widen authority.
+
+Source: https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+
+**ODEI implication:** Workspace files, agent instructions, skills and MCP metadata may propose narrower behavior but must never grant new privileges. Permission widening must be controlled outside the repository and outside model authority. Add red-team fixtures for malicious workspace settings and cross-agent privilege escalation.
+
+### Current OWASP AI Agent/MCP guidance: enforce policy before every action
+
+OWASP's DevSecOps AI Agent and MCP guidance recommends distinct revocable agent identities, short-lived credentials, isolation and egress restrictions, pinned MCP servers and tool definitions, pre-execution policy checks that the agent cannot edit, and audit records outside agent control. It preserves independent human decisions for irreversible actions such as merge, deployment, destructive operations and permission changes.
+
+Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI implication:** NEXUS, MCP and MAC must share a trusted execution policy boundary. The check must occur immediately before side effects, use authenticated identity and exact arguments, and produce an audit record. Human approval remains mandatory for high-impact irreversible operations.
+
+### New acceptance work derived from this review
+
+1. Add held-out runtime evaluation for NEXUS after changes to its model, tools, prompts, retrieval or orchestration.
+2. Add malicious workspace-policy and poisoned MCP metadata tests; prove repository content cannot widen tool grants.
+3. Add multi-agent chaining tests proving child agents cannot exceed parent or tenant authority.
+4. Record immutable evaluation provenance: code commit, model/provider, prompt version, tool policy, MCP schema digest, retrieval/index revision and test-suite version.
+5. Keep protected-main merge, production deployment, destructive changes and permission widening under independent authorization.
+
+This update is research guidance only. It does not claim that these controls or tests have been implemented.
