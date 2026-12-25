@@ -163,7 +163,8 @@ class _GateAudit:
 
 
 @pytest.mark.asyncio
-async def test_dispatch_gate_propagation_releases_all_dependents_beyond_batch_limit():
+@pytest.mark.parametrize("succeeded", [True, False])
+async def test_dispatch_gate_propagation_processes_all_dependents_beyond_batch_limit(succeeded):
     from odei_api.services.execution_runs import MongoExecutionRunStore
 
     organization_id = "org-a"
@@ -215,18 +216,21 @@ async def test_dispatch_gate_propagation_releases_all_dependents_beyond_batch_li
 
     await store._propagate_dispatch_gate(
         completed_run=predecessor,
-        succeeded=True,
+        succeeded=succeeded,
         actor_id="worker-a",
         session=object(),
         task_collection=None,
         task_events=None,
     )
 
-    released = [
+    expected_gate = "ready" if succeeded else "failed"
+    expected_status = "queued" if succeeded else "cancelled"
+    processed = [
         row for row in dependents
-        if row["dispatch_gate"]["state"] == "ready"
+        if row["dispatch_gate"]["state"] == expected_gate
     ]
-    assert len(released) == 205
-    assert all(row["version"] == 1 for row in released)
+    assert len(processed) == 205
+    assert all(row["status"] == expected_status for row in processed)
+    assert all(row["version"] == 1 for row in processed)
     assert len(events.inserted) == 205
     assert len(audit.events) == 205
