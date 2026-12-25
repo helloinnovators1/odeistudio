@@ -38,6 +38,11 @@ Run from the repository root:
 ```bash
 python apps/cli/odei.py task show --organization ORG_ID --project PROJECT_ID --task TASK_ID
 python apps/cli/odei.py task events --organization ORG_ID --project PROJECT_ID --task TASK_ID --after-version 0 --limit 50
+python apps/cli/odei.py execution list --organization ORG_ID --project PROJECT_ID --limit 50
+python apps/cli/odei.py execution list --organization ORG_ID --project PROJECT_ID --before-created-at "2026-12-24T12:00:00+00:00" --before-run-id RUN_ID
+python apps/cli/odei.py execution show --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID
+python apps/cli/odei.py execution events --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID --after-version 0 --limit 50
+python apps/cli/odei.py execution profiles --organization ORG_ID --project PROJECT_ID
 ```
 
 The events command uses the durable task version cursor returned by the API.
@@ -46,9 +51,9 @@ not print response bodies for HTTP failures.
 
 ## Scope and limitations
 
-- Read-only task inspection; no task listing endpoint is assumed.
-- No session steering, queueing, resume, child-agent management or background
-  worker controls are exposed by this increment.
+- Read-only task inspection, project execution history, execution profiles and run lifecycle events. Execution history uses the API's owner/member scope and stable timestamp/run-ID pagination cursor.
+- No task approval, execution creation, cancellation, session steering, queueing,
+  resume, child-agent management or background worker controls are exposed.
 - API authorization and audit behavior remain authoritative.
 - This is a source-level CLI prototype, not a signed installer or a production
   distribution. Live ODID/API acceptance is still required.
