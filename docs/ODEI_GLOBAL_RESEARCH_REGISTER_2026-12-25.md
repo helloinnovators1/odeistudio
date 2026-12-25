@@ -278,3 +278,23 @@ The following PR heads were re-polled after the prior register update:
 The #398 Web dependency audit log explicitly reports DOMPurify <=3.4.18 pulled through monaco-editor >=0.54.0-dev-20250909. It identifies the high-severity SAFE_FOR_TEMPLATES bypass advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The #399 branch contains a proposed lockfile override to DOMPurify 3.5.1, but until that remediation is accepted into the tested base, PRs based on main continue to fail. Do not use `npm audit fix --force` blindly, suppress the finding, or call dependent PRs green.
 
 PR #399 desktop packaging still has Linux and Windows completed successfully and macOS queued. PR #400's desktop build passing does not offset its failed web dependency audit. Keep #398 and #400 Draft and require exact-head reruns after the dependency remediation reaches their merge base.
+
+
+## Mainline runtime truth audit — 2026-12-25 (follow-up)
+
+Inspected the current `main` versions of:
+- `apps/api/odei_api/services/agent_runtime.py` (blob `4a49dc3b8ee91acc85f820adba04e5bf11fd5f13`)
+- `apps/api/odei_api/services/governed_tool_registry.py` (blob `d26473864e362bd22bb3ae11a4e3c5c0f96cca96`)
+
+**Mainline runtime facts:**
+- The agent runtime is explicitly documented as a bounded, stateless, read-only Responses API tool loop. It uses `store=False`, bounded turns/calls/history/output/time, explicit cloud-model consent, cancellation checks and audit event delivery.
+- The runtime currently dispatches governed calls as `governed_registry.execute(name, arguments)`; it does not supply a trusted approval object from a durable approval-issuance/continuation flow.
+- The governed registry supports an optional `ToolApproval` parameter and requires it for definitions whose `approval_required` flag is true. Its current one-use in-memory consumed-ID set is process-local. The optional consumer is a synchronous callable.
+- The registry checks organization/project/issuer/subject/tool/argument-digest/expiry binding before invoking a consumer and handler, and writes fail-closed audit events around handler execution. This is useful local governance, not restart-safe dispatch.
+- The runtime's exception handling catches a bounded set of input/tool errors and converts them to model-visible error results. A missing approval is a governed-tool error and the #402 regression ensures it cannot reach the handler or provider for another turn.
+
+**Implementation boundary:** Mainline does not yet have an end-to-end approval-required write action that can safely execute. The durable approval proposal in #376 and the live-loop rejection test in #402 must not be described as enabling writes. Do not bridge the synchronous registry consumer to the asynchronous MongoDB store with a sync-to-async adapter. A deliberate async dispatcher/transaction boundary is required.
+
+**Next implementation contract:** introduce a typed trusted execution context and a distinct async governed dispatch boundary that atomically consumes the durable approval and records a fenced dispatch intent; persist encrypted continuation bound to organization/project/conversation/issuer/subject/task/run/tool/argument digest; recover without replaying uncertain side effects; and verify outcomes independently. Until these pieces and crash/concurrency tests are complete, keep runtime capability restricted to inspection/read-only behavior.
+
+This entry records source-level facts and an implementation contract; it does not claim that the proposed lifecycle is implemented.
