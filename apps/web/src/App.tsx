@@ -26,6 +26,7 @@ import {
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
+import "./responsive-overrides.css";
 
 interface OpenTab {
   path: string;
