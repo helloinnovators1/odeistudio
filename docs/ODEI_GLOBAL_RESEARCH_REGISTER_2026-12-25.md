@@ -702,3 +702,35 @@ Corrective workflow change committed to PR #376 as `68574bce3711ae7e79892063578b
 - Add the governed approval integration test to the mandatory test list.
 
 Exact-head API CI, Security Scanning and container-build workflows were queued after this change. Acceptance remains pending until the new MongoDB job log shows the approval test executed and passed, and all required exact-head checks complete. The earlier MongoDB job's 17 passes covered the pre-existing listed test suite only and are not evidence for the approval-store integration test.
+
+
+## Research addendum — agentic security and repository-scale evaluation (2026-12-25)
+
+This addendum extends the existing research register without changing its 25-domain taxonomy.
+
+### New benchmark and standards leads
+
+1. **AgentLAB (ICML 2026, PMLR 306): long-horizon agent attack evaluation.** The benchmark covers intent hijacking, tool chaining, task injection, objective drift and memory poisoning across 28 environments and 644 security cases. Its reported susceptibility findings reinforce that NEXUS must test multi-turn and multi-tool attack paths, not only single-request prompt injection. Source: https://proceedings.mlr.press/v306/jiang26as.html
+2. **VLoc Bench (September 2026): repository-scale vulnerability localization.** The benchmark contains 500 real vulnerabilities from 290 repositories across six package ecosystems and 147 CWE categories. The reported best File F1 of 0.229 and the finding that many tasks receive no correct localization highlight the need for evidence-backed symbol/file localization, calibrated abstention and explicit patched-state verification. Source: https://arxiv.org/abs/2609.15939
+3. **MLCommons Agentic Security v1.0.** The working group is developing agent-specific security benchmarks, including direct and indirect prompt-injection evaluation. ODEI should track benchmark versions and map applicable tests into NEXUS, MCP and Companion release gates. Source: https://mlcommons.org/working-groups/ai-risk-reliability/agentic-security/
+4. **MCP 2026-07-28 specification and security guidance.** The current specification emphasizes explicit user consent, user control, privacy and tool safety. Its security guidance also calls out state-handle hijacking, per-client consent, exact redirect URI validation, token audience binding and prevention of token passthrough. Sources: https://modelcontextprotocol.org/specification/2026-07-28 and https://modelcontextprotocol.org/docs/2026-07-28/tutorials/security/security_best_practices
+
+### ODEI engineering implications
+
+- Add multi-turn red-team suites for objective drift, tool chaining, memory poisoning and task injection to NEXUS evaluation.
+- Evaluate repository localization separately from patch generation. Require file/symbol evidence and allow a safe abstention when localization confidence is insufficient.
+- After every security repair, evaluate the patched snapshot independently to detect unsupported vulnerability claims.
+- Bind MCP workflow handles to authenticated principals and tenant/resource scope; never treat possession of a handle as identity.
+- Require per-client consent and exact redirect URI validation in any MCP OAuth proxy path; validate token audience and never forward inbound bearer tokens to upstream APIs.
+- Keep these controls as ODEI-native policy, persistence and audit behavior; do not introduce a competing orchestration framework.
+
+### Research-to-release gates
+
+| Capability | Required evaluation |
+|---|---|
+| Long-horizon NEXUS | Multi-turn task injection, objective drift, tool chaining and memory-poisoning tests |
+| Repository intelligence | Vulnerability localization, provenance, patched-state abstention and reproducibility |
+| MCP gateway | State-handle ownership, client consent, redirect validation, audience binding and token non-passthrough |
+| Governed execution | Exact action approval, replay resistance, crash recovery, idempotency and audit durability |
+
+These are research-derived acceptance criteria, not claims that the capabilities are already implemented.
