@@ -48,7 +48,10 @@ class MongoTaskStore:
             [("organization_id", 1), ("_id", 1)], unique=True
         )
         await self._collection.create_index(
-            [("organization_id", 1), ("project_id", 1), ("created_at", -1)]
+            [("organization_id", 1), ("project_id", 1), ("created_at", -1), ("_id", -1)]
+        )
+        await self._collection.create_index(
+            [("organization_id", 1), ("project_id", 1), ("owner_id", 1), ("created_at", -1), ("_id", -1)]
         )
         await self._events.create_index(
             [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True
@@ -192,6 +195,47 @@ class MongoTaskStore:
                 await self._events.insert_one(event, session=session)
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(document)
+
+
+    async def list_for_project(
+        self, *, organization_id: str, project_id: str, limit: int = 50,
+        owner_id: str | None = None,
+        before_created_at: datetime | None = None,
+        before_task_id: str | None = None,
+    ) -> tuple[list[TaskRecord], bool]:
+        """Return stable project task history, optionally restricted to one owner."""
+        if not isinstance(organization_id, str) or not organization_id.strip():
+            raise ValueError("organization_id is required")
+        if not isinstance(project_id, str) or not project_id.strip():
+            raise ValueError("project_id is required")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("task history page size must be between 1 and 100")
+        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id.strip()):
+            raise ValueError("owner_id must be a non-empty string when supplied")
+        if (before_created_at is None) != (before_task_id is None):
+            raise ValueError("task history cursor requires timestamp and task id")
+        if before_task_id is not None and (
+            not isinstance(before_task_id, str) or not before_task_id.strip()
+            or len(before_task_id) > 128
+        ):
+            raise ValueError("task history cursor id is invalid")
+
+        query: dict[str, Any] = {
+            "organization_id": organization_id,
+            "project_id": project_id,
+        }
+        if owner_id is not None:
+            query["owner_id"] = owner_id
+        if before_created_at is not None and before_task_id is not None:
+            query["$or"] = [
+                {"created_at": {"$lt": before_created_at}},
+                {"created_at": before_created_at, "_id": {"$lt": before_task_id}},
+            ]
+        cursor = self._collection.find(query).sort(
+            [("created_at", -1), ("_id", -1)]
+        ).limit(limit + 1)
+        rows = await cursor.to_list(length=limit + 1)
+        return [self._to_record(row) for row in rows[:limit]], len(rows) > limit
 
     async def list_events(
         self, *, organization_id: str, task_id: str,
