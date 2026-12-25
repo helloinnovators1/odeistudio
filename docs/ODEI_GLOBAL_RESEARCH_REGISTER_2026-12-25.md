@@ -223,3 +223,19 @@ A follow-up inspection of the exact-head GitHub Actions runs identified a reposi
 - PR #402's live NEXUS regression verifies that an approval-required tool is rejected when trusted approval is absent; API CI, Security Scanning and API Container Build passed on the inspected exact head. This proves fail-closed rejection only, not durable approval-to-dispatch, restart recovery or permission to enable write-capable tools.
 
 **Release rule:** a green check on one PR does not clear another PR's dependency tree. Re-run the exact target merge ref after dependency remediation, verify the tested base/head SHAs, and retain Draft status until every required check and independent review pass. No audit gate may be suppressed to obtain a green result.
+
+
+## Follow-up exact-head check — 2026-12-25 04:56 UTC
+
+The subsequent workflow poll confirms the dependency issue is scoped to branches that still inherit the vulnerable mainline dependency tree:
+
+| PR | Exact head | API CI | Security | Desktop release | Interpretation |
+|---|---|---|---|---|---|
+| #399 | 5001d674801fc6fef0f142a6722b0f5b077fc126 | Passed | Passed | Linux + Windows passed; macOS queued | Dependency remediation is green for API/security; desktop matrix is incomplete. |
+| #401 | d5c9a9f3be01afe0934ddfc728665e8f6a85dea5 | Passed | Failed: web dependency audit | N/A | Its tested merge ref still resolves vulnerable Monaco -> DOMPurify; do not accept yet. |
+| #402 | cac63b9a4080dbdaddacfb5b477cf8712f88e056 | Passed | Passed | N/A | Missing-approval rejection test passes; no proof of full durable dispatch lifecycle. |
+| #398 | 8fa5b8bb201bbe56f660bd091992153fb3704f18 | N/A | Failed: web dependency audit | N/A | Documentation-only branch inherits the mainline dependency issue; not a documentation defect. |
+
+The #399 remediation has not been merged, so mainline-based PRs can continue to fail the web dependency audit until the dependency fix is accepted. Do not weaken or bypass the audit. The #399 macOS job remained queued in this poll. The new #398 commit's security run likewise failed the inherited web audit; it is not a clean validation signal for the documentation change.
+
+**Next release sequence:** complete #399's macOS package job and independent review; merge it only through the repository's protected review process; then re-run exact-head Security Scanning on dependent PRs #398 and #401. Keep #401 and #398 Draft until those checks pass. #402 remains a narrow regression test and does not clear the NEXUS write-tool gate.
