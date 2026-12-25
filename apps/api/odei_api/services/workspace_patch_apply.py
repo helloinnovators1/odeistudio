@@ -435,6 +435,22 @@ def recover_pending_patch_transactions(
             parsed = _validate_file(item)
             operation, base_hash, result_hash = parsed[1], parsed[2], parsed[3]
             try:
+                # The before-image is recovery authority. Revalidate it against
+                # the original content hash before any compensating write; a
+                # damaged journal must never restore unverified bytes.
+                if operation == "create":
+                    if before is not None:
+                        raise WorkspacePatchApplyError(
+                            "Create transaction has an unexpected before-image"
+                        )
+                elif (
+                    not isinstance(before, str)
+                    or hashlib.sha256(before.encode("utf-8", errors="strict")).hexdigest()
+                    != base_hash
+                ):
+                    raise WorkspacePatchApplyError(
+                        "Transaction before-image does not match its original content hash"
+                    )
                 current = _read_for_batch(grant, item, parsed)
                 current_hash = (
                     hashlib.sha256(current.encode("utf-8")).hexdigest()
