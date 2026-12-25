@@ -211,3 +211,15 @@ Add the following acceptance dimensions to the ODEI evaluation programme:
 8. **Operational postconditions:** verify actual infrastructure state, cost/resource bounds, rollback and observability after each MAC/MAD operation.
 
 These additions refine the existing work programme; they do not change module completion classifications or authorize new runtime permissions.
+
+
+## Repository validation update — 2026-12-25
+
+A follow-up inspection of the exact-head GitHub Actions runs identified a repository-wide release gate that must be tracked separately from the research content:
+
+- PR #399 (DOMPurify and desktop packaging remediation) pins the Monaco transitive DOMPurify dependency to 3.5.1 and includes a node-gyp 13/tar v8 compatibility guard with regression tests. Linux and Windows packaging passed on the inspected run; macOS remained queued at the time of inspection. PR #399 remains Draft and unmerged.
+- PR #401 (non-finite NEXUS tool argument rejection) has passing API CI and API Container Build, but its inspected Security Scanning run failed at the web dependency audit because the tested merge ref still resolved DOMPurify <=3.4.18 through Monaco. Do not mark this PR security-accepted until a fresh merge-ref run includes the dependency remediation and the audit passes.
+- PR #398's own Security Scanning run also failed. The job inventory and failure must be treated as a blocking check, not silently ignored; the docs PR does not itself remediate the inherited web dependency tree.
+- PR #402's live NEXUS regression verifies that an approval-required tool is rejected when trusted approval is absent; API CI, Security Scanning and API Container Build passed on the inspected exact head. This proves fail-closed rejection only, not durable approval-to-dispatch, restart recovery or permission to enable write-capable tools.
+
+**Release rule:** a green check on one PR does not clear another PR's dependency tree. Re-run the exact target merge ref after dependency remediation, verify the tested base/head SHAs, and retain Draft status until every required check and independent review pass. No audit gate may be suppressed to obtain a green result.
