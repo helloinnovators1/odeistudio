@@ -36,6 +36,7 @@ logs. Prefer short-lived tokens and clear the environment variable when done.
 Run from the repository root:
 
 ```bash
+python apps/cli/odei.py task list --organization ORG_ID --project PROJECT_ID --limit 50
 python apps/cli/odei.py task show --organization ORG_ID --project PROJECT_ID --task TASK_ID
 python apps/cli/odei.py task events --organization ORG_ID --project PROJECT_ID --task TASK_ID --after-version 0 --limit 50
 python apps/cli/odei.py execution list --organization ORG_ID --project PROJECT_ID --limit 50
