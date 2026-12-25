@@ -90,3 +90,140 @@ def test_execution_run_store_requires_project_lifecycle_collection():
         MongoExecutionRunStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoExecutionRunStore(None, None, None, projects=None)
+
+
+class _GateCursor:
+    def __init__(self, rows):
+        self.rows = list(rows)
+
+    def sort(self, field, direction):
+        self.rows.sort(key=lambda row: row[field], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
+class _GateCollection:
+    def __init__(self, rows=None):
+        self.rows = list(rows or [])
+        self.inserted = []
+
+    @staticmethod
+    def _value(row, key):
+        value = row
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        return value
+
+    @classmethod
+    def _matches(cls, row, query):
+        for key, expected in query.items():
+            actual = cls._value(row, key)
+            if isinstance(expected, dict):
+                if "$in" in expected and actual not in expected["$in"]:
+                    return False
+                if "$gt" in expected and not (actual is not None and actual > expected["$gt"]):
+                    return False
+            elif actual != expected:
+                return False
+        return True
+
+    def find(self, query, **_kwargs):
+        return _GateCursor([row for row in self.rows if self._matches(row, query)])
+
+    async def find_one_and_update(self, query, update, **_kwargs):
+        for row in self.rows:
+            if self._matches(row, query):
+                row.update(update.get("$set", {}))
+                for key in update.get("$inc", {}):
+                    row[key] = row.get(key, 0) + update["$inc"][key]
+                for key in update.get("$unset", {}):
+                    row.pop(key, None)
+                return dict(row)
+        return None
+
+    async def insert_one(self, document, **_kwargs):
+        self.inserted.append(document)
+
+
+class _GateAudit:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
+@pytest.mark.asyncio
+async def test_dispatch_gate_propagation_releases_all_dependents_beyond_batch_limit():
+    from odei_api.services.execution_runs import MongoExecutionRunStore
+
+    organization_id = "org-a"
+    project_id = "project-a"
+    predecessor_id = "run-root"
+    now = datetime.now(timezone.utc)
+
+    def run_document(run_id, *, status, gate=None):
+        document = {
+            "_id": run_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "task_id": f"task-{run_id}",
+            "requester_issuer": "https://issuer.example",
+            "requester_subject": "subject-a",
+            "profile_id": "python",
+            "snapshot_sha256": "a" * 64,
+            "arguments": [],
+            "status": status,
+            "version": 0,
+            "attempts": 0,
+            "max_attempts": 3,
+            "created_at": now,
+            "updated_at": now,
+        }
+        if gate is not None:
+            document["dispatch_gate"] = gate
+        return document
+
+    predecessor = run_document(predecessor_id, status="completed")
+    dependents = [
+        run_document(
+            f"run-child-{index:03d}",
+            status="queued",
+            gate={
+                "state": "blocked",
+                "group_id": "group-a",
+                "depends_on_run_ids": [predecessor_id],
+            },
+        )
+        for index in range(205)
+    ]
+    runs = _GateCollection([predecessor, *dependents])
+    events = _GateCollection()
+    audit = _GateAudit()
+    store = MongoExecutionRunStore(
+        runs, events, object(), audit_store=audit, projects=object(),
+    )
+
+    await store._propagate_dispatch_gate(
+        completed_run=predecessor,
+        succeeded=True,
+        actor_id="worker-a",
+        session=object(),
+        task_collection=None,
+        task_events=None,
+    )
+
+    released = [
+        row for row in dependents
+        if row["dispatch_gate"]["state"] == "ready"
+    ]
+    assert len(released) == 205
+    assert all(row["version"] == 1 for row in released)
+    assert len(events.inserted) == 205
+    assert len(audit.events) == 205
