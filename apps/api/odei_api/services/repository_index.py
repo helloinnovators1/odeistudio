@@ -11,9 +11,12 @@ import hashlib
 import os
 import re
 import stat
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+
+import regex as bounded_regex
 
 _MAX_FILES = 5_000
 _MAX_FILE_BYTES = 1_048_576
@@ -333,21 +336,32 @@ class RepositoryIndex:
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
         try:
-            pattern = re.compile(query if regex else re.escape(query), 0 if case_sensitive else re.IGNORECASE)
-        except re.error as exc:
+            pattern = bounded_regex.compile(
+                query if regex else bounded_regex.escape(query),
+                0 if case_sensitive else bounded_regex.IGNORECASE,
+            )
+        except bounded_regex.error as exc:
             raise RepositoryIndexError("search expression is invalid") from exc
 
+        deadline = time.monotonic() + 2.0
         hits: list[SearchHit] = []
-        for relative in sorted(self._files):
-            record = self._files[relative]
-            for line_number, line in enumerate(record._content.splitlines(), start=1):
-                if pattern.search(line):
-                    hits.append(SearchHit(
-                        path=record.path, line=line_number, snippet=line[:500],
-                        sha256=record.sha256, index_revision=self._revision,
-                    ))
-                    if len(hits) >= limit:
-                        return hits
+        try:
+            for relative in sorted(self._files):
+                record = self._files[relative]
+                for line_number, line in enumerate(record._content.splitlines(), start=1):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("repository search budget exceeded")
+                    if pattern.search(line, timeout=0.02):
+                        hits.append(SearchHit(
+                            path=record.path, line=line_number, snippet=line[:500],
+                            sha256=record.sha256, index_revision=self._revision,
+                        ))
+                        if len(hits) >= limit:
+                            return hits
+        except TimeoutError as exc:
+            raise RepositoryIndexError(
+                "search expression exceeded the bounded execution budget"
+            ) from exc
         return hits
 
     def file_provenance(self, path: str) -> dict[str, str | int] | None:
