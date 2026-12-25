@@ -192,7 +192,7 @@ class MongoGovernedToolApprovalStore:
                     "project_id": project_id,
                     "claim_id": claim_id,
                     "status": "consuming",
-                    "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
+                    "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
                 },
                 {
                     "$set": {
