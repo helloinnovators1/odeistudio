@@ -155,5 +155,35 @@ class CliTests(unittest.TestCase):
                 ])
 
 
+    def test_execution_profiles_are_read_only_project_scoped(self):
+        opener = FakeOpener(response=FakeResponse(b'{"profiles":[{"profile_id":"python"}]}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "execution", "profiles", "--organization", "org", "--project", "project",
+                ]), 0)
+        self.assertTrue(opener.request.full_url.endswith(
+            "/organizations/org/projects/project/execution/profiles"
+        ))
+
+    def test_execution_show_requires_task_and_run_scope(self):
+        opener = FakeOpener(response=FakeResponse(b'{"run_id":"run","task_id":"task","status":"completed"}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "execution", "show", "--organization", "org", "--project", "project",
+                    "--task", "task", "--run", "run",
+                ]), 0)
+        self.assertTrue(opener.request.full_url.endswith(
+            "/organizations/org/projects/project/tasks/task/executions/run"
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
