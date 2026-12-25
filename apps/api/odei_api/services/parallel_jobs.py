@@ -82,17 +82,19 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
         return None, None
     if not isinstance(value, dict):
         raise TypeError("checkpoint must be an object")
-    def validate(item: Any, *, depth: int = 0) -> None:
-        _validate_json_value(item, depth=depth)
+    _validate_json_value(value)
+
+    def validate_secret_keys(item: Any) -> None:
         if isinstance(item, dict):
             for key, nested in item.items():
                 if _SECRET_FIELD.search(key):
                     raise ValueError("checkpoint contains a secret-bearing or invalid field name")
-                validate(nested, depth=depth + 1)
+                validate_secret_keys(nested)
         elif isinstance(item, list):
             for nested in item:
-                validate(nested, depth=depth + 1)
-    validate(value)
+                validate_secret_keys(nested)
+
+    validate_secret_keys(value)
     try:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
