@@ -436,3 +436,8 @@ Security boundaries in this first slice: HTTPS for remote API roots (loopback HT
 Files: `apps/cli/odei.py`, `apps/cli/README.md`, `apps/cli/tests/test_odei_cli.py`; `.github/workflows/api-ci.yml` adds CLI path filters and a Python 3.10 unit-test job. PR #403 is Draft and unmerged, stacked on the DOMPurify remediation branch PR #399 to avoid treating the known mainline dependency audit failure as a CLI regression.
 
 Initial CLI CI attempt found a testability defect: `build_opener` was bound as a default argument before the test patched it. The implementation now resolves the opener factory at request time. The corrected exact-head workflow runs are pending; no passing CLI test result is claimed yet. Live ODID/API acceptance, full task discovery, durable background-session controls and signed cross-platform packaging remain open.
+
+
+### PR #403 CLI unit-test correction and latest evidence
+
+The first CLI job exposed an incorrect test seam (the opener factory was captured in a default parameter). The implementation was corrected to resolve the opener factory at request time. On PR #403 head `bf47fb8917f14e9ee672720fdebbe89b1b71f1b5`, the dedicated CLI job `159920118038` completed successfully: **6 tests passed**. In the same API CI run `51731041776`, production smoke and desktop-security jobs passed; web, MongoDB integration and the Python OS/version matrix were still running at the latest poll. Security Scanning run `51731041879` was still in progress. Do not infer full PR acceptance from the CLI job alone.
