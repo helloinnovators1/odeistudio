@@ -186,6 +186,7 @@ class GovernedToolRegistry:
 
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
+        """Hash strict JSON only; reject NaN/Infinity before approval or dispatch."""
         try:
             encoded = json.dumps(
                 arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
