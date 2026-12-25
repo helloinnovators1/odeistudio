@@ -647,3 +647,31 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+@pytest.mark.parametrize("invalid_number", [float("nan"), float("inf"), float("-inf")])
+def test_parallel_checkpoint_rejects_non_finite_json_numbers(invalid_number):
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="finite"):
+        _checkpoint({"cursor": invalid_number})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_number", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_non_finite_json_numbers(invalid_number):
+    store = MongoParallelJobStore(
+        Collection(), Collection(), Collection(), FakeClient(), FakeProjects(),
+    )
+    with pytest.raises(ValueError, match="finite"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="strict-json",
+            jobs=[{"job_id": "job", "payload": {"cursor": invalid_number}}],
+        )
+
+
+def test_parallel_checkpoint_rejects_non_json_container_values():
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="valid JSON"):
+        _checkpoint({"items": ("tuple-is-not-json",)})

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -53,31 +54,49 @@ def _identifier(value: str, field: str) -> str:
     return value
 
 
+def _validate_json_value(item: Any, *, depth: int = 0) -> None:
+    """Reject values that Python's permissive JSON encoder would serialize non-portably."""
+    if depth > 12:
+        raise ValueError("JSON nesting exceeds the limit")
+    if isinstance(item, dict):
+        if len(item) > 256:
+            raise ValueError("JSON object exceeds the field limit")
+        for key, nested in item.items():
+            if not isinstance(key, str):
+                raise ValueError("JSON object keys must be strings")
+            _validate_json_value(nested, depth=depth + 1)
+    elif isinstance(item, list):
+        if len(item) > 1024:
+            raise ValueError("JSON array exceeds the item limit")
+        for nested in item:
+            _validate_json_value(nested, depth=depth + 1)
+    elif isinstance(item, float):
+        if not math.isfinite(item):
+            raise ValueError("JSON numbers must be finite")
+    elif item is not None and not isinstance(item, (str, int, bool)):
+        raise ValueError("value is not valid JSON")
+
+
 def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, str | None]:
     if value is None:
         return None, None
     if not isinstance(value, dict):
         raise TypeError("checkpoint must be an object")
-    def validate(item: Any, *, depth: int = 0) -> None:
-        if depth > 12:
-            raise ValueError("checkpoint nesting exceeds the limit")
+    _validate_json_value(value)
+
+    def validate_secret_keys(item: Any) -> None:
         if isinstance(item, dict):
-            if len(item) > 256:
-                raise ValueError("checkpoint object exceeds the field limit")
             for key, nested in item.items():
-                if not isinstance(key, str) or _SECRET_FIELD.search(key):
+                if _SECRET_FIELD.search(key):
                     raise ValueError("checkpoint contains a secret-bearing or invalid field name")
-                validate(nested, depth=depth + 1)
+                validate_secret_keys(nested)
         elif isinstance(item, list):
-            if len(item) > 1024:
-                raise ValueError("checkpoint array exceeds the item limit")
             for nested in item:
-                validate(nested, depth=depth + 1)
-        elif item is not None and not isinstance(item, (str, int, float, bool)):
-            raise ValueError("checkpoint contains a non-JSON value")
-    validate(value)
+                validate_secret_keys(nested)
+
+    validate_secret_keys(value)
     try:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise ValueError("checkpoint must contain canonical JSON values") from exc
     if len(encoded) > _MAX_CHECKPOINT_BYTES:
@@ -131,7 +150,11 @@ class MongoParallelJobStore:
             payload = item.get("payload", {})
             if not isinstance(payload, dict):
                 raise TypeError("job payload must be an object")
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            _validate_json_value(payload)
+            encoded = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode()
             if len(encoded) > 32_768:
                 raise ValueError("job payload exceeds the size limit")
             dependencies = item.get("depends_on", [])
