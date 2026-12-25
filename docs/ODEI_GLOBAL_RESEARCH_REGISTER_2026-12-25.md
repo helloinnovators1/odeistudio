@@ -385,3 +385,35 @@ Security Scanning run `51729485259` for commit `66199236a6b4f30e492ad35c7f8acc3f
 - CodeQL Python and TypeScript: **in progress** at the latest poll.
 
 The failed web audit remains the inherited Monaco-to-DOMPurify vulnerable dependency chain. The documentation commit itself does not remediate runtime dependencies. PR #399 remains the candidate dependency fix; it must pass its own exact-head web audit and complete Linux, Windows and macOS packaging before the security issue is considered resolved. The targeted macOS job in Desktop Release run `51725310572` was still queued at the latest poll; Linux and Windows jobs passed.
+
+
+## NEXUS live-dispatch source audit — 2026-12-25
+
+### Verified current boundary
+
+Mainline `apps/api/odei_api/services/agent_runtime.py` runs a bounded Responses API loop with `store=False`, explicit cloud-model consent, cancellation/deadline checks, bounded history/tool calls/output, and a governed-registry dispatch branch. The model function-call payload is still only a requested action: the runtime invokes `governed_registry.execute(name, arguments)` without a trusted approval object. It does not call an asynchronous approval store or a durable dispatch-intent service.
+
+Mainline `apps/api/odei_api/services/governed_tool_registry.py` enforces strict tool schemas, capability policy, organization/project/issuer/subject/tool/argument-digest binding and expiry. For approval-required definitions it fails closed when no approval or consumer is supplied. Its consumed-ID set and lock are process-local, and its approval consumer is synchronous. These controls are valuable but do not provide restart-safe, multi-worker one-use authorization by themselves.
+
+### New regression evidence
+
+PR #402 adds a live `run_nexus_agent` model-loop test proving that an approval-required tool call without trusted approval raises before handler invocation, approval-consumer invocation, registry audit emission or another provider round-trip. This is a regression guard, not approval issuance or successful approved dispatch. PR #402 is Draft and unmerged.
+
+### Durable approval-store boundary
+
+PR #376 adds a MongoDB-backed approval record with organization/project/conversation/task/run/issuer/subject/tool/argument-digest binding, transactional project fencing, atomic pending-to-consuming claim, claim lease, terminal digest recording and expired-claim transition to `recovery_required`. It deliberately does not replay uncertain side effects. PR #376 is Draft and unmerged. The store's asynchronous API is not wired into the synchronous registry/runtime boundary; do not bridge it with a synchronous-to-asynchronous adapter.
+
+### Required next implementation slice
+
+1. Define a typed trusted execution context created only by authenticated server code, never by model arguments.
+2. Add an asynchronous governed dispatcher used directly by the actual NEXUS model-tool loop.
+3. Atomically consume the exact approval and create a fenced dispatch intent in the same durable transaction boundary.
+4. Bind approval and continuation to organization, project, conversation, task, run, issuer, subject, tool and canonical argument digest.
+5. Persist encrypted continuation state and idempotent dispatch identifiers; fence stale workers and prevent duplicate side effects.
+6. On restart or uncertain completion, reconcile against independently observed side-effect state; never automatically replay an ambiguous write.
+7. Add real-MongoDB race, process-crash, restart, stale-worker, wrong-tenant, wrong-actor, changed-arguments and uncertain-side-effect tests.
+8. Keep all write-capable tools disabled until the complete lifecycle passes security and recovery acceptance.
+
+### Architecture decision
+
+Do not replace ODEI's MongoDB-backed task/approval/worker/audit architecture with LangGraph, AutoGen, CrewAI or another competing orchestrator. Use external agent systems as research and benchmark references only. Keep model intent, trusted authorization, durable dispatch and independent verification as separate boundaries.
