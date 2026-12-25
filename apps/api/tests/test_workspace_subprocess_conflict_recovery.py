@@ -181,3 +181,103 @@ os._exit(74)
         assert not (project / "created.txt").exists()
     finally:
         restarted.close()
+
+
+
+def test_subprocess_crash_after_final_filesystem_operation_recovers_batch(
+    tmp_path,
+):
+    """A crash after every file mutation but before commit still rolls back all files."""
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    patches = [
+        {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(b"before").hexdigest(),
+            "result_sha256": hashlib.sha256(b"after").hexdigest(),
+            "content": "after",
+        },
+        {
+            "path": "deleted.txt",
+            "operation": "delete",
+            "base_sha256": hashlib.sha256(b"preserve me").hexdigest(),
+            "result_sha256": None,
+            "content": None,
+        },
+        {
+            "path": "created.txt",
+            "operation": "create",
+            "base_sha256": None,
+            "result_sha256": hashlib.sha256(b"created").hexdigest(),
+            "content": "created",
+        },
+    ]
+    database = tmp_path / "state" / "journal.sqlite3"
+    api_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        value for value in (api_root, env.get("PYTHONPATH", "")) if value
+    )
+    child = r"""
+import json
+import os
+import sys
+
+from odei_api.services import workspace_patch_apply
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+project, database, encoded_patches = sys.argv[1:4]
+patches = json.loads(encoded_patches)
+original_apply = workspace_patch_apply.apply_single_file_patch
+calls = {"count": 0}
+
+def apply_then_exit_after_third(grant, item):
+    result = original_apply(grant, item)
+    calls["count"] += 1
+    if calls["count"] == 3:
+        os._exit(73)
+    return result
+
+workspace_patch_apply.apply_single_file_patch = apply_then_exit_after_third
+registry = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+registry.apply_patch_batch(workspace_id, patches)
+os._exit(74)
+"""
+    completed = subprocess.run(
+        [
+            sys.executable, "-c", child, str(project), str(database),
+            json.dumps(patches),
+        ],
+        cwd=api_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 73, completed.stderr
+
+    # All filesystem operations completed, but the process died before the
+    # batch could write its terminal transaction record.
+    assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    assert not (project / "deleted.txt").exists()
+    assert (project / "created.txt").read_text(encoding="utf-8") == "created"
+
+    restarted = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+    finally:
+        restarted.close()
