@@ -62,7 +62,7 @@ class Collection:
                 continue
             if key == "$expr":
                 operator, (field, server_now) = next(iter(expected.items()))
-                assert server_now == "$NOW"
+                assert server_now == "$$NOW"
                 value = row.get(field.removeprefix("$"))
                 if value is None:
                     return None
