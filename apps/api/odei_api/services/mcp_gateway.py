@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -147,6 +148,35 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
+
+
+def _validate_tool_arguments(schema: dict[str, Any], arguments: Any) -> None:
+    """Enforce the exposed primitive schema again at the final dispatch boundary."""
+    if not isinstance(arguments, dict) or set(arguments) != set(schema["required"]):
+        raise McpGatewayError("MCP tool arguments do not match the approved schema")
+    for name, spec in schema["properties"].items():
+        value = arguments[name]
+        kind = spec["type"]
+        if kind == "string":
+            valid = isinstance(value, str)
+        elif kind == "integer":
+            valid = isinstance(value, int) and not isinstance(value, bool)
+        elif kind == "number":
+            valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        else:
+            valid = isinstance(value, bool) if kind == "boolean" else False
+        if not valid:
+            raise McpGatewayError("MCP tool argument has an invalid type")
+        if kind == "string" and (
+            len(value) < spec.get("minLength", 0) or len(value) > spec["maxLength"]
+        ):
+            raise McpGatewayError("MCP tool string argument is outside its approved bounds")
+        if kind in {"integer", "number"} and (
+            value < spec["minimum"] or value > spec["maximum"]
+        ):
+            raise McpGatewayError("MCP tool numeric argument is outside its approved bounds")
+        if "enum" in spec and value not in spec["enum"]:
+            raise McpGatewayError("MCP tool argument is outside its approved choices")
 
 
 class McpGateway:
