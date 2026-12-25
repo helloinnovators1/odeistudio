@@ -245,3 +245,47 @@ async def test_finish_rejects_non_string_or_nonterminal_status_without_store_acc
             status=status, result_sha256="b" * 64,
         )
     assert collection.rows == {}
+
+
+@pytest.mark.asyncio
+async def test_completion_is_bound_to_the_original_organization_and_project():
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    approval = await store.create(**values())
+    consumed = await store.consume(approval_id=approval["approval_id"], **values())
+
+    wrong_organization = await store.finish(
+        approval_id=approval["approval_id"], claim_id=consumed["claim_id"],
+        organization_id="org-other", project_id="project-1",
+        status="succeeded", result_sha256="b" * 64,
+    )
+    wrong_project = await store.finish(
+        approval_id=approval["approval_id"], claim_id=consumed["claim_id"],
+        organization_id="org-1", project_id="project-other",
+        status="succeeded", result_sha256="b" * 64,
+    )
+
+    assert wrong_organization is None
+    assert wrong_project is None
+    assert collection.rows[approval["_id"]]["status"] == "consuming"
+
+
+@pytest.mark.asyncio
+async def test_recovered_expired_claim_cannot_be_completed_by_stale_worker():
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    approval = await store.create(**values())
+    consumed = await store.consume(approval_id=approval["approval_id"], **values())
+    collection.rows[approval["_id"]]["lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+
+    assert await store.mark_expired_claims_for_recovery() == 1
+    stale_completion = await store.finish(
+        approval_id=approval["approval_id"], claim_id=consumed["claim_id"],
+        organization_id="org-1", project_id="project-1",
+        status="succeeded", result_sha256="b" * 64,
+    )
+
+    assert stale_completion is None
+    assert collection.rows[approval["_id"]]["status"] == "recovery_required"
