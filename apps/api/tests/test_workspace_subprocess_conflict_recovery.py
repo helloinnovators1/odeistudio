@@ -389,7 +389,7 @@ import os
 import stat
 import sys
 
-from odei_api.services.handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
 
 project, database, encoded_patches = sys.argv[1:4]
@@ -407,11 +407,6 @@ workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
 registry.apply_patch_batch(workspace_id, patches)
 os._exit(74)
 """
-    # Import paths are resolved relative to the API package root in the child.
-    child = child.replace(
-        "odei_api.services.handles",
-        "odei_api.services.workspace_handles",
-    )
     completed = subprocess.run(
         [
             sys.executable, "-c", child, str(project), str(database),
