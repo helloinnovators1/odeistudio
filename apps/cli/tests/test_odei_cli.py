@@ -185,5 +185,33 @@ class CliTests(unittest.TestCase):
         ))
 
 
+    def test_task_history_uses_project_scoped_cursor(self):
+        opener = FakeOpener(response=FakeResponse(b'{"tasks":[],"has_more":false,"next_cursor":null}'))
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
+                self.assertEqual(main([
+                    "task", "list", "--organization", "org", "--project", "project",
+                    "--limit", "10", "--before-created-at", "2026-12-24T12:00:00+00:00",
+                    "--before-task-id", "task-previous",
+                ]), 0)
+        self.assertIn("/organizations/org/projects/project/tasks?", opener.request.full_url)
+        self.assertIn("before_task_id=task-previous", opener.request.full_url)
+        self.assertIn("limit=10", opener.request.full_url)
+
+    def test_task_history_rejects_partial_cursor(self):
+        with patch.dict(os.environ, {
+            "ODEI_API_URL": "https://api.example.test/api/v1",
+            "ODEI_ACCESS_TOKEN": "short-lived",
+        }):
+            with self.assertRaises(SystemExit):
+                main([
+                    "task", "list", "--organization", "org", "--project", "project",
+                    "--before-task-id", "task-previous",
+                ])
+
+
 if __name__ == "__main__":
     unittest.main()
