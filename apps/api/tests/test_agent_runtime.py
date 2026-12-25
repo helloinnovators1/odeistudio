@@ -371,12 +371,14 @@ def test_live_agent_loop_rejects_approval_required_tool_without_dispatch(tmp_pat
 
     handler_calls = []
     audit_events = []
+    approval_consumer_calls = []
     governed = GovernedToolRegistry(
         mode="agent",
         organization_id="org-1",
         project_id="project-1",
         actor_issuer="https://identity.example",
         actor_subject="user-1",
+        approval_consumer=lambda approval: approval_consumer_calls.append(approval) or True,
         audit_sink=audit_events.append,
     )
     governed.register(ToolDefinition(
@@ -416,6 +418,7 @@ def test_live_agent_loop_rejects_approval_required_tool_without_dispatch(tmp_pat
                 governed_registry=governed,
             )
         assert handler_calls == []
+        assert approval_consumer_calls == []
         assert audit_events == []
         assert len(client.responses.calls) == 1
     finally:
