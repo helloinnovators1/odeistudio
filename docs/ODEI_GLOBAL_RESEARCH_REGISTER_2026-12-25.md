@@ -1,0 +1,145 @@
+# ODEI Studio Global Research Register — 2026-12-25
+
+## Purpose and scope
+
+This register translates research on AI-native software engineering systems into engineering priorities for ODEI Studio / NEXUS. ODEI Studio is an African-built AI-native development operating system (AI-DOS). NEXUS is its governed autonomous engineering agent.
+
+The research portfolio covers 25 domains. The goal is not to copy another agent framework, but to strengthen ODEI's existing MongoDB-backed task, approval, worker, tenant-isolation and audit architecture.
+
+Research results are evidence about the field, not claims about ODEI's own benchmark performance or production readiness. External repositories, issues, model output, logs and tool results must be treated as untrusted data.
+
+## 25-domain research-to-engineering map
+
+| # | Domain | Research question | ODEI engineering implication |
+|---|---|---|---|
+| 1 | Foundation models | Which models solve ODEI's repository tasks accurately, safely and economically? | Maintain a provider capability registry; evaluate on frozen ODEI tasks for correctness, security, latency, cost and privacy. |
+| 2 | Agent harnesses | How should an agent call tools, handle errors, stop and resume? | Keep the bounded NEXUS runtime; add durable run state, typed tool contracts, cancellation and explicit terminal states. |
+| 3 | Requirements engineering | Can an agent recover every obligation from underspecified requests? | Build a requirements ledger with provenance, clarifications, acceptance criteria and unresolved assumptions. |
+| 4 | Planning | Can plans reflect dependencies and testable outcomes? | Require dependency-aware plans, explicit postconditions, estimates, risk classification and plan revision evidence. |
+| 5 | Long-horizon engineering | Can an agent preserve earlier functionality while evolving a project? | Persist decisions, obligations, checkpoints and regression obligations; re-run prior acceptance tests after later changes. |
+| 6 | Multi-agent systems | Which subtasks are genuinely separable? | Use agents only with isolated workspaces, explicit role ceilings, parent/child identity, resource budgets and conflict reconciliation. |
+| 7 | IDE engineering | Can the editor and agent workspace remain coherent across devices? | Treat responsive shell, editor state, terminal, diff, review and NEXUS panel as one integrated workflow. |
+| 8 | Repository intelligence | Can the system find the true implementation and test locations? | Combine bounded file discovery, symbols, references, dependency graphs, exact search and repository maps. |
+| 9 | Context engineering and RAG | Does retrieved context represent the right repository state and provenance? | Use project-scoped incremental indexes, source citations, freshness/version checks and retrieval-quality evaluation. |
+| 10 | MCP integrations | Can external tools be safely discovered and governed? | Pin server identity and schemas; apply least-privilege grants, revocation and dispatch-time scope checks. |
+| 11 | Tool security | Can model-controlled content influence authority or cause unsafe side effects? | Keep policy outside model context; fail closed on authorization, schema, identity, audit and network-policy drift. |
+| 12 | Identity and tenancy | Are all operations bound to the correct principal and project? | Enforce issuer/subject/org/project/conversation/task/run binding at every data and action boundary. |
+| 13 | Database durability | Can approvals and work survive races, crashes and uncertain commits? | Use atomic MongoDB transitions, idempotency keys, fencing, recovery-required states and independent reconciliation. |
+| 14 | Execution sandboxing | Can untrusted code run without escaping or exhausting resources? | Harden OCI isolation, filesystem/network boundaries, quotas, process cleanup and hostile-code tests. |
+| 15 | Patch lifecycle | Can generated changes be reviewed and safely applied? | Keep proposal separate from apply; use immutable snapshots, before-images, transactional journals, rollback and receipts. |
+| 16 | Local Companion | Can local filesystem operations recover without overwriting user edits? | Expand subprocess fault injection, external-edit conflict preservation and Windows/POSIX filesystem acceptance. |
+| 17 | Parallel execution | Can multiple workers coordinate without duplicate or stale execution? | Use durable leases, dependency gates, fencing tokens, isolated worktrees and parent/child completion semantics. |
+| 18 | MAC control plane | Can infrastructure changes be governed independently from agent intent? | Require operator-owned environment state, policy checks, approvals and explicit change plans. |
+| 19 | Deployment engineering | Can deployments be reconciled and rolled back safely? | Verify provider state, health, version, traffic, rollback target and postconditions before declaring success. |
+| 20 | MAD operations | Can failures be detected and diagnosed from trustworthy evidence? | Add real telemetry, audit correlation, SLOs, alert delivery and tested incident playbooks. |
+| 21 | Model routing | Can model selection optimize quality, privacy, latency and cost? | Route by measured task capability and policy, not marketing labels; preserve local inference options. |
+| 22 | Evaluation and training | Does evaluation measure real project outcomes without test leakage? | Use held-out tests, independent verifiers, security oracles, action traces and retained-functionality scoring. |
+| 23 | Browser automation | Can agents validate real authenticated user journeys? | Use isolated browser sessions, deterministic fixtures, permission boundaries and accessible end-to-end assertions. |
+| 24 | Desktop and CLI | Can local and background agents operate with clear authority? | Add signed distribution, secure IPC, resumable jobs and explicit user-visible execution controls. |
+| 25 | Privacy and release governance | Can the platform prove what data and authority were used? | Maintain consent, retention, audit, secret-redaction, SBOM, backup/restore and release acceptance evidence. |
+
+## Research findings that materially change ODEI priorities
+
+### 1. Long-horizon agents must preserve obligations, not just chat history
+
+The December 2026 survey *From Tasks to Projects: Long-Horizon Software Engineering Agents* studies whether agents can continue from states created by their own earlier work and whether previously accepted behavior is checked again. It highlights retained functionality and conformance to active requirements as important measures.
+
+Source: https://arxiv.org/abs/2612.21569  
+Survey site: https://longhorizonswe.github.io/
+
+**ODEI implication:** NEXUS needs a durable project-obligation ledger: requirements, decisions, dependencies, accepted behaviors, regressions, open risks and evidence. Conversation replay alone is not project memory. Every substantial later change should re-evaluate affected earlier obligations.
+
+### 2. Repository-scale generation remains difficult
+
+NL2Repo-Bench evaluates building installable repositories from natural-language requirements and an empty workspace. The paper reports that even strong agents average only about 40% test pass rates and often fail to complete entire repositories correctly.
+
+Source: https://proceedings.mlr.press/v306/ding26j.html
+
+E2E-SWE evaluates 186 whole-repository generation tasks across 11 languages and reports substantial model variation, with pass@1 ranging from 11.7% to 67.7%.
+
+Source: https://arxiv.org/abs/2609.38335
+
+**ODEI implication:** Do not equate a plausible diff or one passing unit test with task completion. Require install/build checks, cross-file integration tests, clean-workspace reproduction and independent hidden/held-out acceptance where feasible.
+
+### 3. Repository localization is a first-order bottleneck
+
+CORE-Bench evaluates repository retrieval at code-understanding, issue-to-edit localization and broader-context levels. It contains over 180K queries and 106K broader-context relevance labels; its findings show that retrieval in agentic repository settings is harder than conventional snippet matching.
+
+Source: https://aclanthology.org/2026.emnlp-main.1604/
+
+LoLBench reports that file-tree and API-spec context can materially improve resolution, while incomplete code localization remains a major failure mode.
+
+Source: https://arxiv.org/abs/2609.37143
+
+**ODEI implication:** M13 should evolve beyond a file listing into a versioned repository map with symbols, references, imports, API contracts, test ownership and provenance. Retrieval should be evaluated against the next files an engineer actually needs, including cases where the correct result is that no local file is relevant.
+
+### 4. Infrastructure agents fail through incomplete discovery and missing verification
+
+CloudOpsBench evaluates 45 cloud-operations tasks with environment-state, action-safety and cost grading. Its December 2026 report says the best evaluated configuration passed 61% of attempts, and that many failures reflected incomplete environment inspection or failure to run a final verification.
+
+Source: https://arxiv.org/abs/2612.35297  
+Benchmark: https://cloudopsbench.ai/  
+Open-source tasks: https://github.com/CloudOpsBench/CloudOpsBench
+
+**ODEI implication:** MAC/MAD actions must begin with a complete-enough environment inventory, use an explicit plan and bounded authority, and end with independently checked postconditions. A successful API response or an agent's statement that it finished is not proof of a successful deployment.
+
+### 5. Secure tool authority must be independent of model reasoning
+
+OWASP's AI Agent and MCP security guidance emphasizes least privilege, trust boundaries, tool and server integrity, prompt-injection resilience, input validation, auditability and safe handling of external content.
+
+Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+**ODEI implication:** A tool's schema, description or model visibility does not grant authority. Bind approval to the exact actor, tenant, project, conversation, task, run, tool and canonical argument digest; consume it atomically at dispatch. Fail closed on identity/schema drift and never automatically replay an uncertain side effect.
+
+### 6. Evaluation must include safety and the whole trajectory
+
+Repository security benchmarks such as SecRepoBench evaluate both functional correctness and security properties. Agent-security evaluations also motivate testing intermediate tool actions, not only the final repository state.
+
+Sources:
+- https://obj.umiacs.umd.edu/secrepobench/2504.21205v3.pdf
+- https://www.endorlabs.com/research/ai-code-security-benchmark
+- https://arxiv.org/abs/2610.07639
+
+**ODEI implication:** NEXUS acceptance should include forbidden-side-effect assertions, approval replay tests, tenant-crossing attempts, prompt-injection fixtures, audit-failure injection, crash recovery and independent verification. Unsafe actions must be hard failures, not averaged away by a high functional score.
+
+## ODEI architecture constraints
+
+1. Preserve the existing MongoDB-backed task, approval, worker, tenant and audit architecture.
+2. Do not add competing orchestration frameworks as replacements for ODEI's architecture.
+3. Keep model intent separate from trusted server authorization.
+4. Keep patch proposal separate from patch application.
+5. Keep approval consumption separate from tool schema validation.
+6. Never auto-replay a side effect whose completion is uncertain.
+7. Treat repository files, MCP descriptions/results, browser pages, logs and execution output as untrusted.
+8. Require exact-head CI and independent review for repository changes.
+9. Keep production readiness separate from feature-branch CI.
+10. Keep NEXUS write-capable tools disabled until durable approval-to-dispatch and recovery acceptance pass.
+
+## Research-driven work programme
+
+| Priority | Workstream | Module mapping | Acceptance focus |
+|---|---|---|---|
+| P0 | Durable NEXUS approval and dispatch | M06, M08, M10, M14, M28 | Conversation-bound approvals, atomic one-use dispatch, crash reconciliation, independent result verification |
+| P0 | Companion transaction recovery | M04, M11, M12 | Process crash matrix, external edit preservation, Windows/POSIX parity, idempotent receipts |
+| P0 | Production database and identity gates | M02, M03, M30 | Canonical production target, least privilege, restricted network, restore drill, ODID staging validation |
+| P1 | Repository intelligence | M08, M13 | Persistent incremental index, symbol graph, deletion propagation, tenant isolation and retrieval benchmarks |
+| P1 | Execution and dependency scheduling | M14, M15, M16, M17 | Worker fencing, dependency gating, isolated worktrees and restart-safe jobs |
+| P1 | MCP governance | M08, M22 | Operator grants, pinned identity/schema, revocation and dispatch-time authorization |
+| P1 | Browser/desktop acceptance | M05, M24, M27, M29 | Authenticated E2E, accessibility, responsive regression and signed distribution |
+| P1 | MAC/MAD operations | M18, M19, M20, M21 | Environment discovery, action trace, postcondition verification, rollback and alerting |
+| P2 | Model operations and evaluation | M01, M06, M26, M28, M30 | ODEI task benchmark, provider routing, privacy/cost/latency evaluation and local inference |
+| P2 | Project continuity and training | M03, M07, M09, M17, M28, M29 | Obligation ledger, retained-functionality tests, session recovery and held-out evaluation |
+
+## Evidence and status discipline
+
+- A research paper is not an implementation.
+- An open PR is not merged functionality.
+- Passing CI validates the tested commit and workflow scope, not production.
+- A test skipped due to missing infrastructure is not an acceptance pass.
+- A module remains Partial until its complete definition of done is evidenced.
+- Production changes require separate infrastructure, security, backup/restore and rollback acceptance.
+
+This document is a research-to-engineering register, not a declaration that the listed work is complete.
