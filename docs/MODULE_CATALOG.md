@@ -1,9 +1,9 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-24):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 25 partial and 1 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
+> **Current research-branch inventory (2026-12-25):** The 30 logical modules now classify as 4 built foundations, 26 partial/in progress and 0 wholly unstarted. M29 moved from planned to partial because a read-only CLI prototype now exists on Draft PR #403; the Agents Window and cloud/background-agent runtime remain unimplemented. This is a branch-local work-in-progress classification, not a claim that PR #403 is merged or production accepted. Protected main's older catalogue remains 4 built foundations, 23 partial and 3 planned until its evidence is reconciled and accepted. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md).
 
 
-**Row-level recount:** 2026-12-24 (30 module rows; 4 built foundations, 25 partial, 1 planned)  
+**Row-level recount:** 2026-12-25 (30 module rows; 4 built foundations, 26 partial, 0 planned)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -12,8 +12,8 @@
 | Status | Modules | Share |
 |---|---:|---:|
 | Built foundation | 4 | 13.3% |
-| Partial / in progress | 25 | 83.3% |
-| Planned / not built | 1 | 3.3% |
+| Partial / in progress | 26 | 86.7% |
+| Planned / not built | 0 | 0% |
 | **Total** | **30** | **100%** |
 
 No “built foundation” label implies production-ready.
@@ -50,7 +50,7 @@ No “built foundation” label implies production-ready.
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage and the TypeScript indexer branch's browser E2E checks exist; authenticated end-to-end conversation/task/patch/Companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain. |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Partial | Merged specialist execution bridge (#237, #238), reviewer evidence (#240) and governed Anthropic tool calling (#241) advance the agent runtime. Full authenticated plan-to-owner-acceptance lifecycle, durable approval dispatch, Companion apply, independent verification, bounded repair and crash recovery remain incomplete. |
-| M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
+| M29 | Agents Window, CLI, cloud/background agent experiences | Partial | Draft PR #403 adds authenticated read-only task/event and execution-history/profile/run/event CLI commands on existing project-authorized APIs. Agents Window, durable session steering/queue/stop/resume, child/background agent discovery and signed cross-platform distribution remain unimplemented; live ODID/API acceptance pending. |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
 
 ## Definition of done (applies to every module)
@@ -672,3 +672,8 @@ The PR #376 approval document also lacks `conversation_id`. Add conversation bin
 ### Inventory and release decision
 
 The proposed canonical inventory remains 30 modules: **4 built foundations, 25 partial, 1 planned**. This is branch documentation; it does not alter mainline. All PRs above remain unmerged at this revalidation. Production remains **NO-GO** pending identity, MongoDB, approval/recovery, sandbox, Companion, authenticated browser, backup/restore, branch protection and rollback acceptance.
+
+
+## 2026-12-25 M29 classification update
+
+The research-branch row-level count is now **4 built foundations / 26 partial / 0 planned**. M29 moves from Planned to Partial because PR #403 now contains an actual read-only CLI prototype for task records/events, project execution history, approved execution profiles, run detail and run events. It reuses existing authorization and durable cursors. The PR is still Draft, open and unmerged; this is not a mainline implementation or production-acceptance claim. Agents Window, durable background sessions, steering/queue/stop/resume, child-agent management and signed distribution remain open. Protected-main module counts are unchanged.
