@@ -338,3 +338,16 @@ This update supersedes only the workflow observations above; it does not change 
 - PR #399 remains open and Draft. Its remediation is not in `main`; therefore dependent mainline-based security runs remain expected to detect the vulnerable inherited dependency tree until the remediation is accepted into the base.
 
 **Next action:** complete the targeted macOS rerun; independently review the dependency override, lockfile and node-gyp compatibility tests; then use the repository's protected review process. After the dependency fix reaches the tested base, rerun exact-head checks for #398, #400 and #401. Do not downgrade Monaco blindly, suppress npm audit, or infer a clean merge ref from a passing PR head check against a different base.
+
+
+## Security Scanning rerun — PR #398 research-register commit
+
+For PR #398 head `358d920e0e7d4a200612bf18d72551018cacbb86`, Security Scanning run `51729186213` reached these job results:
+
+- Python dependency audit: **passed**.
+- Desktop dependency audit: **passed**.
+- Secret scanning: **passed**.
+- Web dependency audit: **failed**.
+- CodeQL Python and TypeScript: **in progress** at the time of polling.
+
+The web audit log confirms the same dependency chain: `monaco-editor >=0.54.0-dev-20250909` resolves vulnerable `dompurify <=3.4.18`; advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j are reported. The suggested forced remediation downgrades Monaco to 0.53.0 and is breaking; it is not an acceptable blind fix. PR #399 remains the candidate patched override/lockfile remediation and remains unmerged. Keep #398 Draft and require the vulnerable dependency to be fixed in its tested base before treating its security gate as passed.
