@@ -445,8 +445,9 @@ def recover_pending_patch_transactions(
                         )
                 elif (
                     not isinstance(before, str)
-                    or hashlib.sha256(before.encode("utf-8", errors="strict")).hexdigest()
-                    != base_hash
+                    or hashlib.sha256(
+                        before.encode("utf-8", errors="strict")
+                    ).hexdigest() != base_hash
                 ):
                     raise WorkspacePatchApplyError(
                         "Transaction before-image does not match its original content hash"
