@@ -315,3 +315,15 @@ The following workflow states were retrieved for the listed PR head commits:
 PR #399 is the dependency remediation candidate for the Monaco/DOMPurify audit issue, but its Desktop Release job remains queued at this poll. PR #400 and #401 still have failed security checks on their tested heads. Do not call these checks green, do not suppress audit findings, and do not treat #399 as merged. PR #398's new commit has a pending Security Scanning run; its API CI result is not yet available in this poll.
 
 All five PRs remain open and Draft. This is an observation snapshot, not merge or production acceptance.
+
+
+## Latest security workflow diagnosis — PR #398 merge ref
+
+Run `51728634487`, merge ref `d9e0af74ea64e1ead87b605c7b0e9100f7bce750`:
+- Python dependency audit: passed.
+- Desktop dependency audit: passed.
+- Secret scanning: passed.
+- CodeQL Python/TypeScript: in progress at poll.
+- Web dependency audit: failed.
+
+The web audit log explicitly reports DOMPurify `<=3.4.18` as high severity (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j), introduced through Monaco `>=0.54.0-dev-20250909`. Its suggested forced fix would downgrade Monaco to 0.53.0 and is a breaking change; do not use that as an automatic remediation. The #399 branch proposes an explicit DOMPurify 3.5.1 override, but #399 is not merged and its macOS package job is still queued. Therefore #398's merge ref is currently audited against the vulnerable mainline dependency graph. The correct fix sequence is to finish and validate #399, then rebase/retest the dependent documentation and desktop branches on the accepted dependency remediation. Do not suppress the audit.
