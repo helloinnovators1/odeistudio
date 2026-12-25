@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from odei import CliError, _required_identifier, _validate_api_root, _validate_access_token, _request_json, main
+from odei import (\n    CliError, _request_json, _required_identifier, _validate_access_token,\n    _validate_api_root, main,\n)
 
 
 class FakeResponse:
@@ -49,7 +49,7 @@ class CliTests(unittest.TestCase):
                 _validate_api_root(value)
 
     def test_token_must_be_trimmed_and_control_free(self):
-        for token in (" token", "token ", "token\\nInjected: yes", "token\\tbad"):
+        for token in (" token", "token ", "token\nInjected: yes", "token\tbad"):
             with self.subTest(token=token), self.assertRaises(CliError):
                 _validate_access_token(token)
 
@@ -96,7 +96,7 @@ class CliTests(unittest.TestCase):
             "ODEI_API_URL": "https://api.example.test/api/v1",
             "ODEI_ACCESS_TOKEN": "short-lived",
         }):
-            with patch("odei_cli.build_opener", side_effect=lambda *_: opener):
+            with patch("odei.build_opener", side_effect=lambda *_: opener):
                 self.assertEqual(main([
                     "task", "events", "--organization", "org", "--project", "project",
                     "--task", "task", "--after-version", "4", "--limit", "20",
