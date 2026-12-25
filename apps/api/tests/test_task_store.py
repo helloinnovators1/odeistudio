@@ -114,6 +114,48 @@ class FakeCollection:
         return deepcopy(document)
 
 
+
+class HistoryCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def sort(self, fields):
+        for field, direction in reversed(fields):
+            self.rows.sort(key=lambda row: row[field], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return deepcopy(self.rows[:length])
+
+
+class HistoryCollection:
+    def __init__(self, rows):
+        self.rows = deepcopy(rows)
+
+    def find(self, query):
+        rows = [
+            deepcopy(row) for row in self.rows
+            if row["organization_id"] == query["organization_id"]
+            and row["project_id"] == query["project_id"]
+            and ("owner_id" not in query or row["owner_id"] == query["owner_id"])
+        ]
+        if "$or" in query:
+            clauses = query["$or"]
+            rows = [
+                row for row in rows
+                if row["created_at"] < clauses[0]["created_at"]["$lt"]
+                or (
+                    row["created_at"] == clauses[1]["created_at"]
+                    and row["_id"] < clauses[1]["_id"]["$lt"]
+                )
+            ]
+        return HistoryCursor(rows)
+
+
 class FakeProjectCollection(FakeCollection):
     def __init__(self):
         super().__init__()
@@ -221,6 +263,57 @@ async def test_task_transition_rejects_stale_version():
             next_status=TaskStatus.PLANNING, expected_version=0,
         )
 
+
+
+
+@pytest.mark.asyncio
+async def test_list_for_project_is_owner_scoped_and_stably_cursor_paginated():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 25, tzinfo=timezone.utc)
+    rows = [
+        {
+            "_id": task_id, "organization_id": "org-1", "project_id": "project-1",
+            "owner_id": owner, "goal": task_id, "status": "awaiting_approval",
+            "plan": "plan", "version": 3, "created_at": now, "updated_at": now,
+        }
+        for task_id, owner in (
+            ("task-c", "owner-a"), ("task-b", "owner-a"), ("task-a", "owner-b"),
+        )
+    ]
+    collection = HistoryCollection(rows)
+    store = MongoTaskStore(
+        collection, FakeCollection(), FakeClient([]), projects=FakeProjectCollection(),
+    )
+    first, has_more = await store.list_for_project(
+        organization_id="org-1", project_id="project-1", owner_id="owner-a", limit=1,
+    )
+    assert [task.id for task in first] == ["task-c"]
+    assert has_more is True
+    second, has_more = await store.list_for_project(
+        organization_id="org-1", project_id="project-1", owner_id="owner-a", limit=1,
+        before_created_at=first[-1].created_at, before_task_id=first[-1].id,
+    )
+    assert [task.id for task in second] == ["task-b"]
+    assert has_more is False
+    all_tasks, _ = await store.list_for_project(
+        organization_id="org-1", project_id="project-1", limit=10,
+    )
+    assert [task.id for task in all_tasks] == ["task-c", "task-b", "task-a"]
+
+
+@pytest.mark.asyncio
+async def test_list_for_project_rejects_partial_or_invalid_cursor():
+    store, _, _ = make_store()
+    with pytest.raises(ValueError, match="timestamp and task id"):
+        await store.list_for_project(
+            organization_id="org-1", project_id="project-1",
+            before_task_id="task-1",
+        )
+    with pytest.raises(ValueError, match="page size"):
+        await store.list_for_project(
+            organization_id="org-1", project_id="project-1", limit=101,
+        )
 
 
 def audit_event():
