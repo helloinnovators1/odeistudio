@@ -104,6 +104,19 @@ async def test_server_clock_expiry_and_lease_predicates_on_real_mongodb():
             {"_id": active["approval_id"]}
         )
         assert recovered["status"] == "recovery_required"
+        # A worker whose lease was fenced by recovery must not complete later.
+        assert await store.finish(
+            approval_id=active["approval_id"],
+            claim_id=claim["claim_id"],
+            organization_id=binding["organization_id"],
+            project_id=binding["project_id"],
+            status="succeeded",
+            result_sha256="c" * 64,
+        ) is None
+        still_recovered = await database.governed_tool_approvals.find_one(
+            {"_id": active["approval_id"]}
+        )
+        assert still_recovered["status"] == "recovery_required"
     finally:
         await client.drop_database(database_name)
         await client.close()
