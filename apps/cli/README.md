@@ -31,19 +31,30 @@ $env:ODEI_API_URL = "http://127.0.0.1:8000/api/v1"
 Do not commit tokens, put them in command-line arguments, or paste them into
 logs. Prefer short-lived tokens and clear the environment variable when done.
 
-## Commands
+## Install
 
-Run from the repository root:
+Install the source package from the repository root (Python 3.10+):
 
 ```bash
-python apps/cli/odei.py task list --organization ORG_ID --project PROJECT_ID --limit 50
-python apps/cli/odei.py task show --organization ORG_ID --project PROJECT_ID --task TASK_ID
-python apps/cli/odei.py task events --organization ORG_ID --project PROJECT_ID --task TASK_ID --after-version 0 --limit 50
-python apps/cli/odei.py execution list --organization ORG_ID --project PROJECT_ID --limit 50
-python apps/cli/odei.py execution list --organization ORG_ID --project PROJECT_ID --before-created-at "2026-12-24T12:00:00+00:00" --before-run-id RUN_ID
-python apps/cli/odei.py execution show --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID
-python apps/cli/odei.py execution events --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID --after-version 0 --limit 50
-python apps/cli/odei.py execution profiles --organization ORG_ID --project PROJECT_ID
+python -m pip install --editable ./apps/cli --no-deps
+odei --help
+```
+
+The package has no runtime third-party dependencies. The editable install is a developer workflow; signed installers and platform-specific distribution are not part of this increment.
+
+## Commands
+
+After installation, run from any working directory:
+
+```bash
+odei task list --organization ORG_ID --project PROJECT_ID --limit 50
+odei task show --organization ORG_ID --project PROJECT_ID --task TASK_ID
+odei task events --organization ORG_ID --project PROJECT_ID --task TASK_ID --after-version 0 --limit 50
+odei execution list --organization ORG_ID --project PROJECT_ID --limit 50
+odei execution list --organization ORG_ID --project PROJECT_ID --before-created-at "2026-12-24T12:00:00+00:00" --before-run-id RUN_ID
+odei execution show --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID
+odei execution events --organization ORG_ID --project PROJECT_ID --task TASK_ID --run RUN_ID --after-version 0 --limit 50
+odei execution profiles --organization ORG_ID --project PROJECT_ID
 ```
 
 The events command uses the durable task version cursor returned by the API.
