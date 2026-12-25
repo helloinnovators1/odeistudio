@@ -281,3 +281,75 @@ os._exit(74)
         assert not (project / "created.txt").exists()
     finally:
         restarted.close()
+
+
+
+def test_subprocess_crash_before_first_filesystem_mutation_recovers_pending_batch(
+    tmp_path,
+):
+    """A prepared write-ahead record is safely finalized after a pre-mutation crash."""
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    patches = [
+        {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(b"before").hexdigest(),
+            "result_sha256": hashlib.sha256(b"after").hexdigest(),
+            "content": "after",
+        }
+    ]
+    database = tmp_path / "state" / "journal.sqlite3"
+    api_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        value for value in (api_root, env.get("PYTHONPATH", "")) if value
+    )
+    child = r"""
+import json
+import os
+import sys
+
+from odei_api.services import workspace_patch_apply
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+project, database, encoded_patches = sys.argv[1:4]
+patches = json.loads(encoded_patches)
+
+def exit_before_mutation(grant, item):
+    os._exit(73)
+
+workspace_patch_apply.apply_single_file_patch = exit_before_mutation
+registry = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+registry.apply_patch_batch(workspace_id, patches)
+os._exit(74)
+"""
+    completed = subprocess.run(
+        [
+            sys.executable, "-c", child, str(project), str(database),
+            json.dumps(patches),
+        ],
+        cwd=api_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 73, completed.stderr
+    assert (project / "main.py").read_text(encoding="utf-8") == "before"
+
+    restarted = WorkspaceHandleRegistry(journal=DurableWorkspaceJournal(database))
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+    finally:
+        restarted.close()
