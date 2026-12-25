@@ -501,7 +501,9 @@ def test_recovery_rejects_corrupted_before_image_without_overwriting_workspace(
     project = tmp_path / "project"
     project.mkdir()
     target = project / "main.py"
-    target.write_text("after" if operation == "update" else "before", encoding="utf-8")
+    target.write_text(
+        "after" if operation == "update" else "before", encoding="utf-8"
+    )
     database = tmp_path / "state" / "journal.sqlite3"
     journal = DurableWorkspaceJournal(database)
     registry = WorkspaceHandleRegistry(journal=journal)
