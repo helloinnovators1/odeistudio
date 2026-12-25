@@ -535,3 +535,9 @@ PR #403 remains Draft/open/unmerged and read-only. This evidence validates the C
 ### PR #398 security audit completion update — 2026-12-25 06:14 UTC
 
 Security Scanning run `51740600540` for the preceding documentation head has now completed: CodeQL Python/TypeScript analysis passed; Python dependency audit passed; desktop dependency audit passed; secret scanning passed; web dependency audit failed on the known inherited `monaco-editor -> dompurify <=3.4.18` advisory chain. This remains a mainline dependency blocker, not a defect introduced by the documentation PR. PR #399 remains the candidate remediation and is still Draft/unmerged.
+
+
+### Additional exact-head engineering checkpoint — 2026-12-25 06:18 UTC
+
+- **PR #391 / Companion journal root-key validation**: API CI, Security Scanning and API Container Build passed at head `438bf7cfb300ce4fa53beae7251615aba40cce68`. The previously cancelled macOS packaging job was re-run and passed; Linux and Windows packaging also passed. PR remains Draft pending independent review and broader Companion recovery acceptance.
+- **PR #404 / M29 CLI package entry point**: current head `d17b3da2c58ca850536e669097967d429d6ce5ff`, Draft/open. The CLI package installation, console-script invocation and 13 unit tests passed; API Container Build passed; Web dependency audit, secret scanning, Python and desktop dependency audits passed against PR #399's patched base. Windows Python 3.10/3.12 jobs and CodeQL were still running at the latest poll; remaining API CI jobs had passed or were still completing. Do not mark the PR accepted until every exact-head job completes.
