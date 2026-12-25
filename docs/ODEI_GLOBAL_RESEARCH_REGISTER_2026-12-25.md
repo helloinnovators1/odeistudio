@@ -417,3 +417,11 @@ PR #376 adds a MongoDB-backed approval record with organization/project/conversa
 ### Architecture decision
 
 Do not replace ODEI's MongoDB-backed task/approval/worker/audit architecture with LangGraph, AutoGen, CrewAI or another competing orchestrator. Use external agent systems as research and benchmark references only. Keep model intent, trusted authorization, durable dispatch and independent verification as separate boundaries.
+
+
+## Follow-up exact-head validation — 2026-12-25
+
+- Research-register PR #398 commit `225170a7f633c089a853681a25602731495025c6` Security Scanning run `51729608793`: Python dependency audit passed; desktop dependency audit passed; secret scanning passed; CodeQL Python/TypeScript passed; **web dependency audit failed**. The exact log confirms the mainline dependency tree still resolves `dompurify <=3.4.18` through `monaco-editor`, with advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The failure is a real inherited dependency issue, not a documentation-test failure.
+- PR #399 head `5001d674801fc6fef0f142a6722b0f5b077fc126`: API CI passed; Security Scanning passed; Linux and Windows packaging passed in Desktop Release run `51725310572`; macOS packaging remained queued at latest poll. The remediation has not been merged, so mainline and PR #398 remain exposed to the inherited audit failure until the fix is accepted into their base.
+- PR #402 head `cac63b9a4080dbdaddacfb5b477cf8712f88e056`: API CI, Security Scanning and API Container Build all passed. It is a Draft regression-test PR stacked on PR #399; it proves fail-closed rejection, not end-to-end approved dispatch.
+- This register update is documentation only. It does not change production readiness or relax any security gate.
