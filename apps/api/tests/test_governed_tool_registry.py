@@ -273,3 +273,18 @@ def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
         registry.execute("inspect_value", {"value": value})
     assert calls == []
     assert events == []
+
+
+def test_execution_run_tool_cannot_be_registered_without_explicit_approval():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="execution.run tools must require explicit approval"):
+        registry.register(ToolDefinition(
+            name="run_without_approval", capability="execution.run",
+            schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            handler=lambda _: "must not run",
+            approval_required=False,
+        ))
