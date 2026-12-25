@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from odei_cli import CliError, _required_identifier, _validate_api_root, _request_json, main
+from odei import CliError, _required_identifier, _validate_api_root, _validate_access_token, _request_json, main
 
 
 class FakeResponse:
@@ -47,6 +47,11 @@ class CliTests(unittest.TestCase):
         ):
             with self.subTest(value=value), self.assertRaises(CliError):
                 _validate_api_root(value)
+
+    def test_token_must_be_trimmed_and_control_free(self):
+        for token in (" token", "token ", "token\\nInjected: yes", "token\\tbad"):
+            with self.subTest(token=token), self.assertRaises(CliError):
+                _validate_access_token(token)
 
     def test_identifier_is_encoded_as_one_path_segment(self):
         self.assertEqual(_required_identifier("team/a", "organization"), "team%2Fa")
