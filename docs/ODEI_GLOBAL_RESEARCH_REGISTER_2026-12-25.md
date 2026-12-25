@@ -541,3 +541,18 @@ Security Scanning run `51740600540` for the preceding documentation head has now
 
 - **PR #391 / Companion journal root-key validation**: API CI, Security Scanning and API Container Build passed at head `438bf7cfb300ce4fa53beae7251615aba40cce68`. The previously cancelled macOS packaging job was re-run and passed; Linux and Windows packaging also passed. PR remains Draft pending independent review and broader Companion recovery acceptance.
 - **PR #404 / M29 CLI package entry point**: current head `d17b3da2c58ca850536e669097967d429d6ce5ff`, Draft/open. The CLI package installation, console-script invocation and 13 unit tests passed; API Container Build passed; Web dependency audit, secret scanning, Python and desktop dependency audits passed against PR #399's patched base. Windows Python 3.10/3.12 jobs and CodeQL were still running at the latest poll; remaining API CI jobs had passed or were still completing. Do not mark the PR accepted until every exact-head job completes.
+
+
+## Research refresh and M29 validation — 2026-12-25
+
+- Long-horizon project continuity: *From Tasks to Projects* (arXiv:2612.21569, 14 Dec 2026) finds that agents struggle to preserve prior accepted work across successive requests; retaining conversation history alone does not solve this. ODEI should persist acceptance obligations and re-run regression checks after later changes. https://arxiv.org/abs/2612.21569
+- NL2Repo-Bench (ICML/PMLR 306, 2026) reports roughly 40% average test pass rate for strongest systems on repository generation and identifies premature termination, global incoherence and cross-file dependency failures. ODEI should use staged planning, integration gates and completeness checks. https://proceedings.mlr.press/v306/ding26j.html
+- LoLBench (arXiv:2609.37143) finds repository localization a major bottleneck; file trees and API specifications materially improve outcomes. Prioritize grounded repository maps, symbol/API indexes and retrieval provenance before expanding parallelism. https://arxiv.org/abs/2609.37143
+- OWASP MCP guidance emphasizes per-server least privilege, scoped credentials, schema integrity, execution-time authorization, human confirmation for sensitive actions, output minimization and audit. Read-only must be enforced at the data source, not just by filtering model commands. https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- OWASP AI Agent Security guidance emphasizes decision/execution separation, exact-parameter approval binding, replay protection, step-up authentication and fail-closed authorization/audit. Apply these as M28/MAC acceptance criteria. https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- Artificial Analysis Coding Agent Index v2.1 separates repository Q&A, implementation and terminal workflows and measures outcome, reliability, tokens, cost and time. ODEI should publish separate NEXUS capability metrics and retained-functionality measures. https://artificialanalysis.ai/methodology/coding-agents-benchmarking
+
+### Exact-head M29 checks
+- PR #403 `c19b51d3bd13e124c3c84a52eb17c79fc413d0db`: API CI 9/9, Security 5/5, Container 1/1 passed.
+- PR #404 `d17b3da2c58ca850536e669097967d429d6ce5ff`: API CI 9/9, Security 5/5, Container 1/1 passed, including Windows/Ubuntu Python matrix, MongoDB integration, package install and console entry point.
+- Both remain Draft/unmerged. PR #398 remains Draft; retargeted to the DOMPurify remediation branch to address inherited dependency-audit ordering.
