@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -155,6 +155,25 @@ class TaskStore:
         if audit_event is not None:
             await self.audit.append(**audit_event)
         return current
+
+
+    async def list_for_project(
+        self, *, organization_id, project_id, limit=50, owner_id=None,
+        before_created_at=None, before_task_id=None,
+    ):
+        rows = [
+            task for task in self.tasks.values()
+            if task.organization_id == organization_id
+            and task.project_id == project_id
+            and (owner_id is None or task.owner_id == owner_id)
+            and (
+                before_created_at is None
+                or task.created_at < before_created_at
+                or (task.created_at == before_created_at and task.id < before_task_id)
+            )
+        ]
+        rows.sort(key=lambda task: (task.created_at, task.id), reverse=True)
+        return rows[:limit], len(rows) > limit
 
     async def list_events(self, *, organization_id, task_id, after_version=-1, limit=50):
         task = await self.get(organization_id=organization_id, task_id=task_id)
@@ -399,6 +418,70 @@ def test_task_read_success_is_audited(route_state):
     assert audit.events[-1]["outcome"] == "success"
     assert audit.events[-1]["metadata"] == {"status": "awaiting_approval"}
 
+
+
+def test_task_history_is_owner_scoped_and_uses_stable_cursor(route_state):
+    _, audit, tasks, _ = route_state
+    now = datetime.now(timezone.utc)
+    for task_id, owner, offset in (
+        ("task-a", identity_owner_key("https://identity.example/", "user-1"), 3),
+        ("task-b", identity_owner_key("https://identity.example/", "user-2"), 2),
+        ("task-c", identity_owner_key("https://identity.example/", "user-1"), 1),
+    ):
+        tasks.tasks[task_id] = TaskRecord(
+            id=task_id, organization_id="org-1", project_id="project-1",
+            owner_id=owner, goal=f"Goal {task_id}",
+            status=TaskStatus.AWAITING_APPROVAL, version=3,
+            created_at=now - timedelta(seconds=offset),
+            updated_at=now,
+        )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        params={"limit": 1},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["task_id"] for item in body["tasks"]] == ["task-c"]
+    assert body["has_more"] is True
+    assert body["next_cursor"]["before_task_id"] == "task-c"
+    assert "owner_id" not in body["tasks"][0]
+    assert "plan" not in body["tasks"][0]
+    assert audit.events[-1]["action"] == "nexus.task.history.read"
+    assert audit.events[-1]["metadata"]["owner_scope"] is True
+
+
+def test_task_history_member_sees_only_own_tasks(route_state):
+    database, audit, tasks, _ = route_state
+    database.collections["project_memberships"].document = {"status": "active"}
+    now = datetime.now(timezone.utc)
+    for task_id, owner in (
+        ("task-owner", identity_owner_key("https://identity.example/", "user-1")),
+        ("task-member", identity_owner_key("https://identity.example/", "user-2")),
+    ):
+        tasks.tasks[task_id] = TaskRecord(
+            id=task_id, organization_id="org-1", project_id="project-1",
+            owner_id=owner, goal="Private task",
+            status=TaskStatus.AWAITING_APPROVAL, version=3,
+            created_at=now, updated_at=now,
+        )
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject="user-2", issuer="https://identity.example/",
+    )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+    )
+    assert response.status_code == 200
+    assert [item["task_id"] for item in response.json()["tasks"]] == ["task-member"]
+    assert audit.events[-1]["metadata"]["owner_scope"] is False
+
+
+def test_task_history_rejects_partial_cursor(route_state):
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        params={"before_task_id": "task-a"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "INVALID_TASK_CURSOR"
 
 def test_task_events_are_project_authorized_and_cursor_paginated(route_state):
     _, audit, tasks, _ = route_state

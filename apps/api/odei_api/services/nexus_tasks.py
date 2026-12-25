@@ -10,6 +10,7 @@ import json
 import logging
 import queue
 import threading
+from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 
@@ -278,6 +279,133 @@ async def _load_authorized_task(
         )
         raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND", "message": "Task was not found."})
     return project, store, task
+
+
+
+def _task_history_response(task: TaskRecord) -> dict:
+    """Return the minimum task fields needed for project history discovery."""
+    return {
+        "task_id": task.id,
+        "project_id": task.project_id,
+        "goal": task.goal,
+        "status": task.status.value,
+        "version": task.version,
+        "created_at": task.created_at.isoformat() if task.created_at else None,
+        "updated_at": task.updated_at.isoformat() if task.updated_at else None,
+    }
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks",
+    tags=["nexus"],
+)
+async def list_project_tasks(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    limit: int = Query(default=50, ge=1, le=100),
+    before_created_at: datetime | None = None,
+    before_task_id: str | None = None,
+    principal: Principal = principal_dependency,
+) -> dict:
+    """List project task history; members see only their own tasks."""
+    if before_task_id is not None and (
+        len(before_task_id) > 128 or not before_task_id
+        or not before_task_id[0].isalnum()
+        or any(not (char.isalnum() or char in "_.:@/-") for char in before_task_id)
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_TASK_CURSOR",
+            "message": "The task history cursor is invalid.",
+        })
+    if (before_created_at is None) != (before_task_id is None):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_TASK_CURSOR",
+            "message": "Both before_created_at and before_task_id are required for pagination.",
+        })
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PROJECT_STORE_UNAVAILABLE",
+            "message": "Project authorization storage is temporarily unavailable.",
+        }) from exc
+    store = getattr(request.app.state, "task_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE",
+            "message": "NEXUS task storage is not configured.",
+        })
+    is_owner = (
+        project.get("owner_issuer") == principal.issuer
+        and project.get("owner_subject") == principal.subject
+    )
+    try:
+        rows, has_more = await store.list_for_project(
+            organization_id=organization_id,
+            project_id=project_id,
+            limit=limit,
+            owner_id=None if is_owner else identity_owner_key(principal.issuer, principal.subject),
+            before_created_at=before_created_at,
+            before_task_id=before_task_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_TASK_CURSOR",
+            "message": "The task history cursor or page size is invalid.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE",
+            "message": "NEXUS task history is temporarily unavailable.",
+        }) from exc
+
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE",
+            "message": "Audit storage is not available.",
+        })
+    try:
+        await audit.append(
+            organization_id=organization_id,
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+            action="nexus.task.history.read",
+            target_type="nexus_project",
+            target_id=project_id,
+            outcome="success",
+            request_id=uuid4().hex,
+            metadata={
+                "returned_count": len(rows),
+                "has_more": has_more,
+                "owner_scope": is_owner,
+            },
+        )
+    except Exception as exc:
+        logger.error("NEXUS task history audit failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE",
+            "message": "Task history could not be audited.",
+        }) from exc
+
+    next_cursor = None
+    if rows and has_more:
+        last = rows[-1]
+        if last.created_at is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "TASK_CURSOR_UNAVAILABLE",
+                "message": "Task history pagination is temporarily unavailable.",
+            })
+        next_cursor = {
+            "before_created_at": last.created_at.isoformat(),
+            "before_task_id": last.id,
+        }
+    return {
+        "tasks": [_task_history_response(task) for task in rows],
+        "has_more": has_more,
+        "next_cursor": next_cursor,
+    }
 
 
 @router.get(
