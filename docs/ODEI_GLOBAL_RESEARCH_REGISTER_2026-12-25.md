@@ -239,3 +239,26 @@ The subsequent workflow poll confirms the dependency issue is scoped to branches
 The #399 remediation has not been merged, so mainline-based PRs can continue to fail the web dependency audit until the dependency fix is accepted. Do not weaken or bypass the audit. The #399 macOS job remained queued in this poll. The new #398 commit's security run likewise failed the inherited web audit; it is not a clean validation signal for the documentation change.
 
 **Next release sequence:** complete #399's macOS package job and independent review; merge it only through the repository's protected review process; then re-run exact-head Security Scanning on dependent PRs #398 and #401. Keep #401 and #398 Draft until those checks pass. #402 remains a narrow regression test and does not clear the NEXUS write-tool gate.
+
+
+## NEXUS durable-approval source review — 2026-12-25
+
+A source-level review of the durable approval-store proposal in PR #376 and the live-loop regression in PR #402 confirms that these are useful but distinct foundations, not a completed approval-to-execution protocol.
+
+**Verified in the reviewed patch:**
+- PR #376 adds a MongoDB approval collection with tenant/project/conversation/task/run/issuer/subject/tool/argument-digest binding, expiry, one-use atomic claim, claim lease, terminal result digest, and expired-claim fencing to `recovery_required`.
+- The recovery worker retries transient MongoDB errors and deliberately does not replay expired claims.
+- PR #402 exercises the actual `run_nexus_agent` loop and proves that an approval-required tool call without a trusted approval is rejected before handler invocation, approval consumption, audit emission, or another provider round trip.
+
+**Still not proven or implemented by those patches:**
+- A user-facing, authenticated approval issuance and re-authentication flow tied to the exact pending action.
+- Encrypted, restart-safe continuation state and recovery of the suspended model/tool turn.
+- An atomic durable dispatch-intent record coordinated with approval consumption and worker fencing.
+- Recovery/reconciliation that can establish whether a side effect occurred, using independent evidence, without replaying an uncertain operation.
+- End-to-end MongoDB replica-set crash, concurrency, restart, tenant-isolation and side-effect verification acceptance tests for the integrated live loop.
+
+**Gate:** Keep all write-capable NEXUS tools disabled. Treat #376 as approval persistence/recovery scaffolding and #402 as a fail-closed regression test only. The next implementation slice must join approval issuance, continuation, atomic dispatch, worker ownership and independent outcome verification in the actual model-tool loop; do not infer lifecycle completion from component-level tests.
+
+## Latest desktop release recheck
+
+The #399 Desktop Release workflow still reports Linux and Windows packaging successful while macOS packaging remains queued. No complete cross-platform packaging pass is claimed until the macOS job finishes successfully.
