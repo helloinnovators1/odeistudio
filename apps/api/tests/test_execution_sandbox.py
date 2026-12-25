@@ -198,3 +198,29 @@ def test_runner_terminates_timed_out_runtime(tmp_path: Path) -> None:
 
     assert result.timed_out is True
     assert result.exit_code == 124
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("timeout_seconds", True),
+        ("memory_mb", False),
+        ("pids_limit", 64.0),
+        ("tmpfs_mb", "32"),
+        ("max_output_bytes", True),
+    ],
+)
+def test_profile_rejects_boolean_and_non_integer_resource_limits(field, value):
+    with pytest.raises(ValueError):
+        profile(**{field: value}).validate()
+
+
+@pytest.mark.parametrize("arguments", ["--help", b"--help", None, 7, {"flag": "value"}])
+def test_execution_arguments_require_a_list_or_tuple(arguments):
+    with pytest.raises(ValueError, match="list or tuple"):
+        ContainerSandbox._validate_arguments(arguments)
+
+
+def test_profile_rejects_boolean_cpu_quota():
+    with pytest.raises(TypeError, match="CPU quota"):
+        profile(cpus=True).validate()
