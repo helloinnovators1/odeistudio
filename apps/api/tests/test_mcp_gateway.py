@@ -170,3 +170,57 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"query": "release", "unexpected": True}, "approved schema"),
+        ({}, "approved schema"),
+        ({"query": 7}, "invalid type"),
+        ({"query": "x" * 101}, "approved bounds"),
+        ({"query": float("nan")}, "valid JSON"),
+    ],
+)
+def test_mcp_gateway_rejects_invalid_arguments_before_dispatch(arguments, message):
+    calls = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string", "maxLength": 100}},
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True},
+                }]},
+            })
+        if method == "tools/call":
+            calls.append(body)
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "unexpected dispatch"}]},
+            })
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definition = gateway.agent_tools()[0]
+    with pytest.raises(McpGatewayError, match=message):
+        definition["handler"](arguments)
+    assert calls == []
+    client.close()
