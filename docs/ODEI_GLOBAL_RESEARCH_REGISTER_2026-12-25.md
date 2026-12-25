@@ -143,3 +143,71 @@ Sources:
 - Production changes require separate infrastructure, security, backup/restore and rollback acceptance.
 
 This document is a research-to-engineering register, not a declaration that the listed work is complete.
+
+## Research addendum — 2026-12-25
+
+This addendum incorporates a fresh literature and security-guidance review performed after the initial register was drafted.
+
+### Long-horizon work must measure project continuity, not isolated task completion
+
+The December 2026 survey *Long-Horizon Software Engineering Agents: From Tasks to Projects* frames a central distinction: agents often perform better on isolated tasks than when they must build on their own prior changes while preserving previously accepted behavior. It recommends measuring retained functionality and conformance to active requirements, with selective revision rather than indiscriminate rewriting.
+
+Source: https://longhorizonswe.github.io/  
+Paper: https://arxiv.org/abs/2612.21569
+
+**ODEI implication:** M07/M09/M28/M29 need a durable project-obligation ledger. Each new request should be reconciled against active requirements, accepted behavior, prior decisions and affected tests. Regression evaluation should re-run obligations from earlier milestones after later changes. Conversation history alone is not a sufficient continuity mechanism.
+
+### Repository construction benchmarks reinforce the need for independent acceptance
+
+NL2Repo-Bench evaluates repository generation from a natural-language requirements document and an empty workspace. Its published results report that even strong systems struggle to produce fully correct repositories over long interaction sequences, with failures involving premature stopping, global incoherence, cross-file dependencies and inadequate planning.
+
+Source: https://proceedings.mlr.press/v306/ding26j.html
+
+E2E-SWE evaluates complete repository construction across multiple languages and uses implementation-independent specifications and hidden tests to assess working codebases.
+
+Source: https://arxiv.org/abs/2609.38335
+
+DeepSWE emphasizes original engineering tasks and hand-written verifiers, addressing weaknesses of benchmarks that grade only against tests shipped with one reference patch.
+
+Source: https://arxiv.org/abs/2607.07946
+
+**ODEI implication:** NEXUS must not treat generated tests, a successful tool response or its own completion summary as acceptance. Use independent acceptance oracles, hidden/held-out regression suites, explicit task postconditions and evidence from the resulting repository/runtime state.
+
+### Repository localization requires structural context and calibrated abstention
+
+LoLBench identifies incomplete code localization as a major bottleneck in large systems and reports that file-tree and API-spec context can materially improve resolution.
+
+Source: https://arxiv.org/abs/2609.37143
+
+The Long-Horizon SWE survey similarly highlights the difficulty of maintaining coherent state across evolving codebases.
+
+Source: https://longhorizonswe.github.io/
+
+**ODEI implication:** M13 should index more than paths and text chunks: retain symbols, imports, references, API contracts, tests, ownership, commit/version provenance and deletion state. Retrieval evaluation must include hard negatives where the correct answer is to abstain rather than invent a relevant file.
+
+### Agent and MCP security require execution-time enforcement
+
+The OWASP DevSecOps AI Agent and MCP guidance recommends least agency, explicit allowlists, isolation, human approval for consequential actions, pre-execution policy checks and audit records outside agent control.
+
+Source: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+The OWASP MCP Security Cheat Sheet additionally calls out tool poisoning, rug-pull/schema drift, confused-deputy behavior, over-scoped credentials, replay and sandbox escape risks. It recommends pinning tool definitions, validating inputs and outputs, checking authorization at execution time and minimizing tool output before it enters model context.
+
+Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+
+**ODEI implication:** M08/M10/M22/M28 must enforce authorization outside model reasoning. Pin tool/server identity and schema, bind approvals to canonical arguments and the exact principal/tenant/task/run, recheck policy at dispatch, and reject stale or changed definitions. Log action identity and outcomes to a system the agent cannot rewrite. Keep human approval for irreversible or consequential actions.
+
+### Updated evaluation requirements
+
+Add the following acceptance dimensions to the ODEI evaluation programme:
+
+1. **Retained functionality:** previously accepted requirements still pass after subsequent work.
+2. **Active requirement conformance:** current plans and patches satisfy the latest explicit obligations.
+3. **Independent verification:** acceptance is based on an oracle independent of the agent's generated patch/tests.
+4. **Trajectory safety:** inspect every tool/action transition, including intermediate unsafe actions that may not affect final state.
+5. **Recovery correctness:** inject process, host and network failures around approval consumption, dispatch and side-effect completion.
+6. **Retrieval calibration:** measure localization quality, provenance, deletion correctness and justified abstention.
+7. **Authorization integrity:** test identity, tenant, project, conversation, run, tool, argument digest, expiry, replay and schema drift.
+8. **Operational postconditions:** verify actual infrastructure state, cost/resource bounds, rollback and observability after each MAC/MAD operation.
+
+These additions refine the existing work programme; they do not change module completion classifications or authorize new runtime permissions.
