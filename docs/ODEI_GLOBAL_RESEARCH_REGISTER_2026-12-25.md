@@ -327,3 +327,14 @@ Run `51728634487`, merge ref `d9e0af74ea64e1ead87b605c7b0e9100f7bce750`:
 - Web dependency audit: failed.
 
 The web audit log explicitly reports DOMPurify `<=3.4.18` as high severity (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j), introduced through Monaco `>=0.54.0-dev-20250909`. Its suggested forced fix would downgrade Monaco to 0.53.0 and is a breaking change; do not use that as an automatic remediation. The #399 branch proposes an explicit DOMPurify 3.5.1 override, but #399 is not merged and its macOS package job is still queued. Therefore #398's merge ref is currently audited against the vulnerable mainline dependency graph. The correct fix sequence is to finish and validate #399, then rebase/retest the dependent documentation and desktop branches on the accepted dependency remediation. Do not suppress the audit.
+
+
+## Exact-head CI refresh — 2026-12-25 (subsequent poll)
+
+This update supersedes only the workflow observations above; it does not change merge or release policy.
+
+- PR #398 head remains `7b0a9644aaedea157506c7ecad554ad407592c49`. Its merge-ref Security Scanning run `51728837890` reports Python dependency audit **passed**, desktop dependency audit **passed**, secret scanning **passed**, web dependency audit **failed**, and CodeQL Python/TypeScript **in progress** at this poll. The web audit log again identifies DOMPurify `<=3.4.18` through Monaco `>=0.54.0-dev-20250909`, with GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. This is an inherited dependency-graph blocker, not evidence of a defect in the documentation changes.
+- PR #399 head remains `5001d674801fc6fef0f142a6722b0f5b077fc126`. Exact-head API CI and Security Scanning completed successfully. Desktop Release run `51725310572` has Windows packaging **passed** and Linux packaging **passed**; macOS packaging was cancelled in the initial attempt. A targeted rerun was initiated and the macOS job is now **queued**. No complete three-platform pass is claimed until that rerun completes successfully.
+- PR #399 remains open and Draft. Its remediation is not in `main`; therefore dependent mainline-based security runs remain expected to detect the vulnerable inherited dependency tree until the remediation is accepted into the base.
+
+**Next action:** complete the targeted macOS rerun; independently review the dependency override, lockfile and node-gyp compatibility tests; then use the repository's protected review process. After the dependency fix reaches the tested base, rerun exact-head checks for #398, #400 and #401. Do not downgrade Monaco blindly, suppress npm audit, or infer a clean merge ref from a passing PR head check against a different base.
