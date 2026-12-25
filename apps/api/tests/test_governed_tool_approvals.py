@@ -78,21 +78,27 @@ class Collection:
             row[key] = row.get(key, 0) + value
         return dict(row)
     def find(self, query):
+        field, server_now = query["$expr"]["$lte"]
+        assert field == "$lease_expires_at" and server_now == "$NOW"
+        now = datetime.now(timezone.utc)
         rows = [
             row for row in self.rows.values()
             if row.get("status") == query["status"]
             and row.get("lease_expires_at") is not None
-            and row["lease_expires_at"] <= query["lease_expires_at"]["$lte"]
+            and row["lease_expires_at"] <= now
         ]
         return FakeCursor(rows)
     async def update_many(self, query, update):
+        field, server_now = query["$expr"]["$lte"]
+        assert field == "$lease_expires_at" and server_now == "$NOW"
+        now = datetime.now(timezone.utc)
         count = 0
         for row in self.rows.values():
             if (
                 row.get("approval_id") in query["approval_id"]["$in"]
                 and row.get("status") == query["status"]
                 and row.get("lease_expires_at") is not None
-                and row["lease_expires_at"] <= query["lease_expires_at"]["$lte"]
+                and row["lease_expires_at"] <= now
             ):
                 row.update(update.get("$set", {}))
                 for key in update.get("$unset", {}):
