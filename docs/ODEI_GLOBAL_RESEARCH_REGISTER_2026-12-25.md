@@ -561,3 +561,37 @@ Security Scanning run `51740600540` for the preceding documentation head has now
 ### DeepSWE-Pro — interdependent requirements and joint verification
 
 DeepSWE-Pro (arXiv:2612.37611, submitted 22 Dec 2026) adds 227 original tasks across 94 repositories and 22 languages, emphasizing interdependent requirements and shared constraints. Its strongest reported pass@1 is 49.78% across nine frontier models. The paper highlights cases where individual behavior checks pass while interactions between behaviors violate shared constraints. ODEI implication: NEXUS acceptance criteria must map both individual requirements and cross-requirement constraints to explicit joint verifiers; task completion should fail if mandatory checks are missing, skipped or interrupted. This supports a durable obligation ledger with dependency links, requirement-to-test mapping, and regression revalidation. https://arxiv.org/abs/2612.37611
+
+
+## Supplemental research refresh — 2026-12-25 (later review)
+
+This addendum extends the existing 25-domain register; it does not replace prior evidence or imply that any proposed capability is implemented.
+
+### SWE-Gate: functional tests are not sufficient
+
+SWE-Gate evaluates 303 repository repair instances across 75 Python repositories and separates functional tests from review-derived constraints. Of 644 repairs that passed functional tests, 221 still failed review constraints. ODEI implication: NEXUS acceptance must evaluate explicit design, compatibility, security, maintainability and review constraints in addition to functional behavior. Preserve reviewer constraints as durable obligations and test them independently. https://arxiv.org/abs/2609.04167
+
+### LoLBench and E2E-SWE: repository understanding and whole-system integration
+
+LoLBench evaluates proposal interpretation and implementation across 100 tasks and 29 large software systems; its analysis identifies code localization as a major bottleneck and reports meaningful gains from grounded file trees and API specifications. E2E-SWE evaluates 186 complete repository-generation tasks across 11 languages and finds wide capability variation across models. ODEI implication: invest in repository maps, symbol/API indexes, dependency graphs, provenance-aware retrieval and staged integration rather than assuming a larger context window or more agents solves localization. https://arxiv.org/abs/2609.37143 https://arxiv.org/abs/2609.38335
+
+### OWASP agent security: authorization must be external to the model
+
+The current OWASP AI Agent Security Cheat Sheet explicitly recommends least-privilege per-tool scopes, user/admin-controlled permission policy, execution-side authorization middleware, exact actor/tool/parameter binding, atomic one-use approval consumption immediately before execution, replay protection, fail-closed behavior and adversarial CI tests. It also warns that repository-provided agent settings are untrusted and must not widen permissions. ODEI implication: preserve a trusted policy and dispatch boundary outside NEXUS model context; repository content, tool descriptions, skills and model arguments must never grant authority. https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+
+### OWASP agent/MCP lifecycle controls
+
+OWASP's AI Agent and MCP guidance further recommends dedicated agent identities, short-lived scoped credentials, sandboxing, approved and pinned MCP servers, pre-execution checks that the agent cannot modify, centralized audit logs and human decisions for irreversible actions such as merge, deployment, deletion and permission changes. ODEI implication: MAC/MCP governance should include a versioned server registry, policy-as-code, identity attribution, egress controls and tamper-resistant audit evidence. https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/
+
+### Engineering acceptance updates
+
+1. Add review-derived and cross-requirement constraints to durable task obligations; passing isolated tests is not enough.
+2. Require repository localization evidence (file tree, symbol/API references, dependency provenance) before broad autonomous edits.
+3. Keep approval issuance separate from execution; atomically consume exact-action approvals at the dispatch boundary.
+4. Test prompt injection, malicious repository settings, poisoned tool metadata, MCP server drift, replay, concurrent dispatch and crash recovery in CI.
+5. Measure retained functionality, review-constraint compliance, end-to-end success, reliability, time, tokens and cost separately.
+6. Keep protected-main merge, production deployment, destructive data operations, credential rotation and permission widening behind independent authorization.
+
+### Evidence discipline
+
+This is a research addendum, not implementation evidence. A benchmark result, passing branch workflow, open PR or test fixture does not establish production acceptance. Module status must continue to distinguish protected-main code, branch-local work, test execution against real services and production verification.
