@@ -114,6 +114,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
     task = commands.add_parser("task", help="inspect a durable NEXUS task")
     task_commands = task.add_subparsers(dest="action", required=True)
+    task_history = task_commands.add_parser("list", help="list authorized project task history")
+    task_history.add_argument("--organization", required=True)
+    task_history.add_argument("--project", required=True)
+    task_history.add_argument("--limit", type=int, default=50)
+    task_history.add_argument("--before-created-at")
+    task_history.add_argument("--before-task-id")
+
     for action in ("show", "events"):
         command = task_commands.add_parser(action, help=f"read task {action}")
         command.add_argument("--organization", required=True)
@@ -153,6 +160,12 @@ def _resource_path(args: argparse.Namespace) -> str:
     project = _required_identifier(args.project, "project")
     root = f"organizations/{org}/projects/{project}"
     if args.resource == "task":
+        if args.action == "list":
+            query: dict[str, str | int] = {"limit": args.limit}
+            if args.before_created_at is not None:
+                query["before_created_at"] = args.before_created_at
+                query["before_task_id"] = args.before_task_id
+            return f"{root}/tasks?{urlencode(query)}"
         task = _required_identifier(args.task, "task")
         path = f"{root}/tasks/{task}"
         if args.action == "events":
@@ -191,6 +204,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--limit must be between 1 and 100")
         if (args.before_created_at is None) != (args.before_run_id is None):
             parser.error("--before-created-at and --before-run-id must be supplied together")
+    if args.resource == "task" and args.action == "list":
+        if not 1 <= args.limit <= 100:
+            parser.error("--limit must be between 1 and 100")
+        if (args.before_created_at is None) != (args.before_task_id is None):
+            parser.error("--before-created-at and --before-task-id must be supplied together")
     try:
         env = os.environ
         api_root = _validate_api_root(env.get("ODEI_API_URL", ""))
