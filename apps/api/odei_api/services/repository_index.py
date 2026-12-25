@@ -12,11 +12,11 @@ import os
 import re
 import stat
 import time
-
-import regex as bounded_regex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+
+import regex as bounded_regex
 
 _MAX_FILES = 5_000
 _MAX_FILE_BYTES = 1_048_576
