@@ -144,7 +144,7 @@ class MongoGovernedToolApprovalStore:
                     "tool_name": tool_name,
                     "arguments_sha256": arguments_sha256,
                     "status": "pending",
-                    "$expr": {"$gt": ["$expires_at", "$NOW"]},
+                    "$expr": {"$gt": ["$expires_at", "$$NOW"]},
                 },
                 {
                     "$set": {
@@ -215,7 +215,7 @@ class MongoGovernedToolApprovalStore:
         now = datetime.now(timezone.utc)
         cursor = self._approvals.find({
             "status": "consuming",
-            "$expr": {"$lte": ["$lease_expires_at", "$NOW"]},
+            "$expr": {"$lte": ["$lease_expires_at", "$$NOW"]},
         }).sort("lease_expires_at", 1).limit(limit)
         identifiers = [row["approval_id"] async for row in cursor]
         if not identifiers:
@@ -224,7 +224,7 @@ class MongoGovernedToolApprovalStore:
             {
                 "approval_id": {"$in": identifiers},
                 "status": "consuming",
-                "$expr": {"$lte": ["$lease_expires_at", "$NOW"]},
+                "$expr": {"$lte": ["$lease_expires_at", "$$NOW"]},
             },
             {
                 "$set": {
