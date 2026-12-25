@@ -71,7 +71,7 @@ def _request_json(
     token: str,
     path: str,
     timeout: int = _DEFAULT_TIMEOUT_SECONDS,
-    opener_factory: Any = build_opener,
+    opener_factory: Any | None = None,
 ) -> dict[str, Any]:
     url = f"{api_root}/{path.lstrip('/')}"
     request = Request(
@@ -83,7 +83,8 @@ def _request_json(
         },
         method="GET",
     )
-    opener = opener_factory(_NoRedirectHandler())
+    factory = opener_factory if opener_factory is not None else build_opener
+    opener = factory(_NoRedirectHandler())
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = response.read(_MAX_RESPONSE_BYTES + 1)
