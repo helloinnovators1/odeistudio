@@ -7,11 +7,11 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "apps/cli/**"
-      - "apps/cli/**"
       - "scripts/**"
       - ".github/workflows/api-ci.yml"
   pull_request:
     paths:
+      - "apps/cli/**"
       - "apps/api/**"
       - "apps/web/**"
       - "apps/desktop/**"
