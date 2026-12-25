@@ -61,9 +61,15 @@ class Collection:
             if key == "_id":
                 continue
             if key == "$expr":
-                field, server_now = expected["$gt"]
-                assert field == "$lease_expires_at" and server_now == "$$NOW"
-                if row.get("lease_expires_at") is None or row["lease_expires_at"] <= datetime.now(timezone.utc):
+                operator, (field, server_now) = next(iter(expected.items()))
+                assert server_now == "$NOW"
+                value = row.get(field.removeprefix("$"))
+                if value is None:
+                    return None
+                current = datetime.now(timezone.utc)
+                if operator == "$gt" and not value > current:
+                    return None
+                if operator == "$lte" and not value <= current:
                     return None
             elif isinstance(expected, dict) and "$gt" in expected:
                 if row.get(key) is None or row[key] <= expected["$gt"]:
@@ -77,11 +83,14 @@ class Collection:
             row[key] = row.get(key, 0) + value
         return dict(row)
     def find(self, query):
+        operator, (field, server_now) = next(iter(query["$expr"].items()))
+        assert operator == "$lte" and field == "$lease_expires_at" and server_now == "$NOW"
+        current = datetime.now(timezone.utc)
         rows = [
             row for row in self.rows.values()
             if row.get("status") == query["status"]
             and row.get("lease_expires_at") is not None
-            and row["lease_expires_at"] <= query["lease_expires_at"]["$lte"]
+            and row["lease_expires_at"] <= current
         ]
         return FakeCursor(rows)
     async def update_many(self, query, update):
@@ -91,7 +100,7 @@ class Collection:
                 row.get("approval_id") in query["approval_id"]["$in"]
                 and row.get("status") == query["status"]
                 and row.get("lease_expires_at") is not None
-                and row["lease_expires_at"] <= query["lease_expires_at"]["$lte"]
+                and row["lease_expires_at"] <= datetime.now(timezone.utc)
             ):
                 row.update(update.get("$set", {}))
                 for key in update.get("$unset", {}):
