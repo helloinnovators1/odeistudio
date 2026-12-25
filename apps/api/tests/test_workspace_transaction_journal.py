@@ -486,3 +486,66 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("operation", ["update", "delete"])
+def test_recovery_rejects_corrupted_before_image_without_overwriting_workspace(
+    tmp_path, operation,
+):
+    import json
+    import sqlite3
+
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+    from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "main.py"
+    target.write_text(
+        "after" if operation == "update" else "before", encoding="utf-8"
+    )
+    database = tmp_path / "state" / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    root_key = registry._grants[workspace_id].root_key
+    before = "before"
+    if operation == "update":
+        patch = _patch("main.py", before, "after")
+    else:
+        patch = {
+            "path": "main.py", "operation": "delete",
+            "base_sha256": hashlib.sha256(before.encode()).hexdigest(),
+            "result_sha256": None, "content": None,
+        }
+        registry.apply_patch_batch(workspace_id, [patch])
+        assert not target.exists()
+    transaction_id = journal.prepare(root_key, [patch], [before])
+    registry.close()
+
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload[0]["before"] = "tampered journal content"
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    restarted = WorkspaceHandleRegistry(journal=journal)
+    try:
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="conflicts"):
+            restarted.register_selected_root(project, allow_patch_apply=True)
+        if operation == "update":
+            assert target.read_text(encoding="utf-8") == "after"
+        else:
+            assert not target.exists()
+        receipt = journal.receipt(root_key, transaction_id)
+        assert receipt is not None
+        assert receipt["state"] == "conflict"
+        assert receipt["receipt"]["recovery_conflicts"] == ["main.py"]
+    finally:
+        restarted.close()
