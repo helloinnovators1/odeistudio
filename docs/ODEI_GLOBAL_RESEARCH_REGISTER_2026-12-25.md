@@ -372,3 +372,16 @@ The current `main` agent runtime remains a bounded, stateless, read-only Respons
 PR #376 adds a MongoDB-backed approval-intent store with transactional one-use claims, task/run/actor/tool/argument binding, execution claim ownership and stale-claim recovery. It is a persistence and fencing foundation, not a completed live runtime integration. PR #402 adds a regression test proving the live loop rejects an approval-required tool when no explicit approval is supplied, before handler invocation, approval consumption, audit emission or another provider round trip.
 
 Required next engineering boundary: an asynchronous trusted dispatch service that accepts server-derived identity and task/run context, atomically consumes the bound approval and records a fenced dispatch intent, persists encrypted restart-safe continuation state, and reconciles uncertain outcomes without replaying side effects. Completion must be independently verified. Do not bridge the async store with a synchronous-to-asynchronous adapter, and keep all write-capable tools disabled until crash, concurrency, tenant-binding and recovery tests pass.
+
+
+## Exact-head Security Scanning result — research register commit 66199236
+
+Security Scanning run `51729485259` for commit `66199236a6b4f30e492ad35c7f8acc3f4afc8ed1` completed these checks:
+
+- Python dependency audit: **passed**.
+- Desktop dependency audit: **passed**.
+- Secret scanning: **passed**.
+- Web dependency audit: **failed**.
+- CodeQL Python and TypeScript: **in progress** at the latest poll.
+
+The failed web audit remains the inherited Monaco-to-DOMPurify vulnerable dependency chain. The documentation commit itself does not remediate runtime dependencies. PR #399 remains the candidate dependency fix; it must pass its own exact-head web audit and complete Linux, Windows and macOS packaging before the security issue is considered resolved. The targeted macOS job in Desktop Release run `51725310572` was still queued at the latest poll; Linux and Windows jobs passed.
