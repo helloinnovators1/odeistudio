@@ -208,7 +208,6 @@ def test_runner_terminates_timed_out_runtime(tmp_path: Path) -> None:
         ("pids_limit", 64.0),
         ("tmpfs_mb", "32"),
         ("max_output_bytes", True),
-        ("cpus", True),
     ],
 )
 def test_profile_rejects_boolean_and_non_integer_resource_limits(field, value):
@@ -220,3 +219,8 @@ def test_profile_rejects_boolean_and_non_integer_resource_limits(field, value):
 def test_execution_arguments_require_a_list_or_tuple(arguments):
     with pytest.raises(ValueError, match="list or tuple"):
         ContainerSandbox._validate_arguments(arguments)
+
+
+def test_profile_rejects_boolean_cpu_quota():
+    with pytest.raises(TypeError, match="CPU quota"):
+        profile(cpus=True).validate()
