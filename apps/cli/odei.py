@@ -107,10 +107,11 @@ def _request_json(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="odei",
-        description="Inspect ODEI NEXUS tasks. This initial CLI is read-only.",
+        description="Inspect ODEI NEXUS tasks and execution history. Commands are read-only.",
     )
     parser.add_argument("--timeout", type=int, default=_DEFAULT_TIMEOUT_SECONDS)
     commands = parser.add_subparsers(dest="resource", required=True)
+
     task = commands.add_parser("task", help="inspect a durable NEXUS task")
     task_commands = task.add_subparsers(dest="action", required=True)
     for action in ("show", "events"):
@@ -121,7 +122,60 @@ def _build_parser() -> argparse.ArgumentParser:
         if action == "events":
             command.add_argument("--after-version", type=int, default=-1)
             command.add_argument("--limit", type=int, default=50)
+
+    execution = commands.add_parser("execution", help="inspect durable execution history")
+    execution_commands = execution.add_subparsers(dest="action", required=True)
+    history = execution_commands.add_parser("list", help="list authorized project execution runs")
+    history.add_argument("--organization", required=True)
+    history.add_argument("--project", required=True)
+    history.add_argument("--limit", type=int, default=50)
+    history.add_argument("--before-created-at")
+    history.add_argument("--before-run-id")
+
+    profiles = execution_commands.add_parser("profiles", help="list approved execution profiles")
+    profiles.add_argument("--organization", required=True)
+    profiles.add_argument("--project", required=True)
+
+    for action in ("show", "events"):
+        command = execution_commands.add_parser(action, help=f"read execution {action}")
+        command.add_argument("--organization", required=True)
+        command.add_argument("--project", required=True)
+        command.add_argument("--task", required=True)
+        command.add_argument("--run", required=True)
+        if action == "events":
+            command.add_argument("--after-version", type=int, default=-1)
+            command.add_argument("--limit", type=int, default=50)
     return parser
+
+
+def _resource_path(args: argparse.Namespace) -> str:
+    org = _required_identifier(args.organization, "organization")
+    project = _required_identifier(args.project, "project")
+    root = f"organizations/{org}/projects/{project}"
+    if args.resource == "task":
+        task = _required_identifier(args.task, "task")
+        path = f"{root}/tasks/{task}"
+        if args.action == "events":
+            query = urlencode({"after_version": args.after_version, "limit": args.limit})
+            return f"{path}/events?{query}"
+        return path
+
+    if args.action == "profiles":
+        return f"{root}/execution/profiles"
+    if args.action == "list":
+        query: dict[str, str | int] = {"limit": args.limit}
+        if args.before_created_at is not None:
+            query["before_created_at"] = args.before_created_at
+            query["before_run_id"] = args.before_run_id
+        return f"{root}/executions?{urlencode(query)}"
+
+    task = _required_identifier(args.task, "task")
+    run = _required_identifier(args.run, "run")
+    path = f"{root}/tasks/{task}/executions/{run}"
+    if args.action == "events":
+        query = urlencode({"after_version": args.after_version, "limit": args.limit})
+        return f"{path}/events?{query}"
+    return path
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -132,18 +186,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.action == "events":
         if args.after_version < -1 or not 1 <= args.limit <= 100:
             parser.error("--after-version must be >= -1 and --limit must be between 1 and 100")
+    if args.resource == "execution" and args.action == "list":
+        if not 1 <= args.limit <= 100:
+            parser.error("--limit must be between 1 and 100")
+        if (args.before_created_at is None) != (args.before_run_id is None):
+            parser.error("--before-created-at and --before-run-id must be supplied together")
     try:
         env = os.environ
         api_root = _validate_api_root(env.get("ODEI_API_URL", ""))
-        token = env.get("ODEI_ACCESS_TOKEN", "")
-        token = _validate_access_token(token)
-        org = _required_identifier(args.organization, "organization")
-        project = _required_identifier(args.project, "project")
-        task = _required_identifier(args.task, "task")
-        path = f"organizations/{org}/projects/{project}/tasks/{task}"
-        if args.action == "events":
-            query = urlencode({"after_version": args.after_version, "limit": args.limit})
-            path = f"{path}/events?{query}"
+        token = _validate_access_token(env.get("ODEI_ACCESS_TOKEN", ""))
+        path = _resource_path(args)
         payload = _request_json(
             api_root=api_root,
             token=token,
