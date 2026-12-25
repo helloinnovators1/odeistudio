@@ -289,3 +289,23 @@ async def test_recovered_expired_claim_cannot_be_completed_by_stale_worker():
 
     assert stale_completion is None
     assert collection.rows[approval["_id"]]["status"] == "recovery_required"
+
+
+@pytest.mark.asyncio
+async def test_expired_claim_cannot_finish_before_recovery_sweeper_runs():
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    approval = await store.create(**values())
+    consumed = await store.consume(approval_id=approval["approval_id"], **values())
+    collection.rows[approval["_id"]]["lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+
+    stale_completion = await store.finish(
+        approval_id=approval["approval_id"], claim_id=consumed["claim_id"],
+        organization_id="org-1", project_id="project-1",
+        status="succeeded", result_sha256="b" * 64,
+    )
+
+    assert stale_completion is None
+    assert collection.rows[approval["_id"]]["status"] == "consuming"
