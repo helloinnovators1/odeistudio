@@ -262,3 +262,19 @@ A source-level review of the durable approval-store proposal in PR #376 and the 
 ## Latest desktop release recheck
 
 The #399 Desktop Release workflow still reports Linux and Windows packaging successful while macOS packaging remains queued. No complete cross-platform packaging pass is claimed until the macOS job finishes successfully.
+
+
+## Exact-head CI refresh — 2026-12-25 (follow-up)
+
+The following PR heads were re-polled after the prior register update:
+
+| PR | Head | API CI | Security | Container / Desktop | Interpretation |
+|---|---|---|---|---|---|
+| #390 | cc194947c9e52e002efbc8363c0cafd522b950f2 | Passed | Passed | API Container passed | Fail-closed repository enumeration tests and implementation are green at this head. |
+| #397 | f86276c0d2624f80dee5b098ef18c3cbc51249fb | Passed | Passed | API Container passed | POSIX crash-after-rename/before-directory-fsync recovery regression is green at this head. |
+| #400 | 2680213877c2f8633d2af8772fdb217d2073ca60 | Passed | Failed | Desktop Release passed | Web dependency audit still resolves Monaco -> vulnerable DOMPurify on the tested mainline merge ref. |
+| #398 | f1334e75a6a79eed0c3951b9de1e59b506a29311 | Not reported | Failed: Web dependency audit | N/A | Documentation commit is not the cause; tested dependency tree still includes Monaco -> DOMPurify <=3.4.18. CodeQL was still running at this poll. |
+
+The #398 Web dependency audit log explicitly reports DOMPurify <=3.4.18 pulled through monaco-editor >=0.54.0-dev-20250909. It identifies the high-severity SAFE_FOR_TEMPLATES bypass advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The #399 branch contains a proposed lockfile override to DOMPurify 3.5.1, but until that remediation is accepted into the tested base, PRs based on main continue to fail. Do not use `npm audit fix --force` blindly, suppress the finding, or call dependent PRs green.
+
+PR #399 desktop packaging still has Linux and Windows completed successfully and macOS queued. PR #400's desktop build passing does not offset its failed web dependency audit. Keep #398 and #400 Draft and require exact-head reruns after the dependency remediation reaches their merge base.
