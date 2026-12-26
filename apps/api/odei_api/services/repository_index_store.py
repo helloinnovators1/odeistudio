@@ -62,6 +62,20 @@ def _validated_embedding_vector(value: Any, *, field: str) -> list[float]:
         raise ValueError(f"{field} must not be a zero vector")
     return value
 
+def _cosine_similarity(left: list[float], right: list[float]) -> float:
+    """Compute cosine similarity without overflowing on finite large values."""
+    if len(left) != len(right):
+        raise ValueError("embedding dimensions do not match")
+    left_scale = max(abs(value) for value in left)
+    right_scale = max(abs(value) for value in right)
+    left_scaled = [value / left_scale for value in left]
+    right_scaled = [value / right_scale for value in right]
+    left_norm = math.sqrt(sum(value * value for value in left_scaled))
+    right_norm = math.sqrt(sum(value * value for value in right_scaled))
+    return sum(
+        a * b for a, b in zip(left_scaled, right_scaled)
+    ) / (left_norm * right_norm)
+
 class MongoRepositoryIndexStore:
     """Publish immutable index revisions and expose only tenant-scoped active data."""
 
@@ -406,7 +420,6 @@ class MongoRepositoryIndexStore:
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        query_norm = math.sqrt(sum(value * value for value in query_embedding))
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
@@ -414,12 +427,9 @@ class MongoRepositoryIndexStore:
                 vector = _validated_embedding_vector(
                     vector, field="stored embedding"
                 )
+                score = _cosine_similarity(query_embedding, vector)
             except ValueError:
                 continue
-            if len(vector) != len(query_embedding):
-                continue
-            norm = math.sqrt(sum(value * value for value in vector))
-            score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
             scored.append({
                 "path": chunk["path"],
                 "line_start": chunk["line_start"],
