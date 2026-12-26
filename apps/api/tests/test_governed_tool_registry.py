@@ -337,3 +337,25 @@ def test_tool_registration_accepts_explicit_boolean_approval_policy(approval_req
         handler=lambda _: "ok",
         approval_required=approval_required,
     ))
+
+
+@pytest.mark.parametrize("name", [None, 1, [], {}, "UpperCase", "not-valid"])
+def test_tool_registration_rejects_malformed_names_without_type_errors(name):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="tool definition"):
+        registry.register(ToolDefinition(
+            name=name,
+            capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
