@@ -338,3 +338,22 @@ async def test_incident_transition_fails_closed_on_corrupt_persisted_state(store
     with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
         await store.transition(incident_id="persisted-corrupt", action="resolve", actor="operator-1", expected_version=1)
     assert collection.documents["persisted-corrupt"]["version"] == stored_version
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_status", [[], {}, 1, True])
+async def test_corrupt_non_string_incident_status_fails_closed_without_type_error(stored_status):
+    collection = IncidentCollection()
+    collection.documents["persisted-corrupt"] = {"_id": "persisted-corrupt", "status": stored_status, "version": 1}
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
+        await store.transition(incident_id="persisted-corrupt", action="resolve", actor="operator-1", expected_version=1)
+
+
+@pytest.mark.asyncio
+async def test_incident_listing_rejects_corrupt_persisted_records():
+    collection = IncidentCollection()
+    collection.documents["persisted-corrupt"] = {"_id": "persisted-corrupt", "status": "unknown", "version": 1}
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
+        await store.list_incidents()
