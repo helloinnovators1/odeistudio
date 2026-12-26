@@ -486,3 +486,53 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+def test_pending_rejects_tampered_patch_content_before_recovery(tmp_path):
+    import json
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    patch = _patch("main.py", "before", "after")
+    transaction_id = journal.prepare(root_key, [patch], ["before"])
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload[0]["patch"]["content"] = "tampered after-image"
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_tampered_before_image_hash_before_recovery(tmp_path):
+    import json
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "8" * 64
+    patch = _patch("main.py", "before", "after")
+    transaction_id = journal.prepare(root_key, [patch], ["before"])
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload[0]["before"] = "modified before-image"
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
