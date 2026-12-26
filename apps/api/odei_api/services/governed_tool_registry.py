@@ -190,6 +190,8 @@ class GovernedToolRegistry:
             raise ValueError("tool definition is invalid")
         if definition.name in self._tools or not callable(definition.handler):
             raise ValueError("tool name is duplicated or handler is invalid")
+        if type(definition.approval_required) is not bool:
+            raise ValueError("tool approval_required must be a boolean")
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
         _validate_schema(definition.schema)
