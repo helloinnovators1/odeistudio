@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
+    MadIncidentValidationError,
     MongoMadIncidentStore,
 )
 
@@ -268,16 +269,14 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
 ])
 async def test_record_alerts_rejects_malformed_records_and_unsafe_runbook_paths(bad_alert):
     store = MongoMadIncidentStore(IncidentCollection())
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(MadIncidentValidationError):
         await store.record_alerts([bad_alert])
-    assert exc.type.__name__ == "MadIncidentValidationError"
     assert store.collection.documents == {}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("limit", [True, False, 0, 201, 1.5, "10"])
 async def test_incident_list_rejects_non_integer_or_out_of_range_limits(limit):
-    from odei_api.services.mad_incidents import MadIncidentValidationError
     store = MongoMadIncidentStore(IncidentCollection())
     with pytest.raises(MadIncidentValidationError):
         await store.list_incidents(limit=limit)
@@ -285,7 +284,6 @@ async def test_incident_list_rejects_non_integer_or_out_of_range_limits(limit):
 
 @pytest.mark.asyncio
 async def test_incident_list_rejects_non_boolean_resolved_filter_and_unhashable_action():
-    from odei_api.services.mad_incidents import MadIncidentValidationError
     store = MongoMadIncidentStore(IncidentCollection())
     with pytest.raises(MadIncidentValidationError):
         await store.list_incidents(include_resolved="yes")
