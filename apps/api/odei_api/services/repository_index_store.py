@@ -43,6 +43,25 @@ def _validated_symbol_query(name: str) -> str:
         raise ValueError("name must be a non-empty string of at most 256 characters")
     return name
 
+
+def _validated_embedding_vector(value: Any, *, field: str) -> list[float]:
+    """Require a bounded vector of finite, non-Boolean numeric values."""
+    if (
+        not isinstance(value, list)
+        or not value
+        or len(value) > 8_192
+        or any(
+            isinstance(item, bool)
+            or not isinstance(item, (int, float))
+            or not math.isfinite(item)
+            for item in value
+        )
+    ):
+        raise ValueError(f"{field} must contain 1 to 8192 finite numeric values")
+    if not any(item != 0 for item in value):
+        raise ValueError(f"{field} must not be a zero vector")
+    return value
+
 class MongoRepositoryIndexStore:
     """Publish immutable index revisions and expose only tenant-scoped active data."""
 
@@ -380,27 +399,26 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 50 or not query_embedding:
-            raise ValueError("semantic search parameters are invalid")
+        limit = _bounded_query_limit(limit, maximum=50)
+        query_embedding = _validated_embedding_vector(
+            query_embedding, field="query embedding"
+        )
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in query_embedding):
-            raise ValueError("query embedding is invalid")
         query_norm = math.sqrt(sum(value * value for value in query_embedding))
-        if query_norm == 0:
-            raise ValueError("query embedding is invalid")
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
-            if (
-                not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector)
-            ):
+            try:
+                vector = _validated_embedding_vector(
+                    vector, field="stored embedding"
+                )
+            except ValueError:
+                continue
+            if len(vector) != len(query_embedding):
                 continue
             norm = math.sqrt(sum(value * value for value in vector))
-            if norm == 0:
-                continue
             score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
             scored.append({
                 "path": chunk["path"],
