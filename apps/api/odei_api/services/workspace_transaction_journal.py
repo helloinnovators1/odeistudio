@@ -37,6 +37,15 @@ def _validate_transaction_id(transaction_id: Any) -> None:
 
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Non-finite JSON constant is invalid: {value}")
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key is invalid")
+        result[key] = value
+    return result
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -381,6 +390,7 @@ class DurableWorkspaceJournal:
                 json.loads(
                     row["receipt_json"],
                     parse_constant=_reject_json_constant,
+                    object_pairs_hook=_reject_duplicate_json_keys,
                 )
                 if row["receipt_json"] else None
             )
