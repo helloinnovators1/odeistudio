@@ -320,7 +320,7 @@ async def test_record_alerts_prevalidates_entire_batch_before_any_database_write
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("stored_status", "stored_version"),
-    [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), (None, 1)],
+    [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), ("firing", 2**63), (None, 1)],
 )
 async def test_alert_observation_fails_closed_on_corrupt_persisted_incident_state(stored_status, stored_version):
     collection = IncidentCollection()
@@ -429,3 +429,15 @@ async def test_reopened_alert_observation_uses_version_cas():
     with pytest.raises(MadIncidentConflict, match="changed during alert observation"):
         await store.record_alerts([{**alert, "summary": "Stale reopen observation."}])
     assert collection.documents["cas-resolved-incident"]["summary"] == "Concurrent operator update."
+
+
+@pytest.mark.asyncio
+async def test_non_object_persisted_incident_fails_closed():
+    collection = IncidentCollection()
+    collection.documents["persisted-corrupt"] = ["not", "a", "document"]
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentConflict, match="Persisted incident record is invalid"):
+        await store.transition(
+            incident_id="persisted-corrupt", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
