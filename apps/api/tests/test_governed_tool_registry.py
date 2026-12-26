@@ -153,19 +153,23 @@ def test_non_finite_json_numbers_are_rejected_before_approval_or_side_effect(
 ):
     calls = []
     registry, events = _registry(lambda args: calls.append(args) or "unexpected")
-    arguments = (
-        {"profile": "python", "metadata": {"value": non_finite}}
+    properties = (
+        {"metadata": {"type": "object", "properties": {"value": {"type": "number"}},
+                      "required": ["value"], "additionalProperties": False}}
         if nested
-        else {"profile": "python", "metadata": non_finite}
+        else {"metadata": {"type": "number"}}
     )
-    # The schema rejects the extra field before digesting; use a schema that
-    # admits an opaque JSON object to exercise canonicalization at every depth.
+    arguments = (
+        {"metadata": {"value": non_finite}}
+        if nested
+        else {"metadata": non_finite}
+    )
     registry._tools["run_diagnostics"] = ToolDefinition(
         name="run_diagnostics",
         capability="execution.run",
         schema={
             "type": "object",
-            "properties": {"metadata": {"type": "object"}},
+            "properties": properties,
             "required": ["metadata"],
             "additionalProperties": False,
         },
