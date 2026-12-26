@@ -71,22 +71,22 @@ def validate_environment_config(config: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _validate_identity(environment: str, actor: str) -> None:
-    if environment not in _ENVIRONMENTS or not _ENV_ID.fullmatch(environment.replace("_", "-")):
+    if (
+        not isinstance(environment, str)
+        or environment not in _ENVIRONMENTS
+        or not _ENV_ID.fullmatch(environment.replace("_", "-"))
+    ):
         raise MacEnvironmentError("Environment is invalid")
     if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
         raise MacEnvironmentError("Verified actor identity is invalid")
+
 
 def _validate_version(value: int, name: str, *, minimum: int = 1) -> None:
     """Reject bools and coercible non-integers at the service boundary."""
     if type(value) is not int or value < minimum:
-        raise MacEnvironmentError(f"{name} must be an integer greater than or equal to {minimum}")
-
-
-def _validate_identity(environment: str, actor: str) -> None:
-    if not isinstance(environment, str) or environment not in _ENVIRONMENTS or not _ENV_ID.fullmatch(environment.replace("_", "-")):
-        raise MacEnvironmentError("Environment is invalid")
-    if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
-        raise MacEnvironmentError("Verified actor identity is invalid")
+        raise MacEnvironmentError(
+            f"{name} must be an integer greater than or equal to {minimum}"
+        )
 
 
 class MongoMacEnvironmentStore:
