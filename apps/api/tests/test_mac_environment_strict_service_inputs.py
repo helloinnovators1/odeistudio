@@ -46,3 +46,11 @@ async def test_environment_service_rejects_unhashable_environment_before_databas
             environment=[], actor="operator-1", config={"replicas": 2},
             change_summary="reject invalid environment type",
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("environment", [None, [], {}, 1, True])
+async def test_environment_get_rejects_non_string_identity_before_database(environment):
+    store = MongoMacEnvironmentStore(NoDatabaseCalls())
+    with pytest.raises(MacEnvironmentError, match="Environment is invalid"):
+        await store.get(environment)

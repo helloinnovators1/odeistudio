@@ -101,7 +101,7 @@ class MongoMacEnvironmentStore:
         )
 
     async def get(self, environment: str, *, session: Any | None = None) -> dict[str, Any]:
-        if environment not in _ENVIRONMENTS:
+        if not isinstance(environment, str) or environment not in _ENVIRONMENTS:
             raise MacEnvironmentError("Environment is invalid")
         record = await self.collection.find_one({"_id": environment}, session=session)
         if record is None:
