@@ -45,8 +45,10 @@ class MongoMadIncidentStore:
         """Upsert alert observations, optionally in the caller's transaction."""
         if not isinstance(alerts, list) or len(alerts) > 100:
             raise MadIncidentValidationError("Alert batch size is invalid")
-        now = datetime.now(timezone.utc)
-        session_options = {"session": session} if session is not None else {}
+
+        # Validate the entire batch before the first database operation. This
+        # prevents a malformed later item from leaving earlier alerts persisted
+        # when callers use the store without a surrounding MongoDB transaction.
         for alert in alerts:
             if not isinstance(alert, dict):
                 raise MadIncidentValidationError("Alert record must be an object")
@@ -60,9 +62,9 @@ class MongoMadIncidentStore:
             if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
                 raise MadIncidentValidationError("Alert severity is invalid")
             summary = alert.get("summary")
-            runbook = alert.get("runbook")
             if not isinstance(summary, str) or not 1 <= len(summary.strip()) <= 500:
                 raise MadIncidentValidationError("Alert summary is invalid")
+            runbook = alert.get("runbook")
             if (
                 not isinstance(runbook, str)
                 or not _RUNBOOK.fullmatch(runbook)
@@ -70,6 +72,15 @@ class MongoMadIncidentStore:
                 or "\\" in runbook
             ):
                 raise MadIncidentValidationError("Alert runbook is invalid")
+
+        now = datetime.now(timezone.utc)
+        session_options = {"session": session} if session is not None else {}
+        for alert in alerts:
+            incident_id = alert["deduplication_key"]
+            alert_id = alert.get("id", incident_id)
+            severity = alert["severity"]
+            summary = alert["summary"]
+            runbook = alert["runbook"]
 
             existing = await self.collection.find_one({"_id": incident_id}, **session_options)
             if existing is None:
