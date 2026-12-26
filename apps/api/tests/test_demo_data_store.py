@@ -128,3 +128,17 @@ async def test_update_settings_rejects_non_boolean_hidden_values_before_writes(s
         "fixture_count": 0,
         "updated_at": None,
     }
+
+
+@pytest.mark.parametrize("field", ["enabled", "hidden"])
+@pytest.mark.parametrize("value", [0, 1, "false", "true", [], {}])
+@pytest.mark.asyncio
+async def test_get_state_fails_closed_on_corrupt_persisted_boolean_settings(store, field, value):
+    store.settings.records["demo-data-settings"] = {
+        "_id": "demo-data-settings",
+        "enabled": False,
+        "hidden": False,
+        field: value,
+    }
+    with pytest.raises(DemoDataError, match=f"persisted {field} setting"):
+        await store.get_state()
