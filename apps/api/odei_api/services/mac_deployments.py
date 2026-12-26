@@ -262,13 +262,21 @@ class MongoMacDeploymentStore:
             or any(ord(char) < 32 for char in provider_deployment_id)
         ):
             raise MacDeploymentError("Provider deployment identifier is invalid")
+        if verified and provider_deployment_id is None:
+            raise MacDeploymentError(
+                "A verified deployment must include its provider deployment identifier"
+            )
         if not isinstance(result_summary, str) or not 1 <= len(result_summary.strip()) <= 500:
             raise MacDeploymentError("A bounded result summary is required")
         now = datetime.now(timezone.utc)
         state = "succeeded" if verified else "verification_failed"
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
-             "lease_expires_at": {"$gt": now}},
+             "lease_expires_at": {"$gt": now},
+             "$or": [
+                 {"provider_deployment_id": None},
+                 {"provider_deployment_id": provider_deployment_id},
+             ]},
             {"$set": {
                 "state": state, "lease_expires_at": None, "verified": verified,
                 "provider_deployment_id": provider_deployment_id,
