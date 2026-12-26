@@ -43,6 +43,7 @@ def parse_mac_operator_registry(raw: str) -> dict[tuple[str, str], tuple[str, ..
         return {}
     if len(raw) > 262_144:
         raise ValueError("MAC operator registry exceeds the size limit")
+
     def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         parsed: dict[str, Any] = {}
         for key, value in pairs:
