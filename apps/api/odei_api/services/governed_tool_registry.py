@@ -107,6 +107,8 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         if "enum" in specification and value not in specification["enum"]:
             raise GovernedToolInputError("tool argument is not an allowed value")
         if expected in {"integer", "number"}:
+            if expected == "number" and isinstance(value, float) and not math.isfinite(value):
+                raise GovernedToolInputError("tool argument must be a finite number")
             if "minimum" in specification and value < specification["minimum"]:
                 raise GovernedToolInputError("tool argument is below the allowed minimum")
             if "maximum" in specification and value > specification["maximum"]:
@@ -189,7 +191,8 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
