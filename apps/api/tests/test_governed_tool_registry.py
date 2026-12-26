@@ -264,3 +264,35 @@ def test_nested_non_finite_values_never_reach_tool_dispatch(value):
 
     assert calls == []
     assert events == []
+
+
+def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    nested = {}
+    cursor = nested
+    for _ in range(2_000):
+        child = {}
+        cursor["child"] = child
+        cursor = child
+
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("store_payload", {"payload": nested})
+
+    assert calls == []
+    assert events == []
