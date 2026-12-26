@@ -121,6 +121,7 @@ odei_assert( false === call_user_func( $ability['permission_callback'] ), 'abili
 $GLOBALS['odei_test_admin'] = true;
 odei_assert( true === call_user_func( $ability['permission_callback'] ), 'ability permits administrator' );
 odei_assert( is_array( call_user_func( $ability['execute_callback'] ) ), 'ability returns a structured summary' );
-odei_assert( empty( $ability['meta']['public'] ), 'ability is not publicly exposed to MCP by default' );
+odei_assert( false === $ability['meta']['public'], 'ability explicitly disables general public exposure' );
+odei_assert( false === $ability['meta']['mcp']['public'], 'ability explicitly disables MCP exposure' );
 
 echo "ODEI WordPress connector smoke tests passed." . PHP_EOL;
