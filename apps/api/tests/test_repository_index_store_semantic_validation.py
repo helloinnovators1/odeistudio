@@ -4,6 +4,7 @@ import pytest
 
 from odei_api.services.repository_index_store import (
     _bounded_query_limit,
+    _cosine_similarity,
     _validated_embedding_vector,
 )
 
@@ -44,3 +45,21 @@ def test_embedding_vector_rejects_boolean_even_when_numeric():
     assert math.isfinite(1.0)
     with pytest.raises(ValueError):
         _validated_embedding_vector([1.0, True], field="embedding")
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ([1e308, 1e308], [1e308, 1e308], 1.0),
+        ([1e308, 0.0], [0.0, 1e308], 0.0),
+        ([1e308, 0.0], [-1e308, 0.0], -1.0),
+        ([1e-300, 1e-300], [1e-300, 1e-300], 1.0),
+    ],
+)
+def test_cosine_similarity_is_stable_for_extreme_finite_values(left, right, expected):
+    assert _cosine_similarity(left, right) == pytest.approx(expected)
+
+
+def test_cosine_similarity_rejects_dimension_mismatch():
+    with pytest.raises(ValueError, match="dimensions"):
+        _cosine_similarity([1.0, 0.0], [1.0])
