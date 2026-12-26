@@ -21,6 +21,7 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+_ROOT_KEY = re.compile(r"^[a-f0-9]{64}$")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -42,6 +43,11 @@ class WorkspaceJournalError(RuntimeError):
 
 class WorkspaceJournalConflict(WorkspaceJournalError):
     """A pending transaction cannot be safely recovered without overwriting edits."""
+
+
+def _validate_root_key(root_key: Any) -> None:
+    if not isinstance(root_key, str) or _ROOT_KEY.fullmatch(root_key) is None:
+        raise ValueError("Workspace root key is invalid")
 
 
 def default_journal_path() -> Path:
@@ -263,8 +269,7 @@ class DurableWorkspaceJournal:
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise ValueError("Workspace root key is invalid")
+        _validate_root_key(root_key)
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
         now = time.time()
@@ -282,9 +287,15 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if state not in {"committed", "recovered", "conflict"}:
+        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+            raise ValueError("Transaction ID is invalid")
+        if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
+        if not isinstance(receipt, dict):
+            raise TypeError("Transaction receipt must be an object")
+        receipt_json = json.dumps(
+            receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        )
         if len(receipt_json.encode("utf-8")) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
@@ -302,6 +313,7 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        _validate_root_key(root_key)
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -327,6 +339,7 @@ class DurableWorkspaceJournal:
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
+        _validate_root_key(root_key)
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
             raise ValueError("Transaction ID is invalid")
         try:

@@ -486,3 +486,38 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("root_key", [
+    "g" * 64,
+    "A" * 64,
+    "a" * 63,
+    "a" * 65,
+    None,
+    7,
+])
+def test_journal_rejects_noncanonical_root_keys_for_all_scoped_operations(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "before", "after")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["before"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-1")
+
+
+@pytest.mark.parametrize("state,receipt", [
+    ([], {}),
+    ("committed", []),
+    ("committed", {"metric": float("nan")}),
+    ("committed", {"metric": float("inf")}),
+])
+def test_journal_rejects_invalid_terminal_state_and_non_json_receipts(tmp_path, state, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "a" * 64, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with pytest.raises((ValueError, TypeError)):
+        journal.finish(transaction_id, state=state, receipt=receipt)
+    assert len(journal.pending("a" * 64)) == 1
