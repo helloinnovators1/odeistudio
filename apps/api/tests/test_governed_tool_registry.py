@@ -234,3 +234,33 @@ def test_registration_rejects_malformed_schema_bounds(specification):
             handler=lambda _: "ok",
             approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("value", [
+    {"nested": float("nan")},
+    {"nested": [float("inf")]},
+    [float("-inf")],
+])
+def test_nested_non_finite_values_never_reach_tool_dispatch(value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("store_payload", {"payload": value})
+
+    assert calls == []
+    assert events == []
