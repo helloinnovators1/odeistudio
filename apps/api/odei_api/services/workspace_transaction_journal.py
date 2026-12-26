@@ -33,6 +33,10 @@ def _validate_root_key(root_key: Any) -> None:
 def _validate_transaction_id(transaction_id: Any) -> None:
     if not isinstance(transaction_id, str) or not _TRANSACTION_ID.fullmatch(transaction_id):
         raise ValueError("Transaction ID is invalid")
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON constant is invalid: {value}")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -376,9 +380,7 @@ class DurableWorkspaceJournal:
             receipt = (
                 json.loads(
                     row["receipt_json"],
-                    parse_constant=lambda _value: (_ for _ in ()).throw(
-                        ValueError("non-finite JSON value")
-                    ),
+                    parse_constant=_reject_json_constant,
                 )
                 if row["receipt_json"] else None
             )
