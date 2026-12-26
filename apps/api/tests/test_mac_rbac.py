@@ -210,3 +210,19 @@ def test_mac_permission_helper_denies_malformed_permission_names(permission):
     with pytest.raises(HTTPException) as error:
         mac_rbac.require_mac_permission(access, permission)
     assert error.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("access", "permission"),
+    [
+        ({"permissions": ["mac:secrets:manage", "mac:root:all"]}, "mac:secrets:manage"),
+        ({"permissions": ["mac:secrets:manage"]}, "mac:root:all"),
+        ({"permissions": [""]}, ""),
+        ({"permissions": [" mac:secrets:manage "]}, "mac:secrets:manage"),
+    ],
+)
+def test_mac_permission_helper_rejects_unknown_permission_identifiers(access, permission):
+    with pytest.raises(HTTPException) as error:
+        mac_rbac.require_mac_permission(access, permission)
+    assert error.value.status_code == 403
+    assert error.value.detail["code"] == "MAC_PERMISSION_DENIED"
