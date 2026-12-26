@@ -76,11 +76,12 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
             if bound not in specification:
                 continue
             value = specification[bound]
-            valid_bound = (
-                type(value) is int if expected == "integer"
-                else type(value) in {int, float} and math.isfinite(value)
-                if expected == "number" else False
-            )
+            if expected == "integer":
+                valid_bound = type(value) is int
+            elif expected == "number":
+                valid_bound = type(value) in {int, float} and math.isfinite(value)
+            else:
+                valid_bound = False
             if not valid_bound:
                 raise ValueError("tool numeric schema bound is invalid")
         if (
