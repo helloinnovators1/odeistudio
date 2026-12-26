@@ -18,6 +18,17 @@ _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _WORKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+_ATTEMPT_ID = re.compile(r"^[a-f0-9]{32}$")
+
+
+def _validate_attempt_id(attempt_id: Any) -> None:
+    if not isinstance(attempt_id, str) or not _ATTEMPT_ID.fullmatch(attempt_id):
+        raise MacDeploymentError("Deployment attempt identifier is invalid")
+
+
+def _validate_worker_id(worker_id: Any) -> None:
+    if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
+        raise MacDeploymentError("Worker identity is invalid")
 
 
 class MacDeploymentError(ValueError):
@@ -144,8 +155,7 @@ class MongoMacDeploymentStore:
     async def claim_next(
         self, *, worker_id: str, lease_seconds: int = 120, max_attempts: int = 5,
     ) -> dict[str, Any] | None:
-        if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
-            raise MacDeploymentError("Worker identity is invalid")
+        _validate_worker_id(worker_id)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
@@ -185,8 +195,7 @@ class MongoMacDeploymentStore:
         self, *, attempt_id: str, worker_id: str, lease_seconds: int = 120,
         max_attempts: int = 5,
     ) -> dict[str, Any]:
-        if not isinstance(attempt_id, str) or not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
-            raise MacDeploymentError("Deployment attempt identifier is invalid")
+        _validate_attempt_id(attempt_id)
         if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
             raise MacDeploymentError("Worker identity is invalid")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
@@ -213,6 +222,8 @@ class MongoMacDeploymentStore:
     async def heartbeat(
         self, *, attempt_id: str, worker_id: str, lease_seconds: int = 120,
     ) -> dict[str, Any]:
+        _validate_attempt_id(attempt_id)
+        _validate_worker_id(worker_id)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         now = datetime.now(timezone.utc)
@@ -230,6 +241,8 @@ class MongoMacDeploymentStore:
     async def record_provider_deployment(
         self, *, attempt_id: str, worker_id: str, provider_deployment_id: str,
     ) -> dict[str, Any]:
+        _validate_attempt_id(attempt_id)
+        _validate_worker_id(worker_id)
         if not isinstance(provider_deployment_id, str) or not 1 <= len(provider_deployment_id) <= 200 or any(
             ord(char) < 32 for char in provider_deployment_id
         ):
@@ -254,6 +267,8 @@ class MongoMacDeploymentStore:
         self, *, attempt_id: str, worker_id: str, verified: bool,
         provider_deployment_id: str | None, result_summary: str,
     ) -> dict[str, Any]:
+        _validate_attempt_id(attempt_id)
+        _validate_worker_id(worker_id)
         if not isinstance(verified, bool):
             raise MacDeploymentError("Verification result must be boolean")
         if provider_deployment_id is not None and (
@@ -284,6 +299,8 @@ class MongoMacDeploymentStore:
     async def fail(
         self, *, attempt_id: str, worker_id: str, reason: str,
     ) -> dict[str, Any]:
+        _validate_attempt_id(attempt_id)
+        _validate_worker_id(worker_id)
         if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
             raise MacDeploymentError("A bounded failure reason is required")
         now = datetime.now(timezone.utc)
@@ -299,6 +316,7 @@ class MongoMacDeploymentStore:
         return result
 
     async def get(self, attempt_id: str) -> dict[str, Any]:
+        _validate_attempt_id(attempt_id)
         record = await self.attempts.find_one({"_id": attempt_id})
         if record is None:
             raise MacDeploymentNotFound("Deployment attempt does not exist")
