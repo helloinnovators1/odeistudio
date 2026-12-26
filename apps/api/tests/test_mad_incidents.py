@@ -315,3 +315,26 @@ async def test_record_alerts_prevalidates_entire_batch_before_any_database_write
     with pytest.raises(MadIncidentValidationError):
         await store.record_alerts([valid, invalid_later])
     assert store.collection.documents == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("stored_status", "stored_version"), [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), (None, 1)])
+async def test_alert_observation_fails_closed_on_corrupt_persisted_incident_state(stored_status, stored_version):
+    collection = IncidentCollection()
+    collection.documents["persisted-corrupt"] = {"_id": "persisted-corrupt", "status": stored_status, "version": stored_version}
+    store = MongoMadIncidentStore(collection)
+    alert = {"id": "mad.execution.queue_backlog", "deduplication_key": "persisted-corrupt", "severity": "warning", "summary": "Queue is delayed.", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"}
+    with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
+        await store.record_alerts([alert])
+    assert collection.documents["persisted-corrupt"]["version"] == stored_version
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("stored_status", "stored_version"), [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), (None, 1)])
+async def test_incident_transition_fails_closed_on_corrupt_persisted_state(stored_status, stored_version):
+    collection = IncidentCollection()
+    collection.documents["persisted-corrupt"] = {"_id": "persisted-corrupt", "status": stored_status, "version": stored_version}
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
+        await store.transition(incident_id="persisted-corrupt", action="resolve", actor="operator-1", expected_version=1)
+    assert collection.documents["persisted-corrupt"]["version"] == stored_version
