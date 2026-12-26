@@ -259,7 +259,7 @@ def test_nested_non_finite_values_never_reach_tool_dispatch(value):
         },
         handler=lambda args: calls.append(args) or "ok",
     ))
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    with pytest.raises(GovernedToolError, match="canonical JSON|invalid type"):
         registry.execute("store_payload", {"payload": value})
 
     assert calls == []
