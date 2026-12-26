@@ -43,10 +43,19 @@ def parse_mac_operator_registry(raw: str) -> dict[tuple[str, str], tuple[str, ..
         return {}
     if len(raw) > 262_144:
         raise ValueError("MAC operator registry exceeds the size limit")
+
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        parsed: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in parsed:
+                raise ValueError("MAC operator registry contains duplicate JSON keys")
+            parsed[key] = value
+        return parsed
+
     try:
-        values = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError("MAC_PLATFORM_OPERATORS_JSON must be valid JSON") from exc
+        values = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("MAC_PLATFORM_OPERATORS_JSON must be valid unambiguous JSON") from exc
     if not isinstance(values, list) or not 1 <= len(values) <= 500:
         raise ValueError("MAC operator registry must contain 1 to 500 assignments")
 
