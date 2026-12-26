@@ -186,3 +186,13 @@ def test_demo_data_management_permission_is_limited_to_platform_admin_roles():
         }]), issuer=ISSUER, subject=SUBJECT)
         with pytest.raises(HTTPException):
             mac_rbac.require_mac_permission(access, "mac:demo:manage")
+
+
+@pytest.mark.parametrize("raw", [
+    '[{"issuer":"https://identity.example.test/","issuer":"https://attacker.example/","subject":"x","roles":["platform_owner"]}]',
+    '[{"issuer":"https://identity.example.test/","subject":"x","roles":["read_only_auditor","read_only_auditor"]}]',
+    '[{"issuer":"https://identity.example.test/","subject":"x","roles":["platform_owner"],"nested":{"a":1,"a":2}}]',
+])
+def test_mac_registry_rejects_duplicate_json_object_keys(raw):
+    with pytest.raises(ValueError, match="unambiguous JSON"):
+        mac_rbac.parse_mac_operator_registry(raw)
