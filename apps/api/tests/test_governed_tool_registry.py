@@ -408,3 +408,54 @@ def test_tool_registration_accepts_unique_type_correct_enum_schema():
         approval_required=False,
     ))
     assert registry.execute("read_mode", {"mode": "ask"}) == "ask"
+
+
+@pytest.mark.parametrize(
+    ("expected_type", "choices"),
+    [
+        ("number", [1, 1.0]),
+        ("object", [{"amount": 1}, {"amount": 1.0}]),
+        ("array", [[1], [1.0]]),
+    ],
+)
+def test_tool_registration_rejects_json_semantically_duplicate_enum_values(
+    expected_type, choices
+):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+
+    with pytest.raises(ValueError, match="duplicate values"):
+        registry.register(ToolDefinition(
+            name="validate_value", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": {"type": expected_type, "enum": choices}},
+                "required": ["value"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+def test_tool_registration_keeps_json_boolean_and_number_enum_values_distinct():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_flag", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "boolean", "enum": [True, False]}},
+            "required": ["value"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: str(args["value"]),
+        approval_required=False,
+    ))
+    assert registry.execute("read_flag", {"value": True}) == "True"
