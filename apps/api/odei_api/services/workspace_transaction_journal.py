@@ -349,6 +349,7 @@ class DurableWorkspaceJournal:
                 # to the filesystem recovery layer (including hashes, path
                 # uniqueness, UTF-8 validity and aggregate byte limits).
                 self._validate_payload(patches, before_images)
+                _validate_transaction_id(row["transaction_id"])
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
@@ -369,7 +370,22 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        try:
+            if row["state"] not in {"committed", "recovered", "conflict"}:
+                raise ValueError("invalid terminal state")
+            receipt = (
+                json.loads(
+                    row["receipt_json"],
+                    parse_constant=lambda _value: (_ for _ in ()).throw(
+                        ValueError("non-finite JSON value")
+                    ),
+                )
+                if row["receipt_json"] else None
+            )
+            if not isinstance(receipt, dict):
+                raise ValueError("invalid receipt")
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:
