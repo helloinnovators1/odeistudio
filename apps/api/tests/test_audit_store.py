@@ -149,3 +149,48 @@ async def test_audit_store_accepts_started_lifecycle_outcome():
         metadata={"message_count": 1},
     )
     assert event["outcome"] == "started"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.asyncio
+async def test_audit_store_rejects_non_finite_metadata_numbers(value):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "user-1",
+        "action": "organization.membership.read",
+        "target_type": "organization",
+        "target_id": "org-1",
+        "outcome": "success",
+        "request_id": "req-123",
+    }
+    with pytest.raises(AuditEventValidationError, match="finite"):
+        await store.append(**base, metadata={"nested": [{"score": value}]})
+    assert collection.documents == []
+
+
+@pytest.mark.parametrize("value", [None, "2026-11-20T00:00:00Z", 123, object()])
+@pytest.mark.asyncio
+async def test_audit_store_rejects_non_datetime_occurred_at(value):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "user-1",
+        "action": "organization.membership.read",
+        "target_type": "organization",
+        "target_id": "org-1",
+        "outcome": "success",
+        "request_id": "req-123",
+    }
+    if value is None:
+        # None intentionally means use the server timestamp.
+        event = await store.append(**base, occurred_at=value)
+        assert isinstance(event["occurred_at"], datetime)
+    else:
+        with pytest.raises(AuditEventValidationError, match="datetime"):
+            await store.append(**base, occurred_at=value)
+    assert len(collection.documents) == 1 if value is None else collection.documents == []
