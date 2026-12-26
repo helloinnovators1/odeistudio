@@ -41,7 +41,7 @@ def _validate_persisted_incident(document: Any, incident_id: str) -> None:
         document.get("_id") != incident_id
         or not isinstance(version, int)
         or isinstance(version, bool)
-        or not 1 <= version < 2**63
+        or not 1 <= version < 2**63 - 1
         or not isinstance(status, str)
         or status not in {"firing", "acknowledged", "resolved"}
     ):
@@ -193,7 +193,7 @@ class MongoMadIncidentStore:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
-        if not isinstance(expected_version, int) or isinstance(expected_version, bool) or expected_version < 1:
+        if not isinstance(expected_version, int) or isinstance(expected_version, bool) or not 1 <= expected_version < 2**63 - 1:
             raise MadIncidentValidationError("Expected incident version is invalid")
         if action == "assign":
             if not isinstance(assignee, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", assignee):
