@@ -359,3 +359,52 @@ def test_tool_registration_rejects_malformed_names_without_type_errors(name):
             handler=lambda _: "ok",
             approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("enum", [
+    [],
+    "read",
+    [1, True],
+    [float("nan")],
+    ["read", 1],
+    ["read", "read"],
+    list(range(101)),
+])
+def test_tool_registration_rejects_malformed_enum_schema(enum):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum"):
+        registry.register(ToolDefinition(
+            name="read_mode", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"mode": {"type": "string", "enum": enum}},
+                "required": ["mode"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+def test_tool_registration_accepts_unique_type_correct_enum_schema():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_mode", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"mode": {"type": "string", "enum": ["ask", "plan"]}},
+            "required": ["mode"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: args["mode"],
+        approval_required=False,
+    ))
+    assert registry.execute("read_mode", {"mode": "ask"}) == "ask"
