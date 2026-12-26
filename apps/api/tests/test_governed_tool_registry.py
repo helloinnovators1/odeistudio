@@ -204,3 +204,33 @@ def test_numeric_tool_arguments_reject_non_finite_values_before_dispatch(value):
 
     assert calls == []
     assert events == []
+
+
+@pytest.mark.parametrize("specification", [
+    {"type": "number", "minimum": float("nan")},
+    {"type": "number", "maximum": float("inf")},
+    {"type": "number", "minimum": True},
+    {"type": "integer", "minimum": 1.5},
+    {"type": "number", "minimum": 5, "maximum": 2},
+    {"type": "string", "minLength": -1},
+    {"type": "array", "minItems": True},
+    {"type": "string", "minLength": 8, "maxLength": 2},
+])
+def test_registration_rejects_malformed_schema_bounds(specification):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="schema"):
+        registry.register(ToolDefinition(
+            name="validate_input", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": specification},
+                "required": ["value"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
