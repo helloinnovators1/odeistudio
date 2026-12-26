@@ -296,3 +296,44 @@ def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
 
     assert calls == []
     assert events == []
+
+
+@pytest.mark.parametrize("approval_required", [0, 1, "false", "true", None])
+def test_tool_registration_rejects_non_boolean_approval_policy(approval_required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="approval_required"):
+        registry.register(ToolDefinition(
+            name="read_workspace", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=approval_required,
+        ))
+
+
+@pytest.mark.parametrize("approval_required", [True, False])
+def test_tool_registration_accepts_explicit_boolean_approval_policy(approval_required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_workspace", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+        handler=lambda _: "ok",
+        approval_required=approval_required,
+    ))
