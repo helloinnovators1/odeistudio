@@ -34,6 +34,7 @@ MAC_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "read_only_auditor": frozenset({"mac:read", "mac:audit:read"}),
 }
 _ALLOWED_ROLES = frozenset(MAC_ROLE_PERMISSIONS)
+_ALLOWED_PERMISSIONS = frozenset().union(*MAC_ROLE_PERMISSIONS.values())
 _AUDIT_SUBJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 
 
@@ -104,9 +105,12 @@ def require_mac_permission(access: dict[str, Any], permission: str) -> None:
     """Fail closed unless the resolved server-side role grants the permission."""
     permissions = access.get("permissions") if isinstance(access, dict) else None
     if (
-        not isinstance(permission, str) or not permission
+        not isinstance(permission, str) or permission not in _ALLOWED_PERMISSIONS
         or not isinstance(permissions, list)
-        or any(not isinstance(item, str) for item in permissions)
+        or any(
+            not isinstance(item, str) or item not in _ALLOWED_PERMISSIONS
+            for item in permissions
+        )
         or permission not in permissions
     ):
         raise HTTPException(
