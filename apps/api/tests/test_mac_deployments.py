@@ -221,3 +221,71 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("worker_id", [None, [], {}, True, "", " ", "../worker", "x" * 129])
+async def test_worker_claim_and_queue_reject_malformed_worker_identity(worker_id):
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    with pytest.raises(MacDeploymentError, match="Worker identity"):
+        await store.claim_next(worker_id=worker_id)
+    with pytest.raises(MacDeploymentError, match="Worker identity"):
+        await store.claim(
+            attempt_id="a" * 32, worker_id=worker_id,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attempt_id", [None, [], {}, True, "", "A" * 32, "../attempt", "a" * 31])
+async def test_deployment_worker_methods_reject_malformed_attempt_ids(attempt_id):
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.claim(attempt_id=attempt_id, worker_id="worker-1")
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.heartbeat(attempt_id=attempt_id, worker_id="worker-1")
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.record_provider_deployment(
+            attempt_id=attempt_id, worker_id="worker-1",
+            provider_deployment_id="provider-deploy-1",
+        )
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.finish(
+            attempt_id=attempt_id, worker_id="worker-1", verified=True,
+            provider_deployment_id=None, result_summary="Verified",
+        )
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.fail(
+            attempt_id=attempt_id, worker_id="worker-1", reason="Failed",
+        )
+    with pytest.raises(MacDeploymentError, match="attempt identifier"):
+        await store.get(attempt_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("worker_id", [None, [], {}, True, "", " ", "../worker", "x" * 129])
+async def test_deployment_worker_mutations_reject_malformed_worker_ids(worker_id):
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="worker-identity-123", actor="oidc-operator",
+    )
+    calls = [
+        lambda: store.claim(attempt_id=attempt["_id"], worker_id=worker_id),
+        lambda: store.heartbeat(attempt_id=attempt["_id"], worker_id=worker_id),
+        lambda: store.record_provider_deployment(
+            attempt_id=attempt["_id"], worker_id=worker_id,
+            provider_deployment_id="provider-deploy-1",
+        ),
+        lambda: store.finish(
+            attempt_id=attempt["_id"], worker_id=worker_id, verified=True,
+            provider_deployment_id=None, result_summary="Verified",
+        ),
+        lambda: store.fail(
+            attempt_id=attempt["_id"], worker_id=worker_id, reason="Failed",
+        ),
+    ]
+    for call in calls:
+        with pytest.raises(MacDeploymentError, match="Worker identity"):
+            await call()
+    assert attempt["_id"] in store.attempts.items
+    assert store.attempts.items[attempt["_id"]]["state"] == "queued"
