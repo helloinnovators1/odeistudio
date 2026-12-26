@@ -615,3 +615,21 @@ def test_pending_rejects_tampered_transaction_identifier(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending("e" * 64)
+
+
+def test_receipt_rejects_tampered_duplicate_json_object_keys(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "f" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"applied": []})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"applied":[],"applied":[{"path":"unauthorized.py"}]}', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt("f" * 64, transaction_id)
