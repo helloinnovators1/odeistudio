@@ -54,7 +54,11 @@ def _safe_metadata(value: Any, *, depth: int = 0) -> Any:
         if len(value) > _MAX_METADATA_KEYS:
             raise AuditEventValidationError("metadata list is too large")
         return [_safe_metadata(item, depth=depth + 1) for item in value]
-    if value is None or isinstance(value, (bool, int)):
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        if not -(2**63) <= value < 2**63:
+            raise AuditEventValidationError("metadata integers must fit signed 64-bit storage")
         return value
     if isinstance(value, float):
         if not math.isfinite(value):
