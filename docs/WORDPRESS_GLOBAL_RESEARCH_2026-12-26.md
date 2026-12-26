@@ -15,6 +15,7 @@ Build ODEI Studio for WordPress, but do not position it as another generic chatb
 - **WordPress MCP Adapter:** maps registered Abilities into MCP tools/resources/prompts and provides transport/server interoperability. It adds no AI orchestration or business workflow itself.
 - **WordPress AI projects:** the official handbook identifies the AI plugin, MCP Adapter and AI Providers as canonical projects. Provider connections and agent interoperability are modular.
 - **Implication:** ODEI should register useful site-specific abilities and integrate with the official adapter; it should not fork MCP transport or create a competing Abilities registry.
+- **Exposure nuance:** the adapter's default server exposes abilities only when explicitly public for MCP. A general `meta.public` flag can also broaden exposure; use an explicit `meta.mcp.public: false` on ODEI's sensitive/local abilities and test the effective exposure after adapter upgrades. Never rely on the absence of a flag as the only security control.
 
 ### Competitor and adjacent-product map
 
@@ -159,3 +160,7 @@ Position it as the governed engineering and operations layer for WordPress websi
 ## 9. Research limitations
 
 This is a source-backed technical and product investigation, not a complete live compatibility lab. Competitor feature availability, pricing, hosting restrictions, plugin review decisions and supported version matrices can change. Validate exact product versions and hosting environments before release. No competitor integration, production credential flow or live WordPress site has been tested as part of this research.
+
+### Additional official implementation references
+- MCP Adapter source and exposure model: https://github.com/WordPress/mcp-adapter
+- MCP Adapter getting started: https://github.com/WordPress/mcp-adapter/blob/trunk/docs/getting-started/README.md
