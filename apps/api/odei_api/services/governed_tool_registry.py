@@ -7,6 +7,7 @@ import math
 import re
 import threading
 import time
+from decimal import Decimal
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -55,6 +56,45 @@ class ToolDefinition:
     approval_required: bool = True
 
 
+def _json_enum_key(value: Any) -> tuple[Any, ...]:
+    """Build JSON-semantic enum keys; JSON numbers compare equal across int/float."""
+    if isinstance(value, Decimal):
+        return ("number", value.normalize())
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if value is None:
+        return ("null",)
+    if isinstance(value, str):
+        return ("string", value)
+    if isinstance(value, list):
+        return ("array", tuple(_json_enum_key(item) for item in value))
+    if isinstance(value, dict):
+        return (
+            "object",
+            tuple(sorted((key, _json_enum_key(item)) for key, item in value.items())),
+        )
+    raise ValueError("tool enum value is not valid JSON")
+
+
+def _canonical_enum_keys(choices: list[Any]) -> list[tuple[Any, ...]]:
+    """Canonicalize choices using JSON parsing with exact decimal number semantics."""
+    try:
+        normalized = [
+            json.loads(
+                json.dumps(
+                    choice, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                ),
+                parse_int=Decimal,
+                parse_float=Decimal,
+            )
+            for choice in choices
+        ]
+        return [_json_enum_key(choice) for choice in normalized]
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise ValueError("tool enum schema is not canonical JSON") from exc
+
+
 def _validate_schema(schema: Mapping[str, Any]) -> None:
     """Accept only strict object schemas supported by the governed dispatcher."""
     properties = schema.get("properties")
@@ -92,16 +132,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 )
                 if not choice_valid:
                     raise ValueError("tool enum value does not match its declared type")
-            try:
-                canonical_choices = [
-                    json.dumps(
-                        choice, sort_keys=True, separators=(",", ":"),
-                        ensure_ascii=False, allow_nan=False,
-                    )
-                    for choice in choices
-                ]
-            except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
-                raise ValueError("tool enum schema is not canonical JSON") from exc
+            canonical_choices = _canonical_enum_keys(choices)
             if len(set(canonical_choices)) != len(canonical_choices):
                 raise ValueError("tool enum schema contains duplicate values")
         for bound in ("minimum", "maximum"):
