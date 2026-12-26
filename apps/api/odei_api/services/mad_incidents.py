@@ -13,6 +13,8 @@ from pymongo import ASCENDING, DESCENDING
 
 _INCIDENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
+_ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
+_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$")
 
 
 class MadIncidentConflict(ValueError):
@@ -46,17 +48,27 @@ class MongoMadIncidentStore:
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert record must be an object")
             incident_id = alert.get("deduplication_key")
             if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
                 raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
             severity = alert.get("severity")
-            if severity not in {"info", "warning", "critical"}:
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
                 raise MadIncidentValidationError("Alert severity is invalid")
             summary = alert.get("summary")
             runbook = alert.get("runbook")
-            if not isinstance(summary, str) or not 1 <= len(summary) <= 500:
+            if not isinstance(summary, str) or not 1 <= len(summary.strip()) <= 500:
                 raise MadIncidentValidationError("Alert summary is invalid")
-            if not isinstance(runbook, str) or not runbook.startswith("docs/runbooks/") or len(runbook) > 256:
+            if (
+                not isinstance(runbook, str)
+                or not _RUNBOOK.fullmatch(runbook)
+                or any(part in {".", ".."} for part in runbook.split("/"))
+                or "\\" in runbook
+            ):
                 raise MadIncidentValidationError("Alert runbook is invalid")
 
             existing = await self.collection.find_one({"_id": incident_id}, **session_options)
@@ -64,7 +76,7 @@ class MongoMadIncidentStore:
                 document = {
                     "_id": incident_id,
                     "incident_id": incident_id,
-                    "alert_id": alert.get("id", incident_id),
+                    "alert_id": alert_id,
                     "severity": severity,
                     "summary": summary,
                     "runbook": runbook,
@@ -113,7 +125,9 @@ class MongoMadIncidentStore:
                 )
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 200:
+        if not isinstance(include_resolved, bool):
+            raise MadIncidentValidationError("Resolved filter must be boolean")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
             raise MadIncidentValidationError("Incident page size is invalid")
         query = {} if include_resolved else {"status": {"$ne": "resolved"}}
         cursor = self.collection.find(query).sort("updated_at", DESCENDING).limit(limit)
@@ -126,7 +140,7 @@ class MongoMadIncidentStore:
     ) -> dict[str, Any]:
         if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
             raise MadIncidentValidationError("Incident ID is invalid")
-        if action not in _ACTIONS:
+        if not isinstance(action, str) or action not in _ACTIONS:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
