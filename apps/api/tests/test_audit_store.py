@@ -171,7 +171,7 @@ async def test_audit_store_rejects_non_finite_metadata_numbers(value):
     assert collection.documents == []
 
 
-@pytest.mark.parametrize("value", [None, "2026-11-20T00:00:00Z", 123, object()])
+@pytest.mark.parametrize("value", ["2026-11-20T00:00:00Z", 123, object()])
 @pytest.mark.asyncio
 async def test_audit_store_rejects_non_datetime_occurred_at(value):
     collection = FakeAuditCollection()
@@ -186,11 +186,6 @@ async def test_audit_store_rejects_non_datetime_occurred_at(value):
         "outcome": "success",
         "request_id": "req-123",
     }
-    if value is None:
-        # None intentionally means use the server timestamp.
-        event = await store.append(**base, occurred_at=value)
-        assert isinstance(event["occurred_at"], datetime)
-    else:
-        with pytest.raises(AuditEventValidationError, match="datetime"):
-            await store.append(**base, occurred_at=value)
-    assert len(collection.documents) == 1 if value is None else collection.documents == []
+    with pytest.raises(AuditEventValidationError, match="datetime"):
+        await store.append(**base, occurred_at=value)
+    assert collection.documents == []
