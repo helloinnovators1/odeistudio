@@ -87,6 +87,10 @@ final class ODEI_Site_Intelligence {
 				},
 				'meta'                => array(
 					'show_in_rest' => true,
+					'public'       => false,
+					'mcp'          => array(
+						'public' => false,
+					),
 				),
 			)
 		);
