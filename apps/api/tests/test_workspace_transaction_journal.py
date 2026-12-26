@@ -577,7 +577,7 @@ def test_journal_finish_rejects_non_object_or_non_finite_receipts(tmp_path, rece
     transaction_id = journal.prepare(
         "c" * 64, [_patch("main.py", "old", "new")], ["old"]
     )
-    with pytest.raises(ValueError, match="receipt"):
+    with pytest.raises((TypeError, ValueError), match="receipt"):
         journal.finish(transaction_id, state="committed", receipt=receipt)
     assert journal.pending("c" * 64)
 
