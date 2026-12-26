@@ -536,3 +536,47 @@ def test_pending_rejects_tampered_before_image_hash_before_recovery(tmp_path):
 
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending(root_key)
+
+
+@pytest.mark.parametrize("root_key", ["g" * 64, "a" * 63, None, [], 7])
+def test_journal_rejects_malformed_root_keys_at_all_read_boundaries(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "valid-transaction")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+
+
+@pytest.mark.parametrize("transaction_id", ["", " ", "../escape", "x" * 129, None, []])
+def test_journal_rejects_malformed_transaction_ids(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.receipt("a" * 64, transaction_id)
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed",
+            receipt={"applied": []},
+        )
+
+
+@pytest.mark.parametrize("state", [[], {}, None, "pending"])
+def test_journal_finish_rejects_invalid_terminal_state_types(tmp_path, state):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "b" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(transaction_id, state=state, receipt={})
+
+
+@pytest.mark.parametrize("receipt", [None, [], "receipt", {"duration": float("nan")}])
+def test_journal_finish_rejects_non_object_or_non_finite_receipts(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "c" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with pytest.raises(ValueError, match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+    assert journal.pending("c" * 64)
