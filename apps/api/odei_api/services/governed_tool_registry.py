@@ -186,7 +186,11 @@ class GovernedToolRegistry:
         self._lock = threading.Lock()
 
     def register(self, definition: ToolDefinition) -> None:
-        if not isinstance(definition, ToolDefinition) or not _NAME.fullmatch(definition.name):
+        if (
+            not isinstance(definition, ToolDefinition)
+            or not isinstance(definition.name, str)
+            or not _NAME.fullmatch(definition.name)
+        ):
             raise ValueError("tool definition is invalid")
         if definition.name in self._tools or not callable(definition.handler):
             raise ValueError("tool name is duplicated or handler is invalid")
