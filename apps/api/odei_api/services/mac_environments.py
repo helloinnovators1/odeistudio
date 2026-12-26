@@ -76,6 +76,18 @@ def _validate_identity(environment: str, actor: str) -> None:
     if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
         raise MacEnvironmentError("Verified actor identity is invalid")
 
+def _validate_version(value: int, name: str, *, minimum: int = 1) -> None:
+    """Reject bools and coercible non-integers at the service boundary."""
+    if type(value) is not int or value < minimum:
+        raise MacEnvironmentError(f"{name} must be an integer greater than or equal to {minimum}")
+
+
+def _validate_identity(environment: str, actor: str) -> None:
+    if not isinstance(environment, str) or environment not in _ENVIRONMENTS or not _ENV_ID.fullmatch(environment.replace("_", "-")):
+        raise MacEnvironmentError("Environment is invalid")
+    if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
+        raise MacEnvironmentError("Verified actor identity is invalid")
+
 
 class MongoMacEnvironmentStore:
     """Atomic per-environment revision store; no update/delete of published history."""
@@ -130,6 +142,7 @@ class MongoMacEnvironmentStore:
     ) -> dict[str, Any]:
         """Append a new draft revision using a latest-version compare-and-set."""
         _validate_identity(environment, actor)
+        _validate_version(expected_latest_version, "expected_latest_version")
         if not isinstance(change_summary, str) or not 1 <= len(change_summary.strip()) <= 500:
             raise MacEnvironmentError("Change summary is required and must be at most 500 characters")
         safe_config = validate_environment_config(config)
@@ -154,6 +167,8 @@ class MongoMacEnvironmentStore:
         actor: str, config: Mapping[str, Any], change_summary: str, session: Any | None = None,
     ) -> dict[str, Any]:
         _validate_identity(environment, actor)
+        _validate_version(version, "version")
+        _validate_version(expected_latest_version, "expected_latest_version")
         if version != expected_latest_version:
             raise MacEnvironmentConflict("Draft version does not match expected latest version")
         safe_config = validate_environment_config(config)
@@ -180,6 +195,8 @@ class MongoMacEnvironmentStore:
         actor: str, session: Any | None = None,
     ) -> dict[str, Any]:
         _validate_identity(environment, actor)
+        _validate_version(version, "version")
+        _validate_version(expected_latest_version, "expected_latest_version")
         if version != expected_latest_version:
             raise MacEnvironmentConflict("Only the latest draft can be submitted for approval")
         now = datetime.now(timezone.utc)
@@ -199,6 +216,8 @@ class MongoMacEnvironmentStore:
         actor: str, session: Any | None = None,
     ) -> dict[str, Any]:
         _validate_identity(environment, actor)
+        _validate_version(version, "version")
+        _validate_version(expected_latest_version, "expected_latest_version")
         if version != expected_latest_version:
             raise MacEnvironmentConflict("Only the latest revision can be approved")
         record = await self.get(environment, session=session)
@@ -228,6 +247,9 @@ class MongoMacEnvironmentStore:
         expected_latest_version: int, actor: str, session: Any | None = None,
     ) -> dict[str, Any]:
         _validate_identity(environment, actor)
+        _validate_version(version, "version")
+        _validate_version(expected_active_version, "expected_active_version", minimum=0)
+        _validate_version(expected_latest_version, "expected_latest_version")
         if version != expected_latest_version:
             raise MacEnvironmentConflict("Only the latest approved revision can be promoted")
         now = datetime.now(timezone.utc)
@@ -251,6 +273,8 @@ class MongoMacEnvironmentStore:
         expected_latest_version: int, actor: str, change_summary: str, session: Any | None = None,
     ) -> dict[str, Any]:
         _validate_identity(environment, actor)
+        _validate_version(target_version, "target_version")
+        _validate_version(expected_latest_version, "expected_latest_version")
         record = await self.get(environment, session=session)
         if record["latest_version"] != expected_latest_version:
             raise MacEnvironmentConflict("Environment has changed; refresh before rollback")
