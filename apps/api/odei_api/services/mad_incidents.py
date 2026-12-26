@@ -29,6 +29,20 @@ class MadIncidentValidationError(ValueError):
     """An incident or transition contains invalid input."""
 
 
+def _validate_persisted_incident(document: dict[str, Any], incident_id: str) -> None:
+    """Fail closed when persisted state cannot support safe CAS transitions."""
+    version = document.get("version")
+    status = document.get("status")
+    if (
+        document.get("_id") != incident_id
+        or not isinstance(version, int)
+        or isinstance(version, bool)
+        or version < 1
+        or status not in {"firing", "acknowledged", "resolved"}
+    ):
+        raise MadIncidentConflict("Persisted incident state is invalid; operator review is required")
+
+
 class MongoMadIncidentStore:
     """Persist deduplicated alert incidents with compare-and-set transitions."""
 
@@ -108,6 +122,7 @@ class MongoMadIncidentStore:
                         raise
                 continue
 
+            _validate_persisted_incident(existing, incident_id)
             if existing.get("status") == "resolved":
                 await self.collection.update_one(
                     {"_id": incident_id, "version": existing.get("version"), "status": "resolved"},
@@ -166,6 +181,7 @@ class MongoMadIncidentStore:
         current = await self.collection.find_one({"_id": incident_id}, session=session)
         if current is None:
             raise MadIncidentNotFound("Incident does not exist")
+        _validate_persisted_incident(current, incident_id)
         status = current.get("status")
         next_status = status
         updates: dict[str, Any] = {}
