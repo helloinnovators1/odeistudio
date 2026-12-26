@@ -171,3 +171,36 @@ def test_approval_rejects_malformed_approval_identifier(approval_id):
             approval=_approval(args, approval_id=approval_id),
         )
     assert calls == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_numeric_tool_arguments_reject_non_finite_values_before_dispatch(value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="set_threshold", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"threshold": {"type": "number"}},
+            "required": ["threshold"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    approval = ToolApproval(
+        organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        tool_name="set_threshold", arguments_sha256="0" * 64,
+        expires_at=time.time() + 30, approval_id="numeric-approval",
+    )
+
+    with pytest.raises(GovernedToolError, match="finite number"):
+        registry.execute("set_threshold", {"threshold": value}, approval=approval)
+
+    assert calls == []
+    assert events == []
