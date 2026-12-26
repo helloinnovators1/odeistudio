@@ -196,8 +196,7 @@ class MongoMacDeploymentStore:
         max_attempts: int = 5,
     ) -> dict[str, Any]:
         _validate_attempt_id(attempt_id)
-        if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
-            raise MacDeploymentError("Worker identity is invalid")
+        _validate_worker_id(worker_id)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
