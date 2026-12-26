@@ -29,15 +29,19 @@ class MadIncidentValidationError(ValueError):
     """An incident or transition contains invalid input."""
 
 
-def _validate_persisted_incident(document: dict[str, Any], incident_id: str) -> None:
+def _validate_persisted_incident(document: Any, incident_id: str) -> None:
     """Fail closed when persisted state cannot support safe CAS transitions."""
+    if not isinstance(document, dict):
+        raise MadIncidentConflict(
+            "Persisted incident record is invalid; operator review is required"
+        )
     version = document.get("version")
     status = document.get("status")
     if (
         document.get("_id") != incident_id
         or not isinstance(version, int)
         or isinstance(version, bool)
-        or version < 1
+        or not 1 <= version < 2**63
         or not isinstance(status, str)
         or status not in {"firing", "acknowledged", "resolved"}
     ):
