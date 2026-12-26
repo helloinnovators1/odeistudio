@@ -69,7 +69,7 @@ class MongoMadIncidentStore:
                 not isinstance(runbook, str)
                 or not _RUNBOOK.fullmatch(runbook)
                 or any(part in {".", ".."} for part in runbook.split("/"))
-                or "\\\\" in runbook
+                or "\\" in runbook
             ):
                 raise MadIncidentValidationError("Alert runbook is invalid")
 
