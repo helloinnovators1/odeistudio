@@ -357,3 +357,58 @@ async def test_incident_listing_rejects_corrupt_persisted_records():
     store = MongoMadIncidentStore(collection)
     with pytest.raises(MadIncidentConflict, match="Persisted incident state is invalid"):
         await store.list_incidents()
+
+
+class RacingIncidentCollection(IncidentCollection):
+    def __init__(self):
+        super().__init__()
+        self.race_next_update = False
+
+    async def update_one(self, query, update, session=None):
+        if self.race_next_update:
+            self.race_next_update = False
+            current = self.documents[query["_id"]]
+            current["version"] += 1
+            current["summary"] = "Concurrent operator update."
+        return await super().update_one(query, update, session=session)
+
+
+@pytest.mark.asyncio
+async def test_alert_observation_does_not_overwrite_concurrent_incident_transition():
+    collection = RacingIncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    original = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "cas-active-incident",
+        "severity": "warning",
+        "summary": "Original summary.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([original])
+    collection.race_next_update = True
+    changed = {**original, "summary": "Stale observation must not overwrite operator data."}
+    with pytest.raises(MadIncidentConflict, match="changed during alert observation"):
+        await store.record_alerts([changed])
+    assert collection.documents["cas-active-incident"]["summary"] == "Concurrent operator update."
+
+
+@pytest.mark.asyncio
+async def test_reopened_alert_observation_uses_version_cas():
+    collection = RacingIncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    alert = {
+        "id": "mad.execution.failure_burst",
+        "deduplication_key": "cas-resolved-incident",
+        "severity": "warning",
+        "summary": "Failure burst.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([alert])
+    await store.transition(
+        incident_id="cas-resolved-incident", action="resolve",
+        actor="operator-1", expected_version=1,
+    )
+    collection.race_next_update = True
+    with pytest.raises(MadIncidentConflict, match="changed during alert observation"):
+        await store.record_alerts([{**alert, "summary": "Stale reopen observation."}])
+    assert collection.documents["cas-resolved-incident"]["summary"] == "Concurrent operator update."
