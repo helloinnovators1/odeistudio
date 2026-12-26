@@ -72,6 +72,38 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
             raise ValueError("tool property schema is unsupported")
         expected = specification["type"]
+        if "enum" in specification:
+            choices = specification["enum"]
+            if not isinstance(choices, list) or not choices or len(choices) > 100:
+                raise ValueError("tool enum schema is invalid")
+            for choice in choices:
+                choice_valid = (
+                    (expected == "string" and isinstance(choice, str))
+                    or (expected == "integer" and type(choice) is int)
+                    or (
+                        expected == "number"
+                        and type(choice) in {int, float}
+                        and math.isfinite(choice)
+                    )
+                    or (expected == "boolean" and isinstance(choice, bool))
+                    or (expected == "object" and isinstance(choice, dict))
+                    or (expected == "array" and isinstance(choice, list))
+                    or (expected == "null" and choice is None)
+                )
+                if not choice_valid:
+                    raise ValueError("tool enum value does not match its declared type")
+            try:
+                canonical_choices = [
+                    json.dumps(
+                        choice, sort_keys=True, separators=(",", ":"),
+                        ensure_ascii=False, allow_nan=False,
+                    )
+                    for choice in choices
+                ]
+            except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+                raise ValueError("tool enum schema is not canonical JSON") from exc
+            if len(set(canonical_choices)) != len(canonical_choices):
+                raise ValueError("tool enum schema contains duplicate values")
         for bound in ("minimum", "maximum"):
             if bound not in specification:
                 continue
