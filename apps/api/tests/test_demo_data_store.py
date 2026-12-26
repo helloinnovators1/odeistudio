@@ -100,3 +100,45 @@ async def test_list_fixtures_is_marker_scoped_and_bounded(store):
     assert len(rows) == len(DEMO_FIXTURES)
     assert all(row["demo_marker"] == DEMO_MARKER for row in rows)
     assert "real-record" not in {row["_id"] for row in rows}
+
+
+@pytest.mark.parametrize("value", [0, 1, "false", "true", [], {}, object()])
+@pytest.mark.asyncio
+async def test_update_settings_rejects_non_boolean_enabled_values_before_writes(store, value):
+    with pytest.raises(DemoDataError, match="enabled setting"):
+        await store.update_settings(enabled=value, hidden=None)
+    assert await store.get_state() == {
+        "enabled": False,
+        "hidden": False,
+        "seeded": False,
+        "fixture_count": 0,
+        "updated_at": None,
+    }
+
+
+@pytest.mark.parametrize("value", [0, 1, "false", "true", [], {}, object()])
+@pytest.mark.asyncio
+async def test_update_settings_rejects_non_boolean_hidden_values_before_writes(store, value):
+    with pytest.raises(DemoDataError, match="hidden setting"):
+        await store.update_settings(enabled=None, hidden=value)
+    assert await store.get_state() == {
+        "enabled": False,
+        "hidden": False,
+        "seeded": False,
+        "fixture_count": 0,
+        "updated_at": None,
+    }
+
+
+@pytest.mark.parametrize("field", ["enabled", "hidden"])
+@pytest.mark.parametrize("value", [0, 1, "false", "true", [], {}])
+@pytest.mark.asyncio
+async def test_get_state_fails_closed_on_corrupt_persisted_boolean_settings(store, field, value):
+    store.settings.records["demo-data-settings"] = {
+        "_id": "demo-data-settings",
+        "enabled": False,
+        "hidden": False,
+        field: value,
+    }
+    with pytest.raises(DemoDataError, match=f"persisted {field} setting"):
+        await store.get_state()

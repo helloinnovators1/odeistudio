@@ -26,10 +26,14 @@ class MongoDemoDataStore:
         state = await self.settings.find_one({"_id": "demo-data-settings"}, session=session)
         if state is None:
             state = {"_id": "demo-data-settings", "enabled": False, "hidden": False, "seeded": False, "updated_at": None}
+        for field in ("enabled", "hidden"):
+            value = state.get(field, False)
+            if type(value) is not bool:
+                raise DemoDataError(f"The persisted {field} setting is not a Boolean.")
         count = await self.fixtures.count_documents({"demo_marker": DEMO_MARKER}, session=session)
         return {
-            "enabled": bool(state.get("enabled", False)),
-            "hidden": bool(state.get("hidden", False)),
+            "enabled": state.get("enabled", False),
+            "hidden": state.get("hidden", False),
             "seeded": count > 0,
             "fixture_count": count,
             "updated_at": state.get("updated_at"),
@@ -50,6 +54,11 @@ class MongoDemoDataStore:
         return len(DEMO_FIXTURES)
 
     async def update_settings(self, *, enabled: bool | None, hidden: bool | None, session: Any = None) -> dict[str, Any]:
+        if enabled is not None and type(enabled) is not bool:
+            raise DemoDataError("The enabled setting must be a Boolean or None.")
+        if hidden is not None and type(hidden) is not bool:
+            raise DemoDataError("The hidden setting must be a Boolean or None.")
+
         current = await self.get_state(session=session)
         if enabled is True and not current["seeded"]:
             raise DemoDataError("Seed synthetic demo data before enabling it.")
