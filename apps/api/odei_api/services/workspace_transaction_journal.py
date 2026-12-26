@@ -317,9 +317,18 @@ class DurableWorkspaceJournal:
                 payload = json.loads(row["payload_json"])
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
+                patches = []
+                before_images = []
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                    patches.append(entry["patch"])
+                    before_images.append(entry["before"])
+                # Treat the local SQLite file as untrusted recovery input. Re-run
+                # the complete manifest validator before exposing any before-image
+                # to the filesystem recovery layer (including hashes, path
+                # uniqueness, UTF-8 validity and aggregate byte limits).
+                self._validate_payload(patches, before_images)
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
