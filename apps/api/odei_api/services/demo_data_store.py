@@ -50,6 +50,11 @@ class MongoDemoDataStore:
         return len(DEMO_FIXTURES)
 
     async def update_settings(self, *, enabled: bool | None, hidden: bool | None, session: Any = None) -> dict[str, Any]:
+        if enabled is not None and type(enabled) is not bool:
+            raise DemoDataError("The enabled setting must be a Boolean or None.")
+        if hidden is not None and type(hidden) is not bool:
+            raise DemoDataError("The hidden setting must be a Boolean or None.")
+
         current = await self.get_state(session=session)
         if enabled is True and not current["seeded"]:
             raise DemoDataError("Seed synthetic demo data before enabling it.")
