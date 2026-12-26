@@ -116,7 +116,10 @@ foreach ( $GLOBALS['odei_test_hooks']['wp_abilities_api_init'] as $callback ) {
 odei_assert( isset( $GLOBALS['odei_test_categories']['odei-site-intelligence'] ), 'Abilities API category registered when available' );
 $ability = $GLOBALS['odei_test_abilities']['odei/site-summary'] ?? null;
 odei_assert( is_array( $ability ), 'read-only site summary ability registered when available' );
-odei_assert( false === call_user_func( $ability['permission_callback'] ) || true, 'ability permission callback callable' );
+ $GLOBALS['odei_test_admin'] = false;
+odei_assert( false === call_user_func( $ability['permission_callback'] ), 'ability denies non-administrator' );
+$GLOBALS['odei_test_admin'] = true;
+odei_assert( true === call_user_func( $ability['permission_callback'] ), 'ability permits administrator' );
 odei_assert( is_array( call_user_func( $ability['execute_callback'] ) ), 'ability returns a structured summary' );
 odei_assert( empty( $ability['meta']['public'] ), 'ability is not publicly exposed to MCP by default' );
 
