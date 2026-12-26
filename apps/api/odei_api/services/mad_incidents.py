@@ -125,8 +125,8 @@ class MongoMadIncidentStore:
 
             _validate_persisted_incident(existing, incident_id)
             if existing.get("status") == "resolved":
-                await self.collection.update_one(
-                    {"_id": incident_id, "version": existing.get("version"), "status": "resolved"},
+                result = await self.collection.update_one(
+                    {"_id": incident_id, "version": existing["version"], "status": "resolved"},
                     {
                         "$set": {
                             "severity": severity, "summary": summary, "runbook": runbook,
@@ -141,15 +141,19 @@ class MongoMadIncidentStore:
                     },
                     **session_options,
                 )
+                if result.modified_count != 1:
+                    raise MadIncidentConflict("Incident changed during alert observation; retry safely")
             else:
-                await self.collection.update_one(
-                    {"_id": incident_id, "status": {"$ne": "resolved"}},
+                result = await self.collection.update_one(
+                    {"_id": incident_id, "version": existing["version"], "status": existing["status"]},
                     {"$set": {
                         "severity": severity, "summary": summary, "runbook": runbook,
                         "last_seen_at": now,
                     }},
                     **session_options,
                 )
+                if result.modified_count != 1:
+                    raise MadIncidentConflict("Incident changed during alert observation; retry safely")
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
         if not isinstance(include_resolved, bool):
