@@ -41,7 +41,9 @@ def _validate_persisted_incident(document: dict[str, Any], incident_id: str) -> 
         or not isinstance(status, str)
         or status not in {"firing", "acknowledged", "resolved"}
     ):
-        raise MadIncidentConflict("Persisted incident state is invalid; operator review is required")
+        raise MadIncidentConflict(
+            "Persisted incident state is invalid; operator review is required"
+        )
 
 
 class MongoMadIncidentStore:
@@ -165,10 +167,14 @@ class MongoMadIncidentStore:
         incidents = await cursor.to_list(length=limit)
         for incident in incidents:
             if not isinstance(incident, dict):
-                raise MadIncidentConflict("Persisted incident record is invalid; operator review is required")
+                raise MadIncidentConflict(
+                    "Persisted incident record is invalid; operator review is required"
+                )
             incident_id = incident.get("_id")
             if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
-                raise MadIncidentConflict("Persisted incident identity is invalid; operator review is required")
+                raise MadIncidentConflict(
+                    "Persisted incident identity is invalid; operator review is required"
+                )
             _validate_persisted_incident(incident, incident_id)
         return incidents
 
