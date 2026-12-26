@@ -26,10 +26,14 @@ class MongoDemoDataStore:
         state = await self.settings.find_one({"_id": "demo-data-settings"}, session=session)
         if state is None:
             state = {"_id": "demo-data-settings", "enabled": False, "hidden": False, "seeded": False, "updated_at": None}
+        for field in ("enabled", "hidden"):
+            value = state.get(field, False)
+            if type(value) is not bool:
+                raise DemoDataError(f"The persisted {field} setting is not a Boolean.")
         count = await self.fixtures.count_documents({"demo_marker": DEMO_MARKER}, session=session)
         return {
-            "enabled": bool(state.get("enabled", False)),
-            "hidden": bool(state.get("hidden", False)),
+            "enabled": state.get("enabled", False),
+            "hidden": state.get("hidden", False),
             "seeded": count > 0,
             "fixture_count": count,
             "updated_at": state.get("updated_at"),
