@@ -45,6 +45,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [API and event contracts](API_AND_EVENTS.md) — API conventions and asynchronous event model.
 
 ## Integrations and operations
+- [ODEI Studio for WordPress](WORDPRESS_INTEGRATION_SPEC.md) — WordPress connector architecture, Abilities API/MCP interoperability, security invariants, capability roadmap and release gates.
 - [MAD operations](MAD.md) — aggregate telemetry, alert evaluation, ODID-scoped operator read API and operational limitations.
 - [MAD execution worker runbook](runbooks/MAD_EXECUTION_WORKERS.md) — triage and safe recovery guidance for worker/queue/failure alerts.
 - [Hosting integrations](HOSTING_INTEGRATIONS.md) — hosting, cloud, registrar and DNS adapters.
