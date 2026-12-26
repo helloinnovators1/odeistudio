@@ -102,8 +102,13 @@ def resolve_mac_access(raw: str, *, issuer: str, subject: str) -> dict[str, list
 
 def require_mac_permission(access: dict[str, Any], permission: str) -> None:
     """Fail closed unless the resolved server-side role grants the permission."""
-    permissions = access.get("permissions", [])
-    if permission not in permissions:
+    permissions = access.get("permissions") if isinstance(access, dict) else None
+    if (
+        not isinstance(permission, str) or not permission
+        or not isinstance(permissions, list)
+        or any(not isinstance(item, str) for item in permissions)
+        or permission not in permissions
+    ):
         raise HTTPException(
             status_code=403,
             detail={
