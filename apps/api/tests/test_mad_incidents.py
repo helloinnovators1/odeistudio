@@ -320,7 +320,7 @@ async def test_record_alerts_prevalidates_entire_batch_before_any_database_write
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("stored_status", "stored_version"),
-    [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), ("firing", 2**63), (None, 1)],
+    [("unknown", 1), ("firing", True), ("firing", 0), ("firing", "1"), ("firing", 2**63 - 1), ("firing", 2**63), (None, 1)],
 )
 async def test_alert_observation_fails_closed_on_corrupt_persisted_incident_state(stored_status, stored_version):
     collection = IncidentCollection()
@@ -443,4 +443,15 @@ async def test_non_object_persisted_incident_fails_closed():
         await store.transition(
             incident_id="persisted-corrupt", action="resolve",
             actor="operator-1", expected_version=1,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expected_version", [True, 0, -1, 2**63 - 1, 2**63])
+async def test_incident_transition_rejects_versions_that_cannot_be_safely_incremented(expected_version):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="Expected incident version"):
+        await store.transition(
+            incident_id="missing-incident", action="resolve",
+            actor="operator-1", expected_version=expected_version,
         )
