@@ -71,6 +71,31 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     for specification in properties.values():
         if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
             raise ValueError("tool property schema is unsupported")
+        expected = specification["type"]
+        for bound in ("minimum", "maximum"):
+            if bound not in specification:
+                continue
+            value = specification[bound]
+            valid_bound = (
+                type(value) is int if expected == "integer"
+                else type(value) in {int, float} and math.isfinite(value)
+                if expected == "number" else False
+            )
+            if not valid_bound:
+                raise ValueError("tool numeric schema bound is invalid")
+        if (
+            "minimum" in specification and "maximum" in specification
+            and specification["minimum"] > specification["maximum"]
+        ):
+            raise ValueError("tool numeric schema range is invalid")
+        for bound in ("minLength", "maxLength", "minItems", "maxItems"):
+            if bound in specification and (
+                type(specification[bound]) is not int or specification[bound] < 0
+            ):
+                raise ValueError("tool size schema bound is invalid")
+        for lower, upper in (("minLength", "maxLength"), ("minItems", "maxItems")):
+            if lower in specification and upper in specification and specification[lower] > specification[upper]:
+                raise ValueError("tool size schema range is invalid")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
