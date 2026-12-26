@@ -214,6 +214,8 @@ class GovernedToolRegistry:
         if definition.approval_required:
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
+            if not isinstance(approval, ToolApproval):
+                raise GovernedToolError("approval record is invalid")
             expected = (
                 self._organization_id, self._project_id, self._actor_issuer,
                 self._actor_subject, name, digest,
