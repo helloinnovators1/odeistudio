@@ -5,6 +5,7 @@ also deny update/delete on the audit collection for tamper resistance.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -53,7 +54,15 @@ def _safe_metadata(value: Any, *, depth: int = 0) -> Any:
         if len(value) > _MAX_METADATA_KEYS:
             raise AuditEventValidationError("metadata list is too large")
         return [_safe_metadata(item, depth=depth + 1) for item in value]
-    if value is None or isinstance(value, (bool, int, float)):
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        if not -(2**63) <= value < 2**63:
+            raise AuditEventValidationError("metadata integers must fit signed 64-bit storage")
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise AuditEventValidationError("metadata numbers must be finite")
         return value
     if isinstance(value, str):
         if len(value) > _MAX_STRING_LENGTH:
@@ -107,13 +116,15 @@ class MongoAuditEventStore:
             raise AuditEventValidationError("actor_issuer is too long")
         if not isinstance(action, str) or not _ACTION.fullmatch(action):
             raise AuditEventValidationError("action is invalid")
-        if outcome not in _ALLOWED_OUTCOMES:
+        if not isinstance(outcome, str) or outcome not in _ALLOWED_OUTCOMES:
             raise AuditEventValidationError("outcome is invalid")
         if trace_id is not None:
             trace_id = _required_identifier(trace_id, "trace_id")
         if metadata is not None and not isinstance(metadata, Mapping):
             raise AuditEventValidationError("metadata must be an object")
-        timestamp = occurred_at or datetime.now(timezone.utc)
+        timestamp = datetime.now(timezone.utc) if occurred_at is None else occurred_at
+        if not isinstance(timestamp, datetime):
+            raise AuditEventValidationError("occurred_at must be a datetime")
         if timestamp.tzinfo is None or timestamp.utcoffset() is None:
             raise AuditEventValidationError("occurred_at must be timezone-aware")
         document = {
