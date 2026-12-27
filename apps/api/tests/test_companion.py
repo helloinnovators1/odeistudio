@@ -615,7 +615,7 @@ def test_companion_apply_challenge_rejects_nonfinite_clock_on_issue(tmp_path):
     for invalid_now in (float("nan"), float("inf"), float("-inf"), True, 10**400):
         manager = ApplyChallengeManager(
             clock=lambda value=invalid_now: value,
-            path=tmp_path / f"challenge-{invalid_now!s}.sqlite3",
+            path=tmp_path / "apply-challenges.sqlite3",
         )
         with pytest.raises((RuntimeError, TypeError), match="finite timestamp"):
             manager.issue("workspace_1234567890123456", "session-one")
