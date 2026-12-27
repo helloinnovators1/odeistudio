@@ -144,3 +144,24 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_numeric_tool_arguments_fail_before_approval_audit_or_handler(value):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args) or "ok")
+    registry.register(ToolDefinition(
+        name="set_threshold", capability="execution.run",
+        schema={"type": "object", "properties": {"threshold": {"type": "number"}},
+                "required": ["threshold"], "additionalProperties": False},
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    with pytest.raises(GovernedToolError, match="finite number"):
+        registry.execute("set_threshold", {"threshold": value})
+    assert calls == []
+    assert events == []
+
+
+def test_canonical_tool_argument_digest_rejects_non_finite_values():
+    registry, _ = _registry(lambda _: "ok")
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry._digest({"value": float("nan")})
