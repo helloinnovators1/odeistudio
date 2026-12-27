@@ -54,7 +54,7 @@ class MacProviderReadinessError(ValueError):
     """Provider readiness input is invalid."""
 
 
-def provider_catalog() -> list[dict[str, str]]:
+def provider_catalog() -> list[dict[str, Any]]:
     """Return public provider targets without implying operational readiness."""
     return [
         {
