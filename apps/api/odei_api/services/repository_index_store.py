@@ -374,7 +374,7 @@ class MongoRepositoryIndexStore:
             # bool is an int subclass in Python but is never a valid embedding
             # coordinate. Bound magnitudes before norm/dot-product arithmetic so
             # corrupt persisted vectors cannot overflow scoring calculations.
-            return isinstance(vector, list) and bool(vector) and all(
+            return isinstance(vector, list) and 1 <= len(vector) <= 4096 and all(
                 type(value) in (int, float)
                 and abs(value) <= 1_000_000
                 and math.isfinite(value)
