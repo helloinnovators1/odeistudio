@@ -286,9 +286,12 @@ class MongoMacDeploymentStore:
             "_id": attempt_id,
             "state": "running",
             "worker_id": worker_id,
-            "lease_expires_at": {"$gt": now},
         })
-        if ownership is None:
+        lease_expires_at = ownership.get("lease_expires_at") if ownership else None
+        if (
+            not isinstance(lease_expires_at, datetime)
+            or lease_expires_at <= now
+        ):
             raise MacDeploymentConflict("Only the worker holding the running attempt may finish it")
         if ownership.get("provider_deployment_id") != provider_deployment_id:
             raise MacDeploymentConflict("Provider deployment identity cannot be replaced")
