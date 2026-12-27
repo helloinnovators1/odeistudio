@@ -158,6 +158,8 @@ async def test_approval_is_durable_scope_bound_and_one_use():
     await store.initialize()
     approval = await store.create(**values())
     assert approval["status"] == "pending"
+    assert isinstance(approval["created_at"], datetime)
+    assert approval["expires_at"] - approval["created_at"] == timedelta(seconds=300)
     assert len(collection.indexes) == 3
 
     assert await store.consume(
@@ -173,6 +175,8 @@ async def test_approval_is_durable_scope_bound_and_one_use():
         approval_id=approval["approval_id"], **values()
     )
     assert consumed["status"] == "consuming"
+    assert isinstance(consumed["consumed_at"], datetime)
+    assert consumed["lease_expires_at"] - consumed["consumed_at"] == timedelta(seconds=60)
     assert consumed["version"] == 2
     assert await store.consume(
         approval_id=approval["approval_id"], **values()
@@ -184,6 +188,7 @@ async def test_approval_is_durable_scope_bound_and_one_use():
         claim_id=consumed["claim_id"], status="succeeded", result_sha256="b" * 64,
     )
     assert finished["status"] == "succeeded"
+    assert isinstance(finished["finished_at"], datetime)
     assert finished["version"] == 3
 
 
@@ -208,6 +213,7 @@ async def test_expired_consumption_lease_requires_recovery_and_is_not_requeued()
     assert await store.mark_expired_claims_for_recovery() == 1
     row = collection.rows[approval["_id"]]
     assert row["status"] == "recovery_required"
+    assert isinstance(row["recovery_required_at"], datetime)
     assert "lease_expires_at" not in row
     assert await store.consume(approval_id=approval["approval_id"], **values()) is None
 
