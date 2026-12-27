@@ -5,10 +5,14 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import re
+import sqlite3
+import stat
 import threading
 import time
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -38,6 +42,10 @@ class PatchApprovalError(ValueError):
 
 class PatchApprovalNotConfigured(PatchApprovalError):
     """Signing or verification keys are not configured."""
+
+
+class PatchReplayStoreUnavailable(PatchApprovalNotConfigured):
+    """The durable one-use capability ledger is unavailable."""
 
 
 class InvalidPatchCapability(PatchApprovalError):
@@ -180,6 +188,70 @@ def issue_patch_apply_capability(
     return token, expires_at, digest
 
 
+class DurableCapabilityReplayStore:
+    """Cross-instance, restart-safe one-use ledger for signed capability IDs.
+
+    A unique SQLite primary key is consumed inside BEGIN IMMEDIATE so concurrent
+    requests and companion processes cannot both accept the same capability.
+    Store errors are raised, never converted into an allow decision.
+    """
+
+    def __init__(self, path: str | os.PathLike[str], *, clock=time.time) -> None:
+        self.path = Path(path).expanduser()
+        self._clock = clock
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if os.name != "nt":
+                parent_stat = os.lstat(self.path.parent)
+                if not stat.S_ISDIR(parent_stat.st_mode) or stat.S_ISLNK(parent_stat.st_mode):
+                    raise PatchReplayStoreUnavailable("Replay ledger directory is not a private directory")
+                os.chmod(self.path.parent, 0o700)
+            if self.path.is_symlink():
+                raise PatchReplayStoreUnavailable("Replay ledger must not be a symbolic link")
+            with sqlite3.connect(self.path, timeout=5, isolation_level=None) as connection:
+                connection.execute("PRAGMA busy_timeout = 5000")
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS consumed_capabilities ("
+                    "jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, consumed_at INTEGER NOT NULL)"
+                )
+            if self.path.is_symlink():
+                raise PatchReplayStoreUnavailable("Replay ledger must not be a symbolic link")
+            if os.name != "nt":
+                os.chmod(self.path, 0o600)
+        except PatchReplayStoreUnavailable:
+            raise
+        except (OSError, sqlite3.Error) as exc:
+            raise PatchReplayStoreUnavailable("Durable capability replay ledger is unavailable") from exc
+
+    def consume(self, jti: str, expires_at: int) -> bool:
+        now = int(self._clock())
+        if (
+            not isinstance(jti, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", jti)
+            or not isinstance(expires_at, int) or isinstance(expires_at, bool)
+            or expires_at <= now
+        ):
+            return False
+        try:
+            with sqlite3.connect(self.path, timeout=5, isolation_level=None) as connection:
+                connection.execute("PRAGMA busy_timeout = 5000")
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "DELETE FROM consumed_capabilities WHERE expires_at <= ?", (now,)
+                )
+                try:
+                    connection.execute(
+                        "INSERT INTO consumed_capabilities (jti, expires_at, consumed_at) "
+                        "VALUES (?, ?, ?)", (jti, expires_at, now)
+                    )
+                except sqlite3.IntegrityError:
+                    connection.rollback()
+                    return False
+                connection.commit()
+                return True
+        except sqlite3.Error as exc:
+            raise PatchReplayStoreUnavailable("Durable capability replay ledger could not consume approval") from exc
+
+
 class CapabilityReplayCache:
     """Process-local one-use jti cache; restart invalidates outstanding capabilities."""
 
@@ -206,7 +278,7 @@ def verify_patch_apply_capability(
     token: str, *, public_keys: Mapping[str, str], issuer: str,
     organization_id: str, project_id: str, workspace_id: str,
     proposal_id: str, proposal_version: int, files: list[dict[str, Any]],
-    challenge: str, replay_cache: CapabilityReplayCache, now: int | None = None,
+    challenge: str, replay_cache: CapabilityReplayCache | DurableCapabilityReplayStore, now: int | None = None,
 ) -> dict[str, Any]:
     """Verify signature, issuer, audience, expiry, payload binding and replay."""
     if not isinstance(token, str) or not token or len(token.encode("utf-8")) > MAX_CAPABILITY_BYTES:
