@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from odei_api.services.governed_tool_registry import (
+    GovernedToolError,
     GovernedToolInputError,
     GovernedToolRegistry,
 )
@@ -237,6 +238,14 @@ def run_nexus_agent(
             except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
                 result = json.dumps({"error": redact_secrets(str(exc)[:500])})
+            except GovernedToolError as exc:
+                # Authorization, approval-consumption and audit failures are not
+                # model-correctable tool-input errors. Stop the run: in particular,
+                # an audit failure can leave a side effect's outcome uncertain.
+                emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
+                raise AgentRuntimeError(
+                    "Governed tool dispatch failed; NEXUS execution stopped"
+                ) from exc
             outputs.append({
                 "type": "function_call_output",
                 "call_id": call_id,
