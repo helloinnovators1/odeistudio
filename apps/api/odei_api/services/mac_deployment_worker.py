@@ -10,6 +10,7 @@ import re
 from collections.abc import Awaitable, Mapping
 from typing import Any, Protocol
 
+from odei_api.services.mac_provider_readiness import provider_catalog
 from odei_api.services.mac_deployments import (
     MacDeploymentConflict,
     MongoMacDeploymentStore,
@@ -81,6 +82,29 @@ class MacDeploymentWorker:
                 or not callable(getattr(adapter, "verify", None))
             ):
                 raise ValueError("Provider adapter identity and idempotency contract are required")
+
+            # Known integrations must retain the catalogued provider domain.
+            # In particular, a registrar/DNS adapter must never be registered
+            # as a compute deployment adapter merely because it implements
+            # deploy() and verify(). Unknown custom providers remain possible
+            # only through the deployment-owned factory allowlist.
+            catalog_entry = next(
+                (item for item in provider_catalog() if item["provider"] == provider_name),
+                None,
+            )
+            if catalog_entry is not None:
+                adapter_capabilities = getattr(adapter, "capabilities", None)
+                if (
+                    getattr(adapter, "provider_kind", None) != catalog_entry["provider_kind"]
+                    or not isinstance(adapter_capabilities, (list, tuple, set, frozenset))
+                    or not adapter_capabilities
+                    or any(not isinstance(item, str) or not item for item in adapter_capabilities)
+                    or not set(adapter_capabilities).issubset(set(catalog_entry["capabilities"]))
+                    or not set(adapter_capabilities).intersection(
+                        {"deployments", "sftp_ssh_file_transfer"}
+                    )
+                ):
+                    raise ValueError("Provider adapter capabilities exceed its deployment domain")
             validated_providers[provider_name] = adapter
         self.store = store
         self.environment_store = environment_store
