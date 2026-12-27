@@ -46,8 +46,8 @@ No “built foundation” label implies production-ready. Counts describe the ma
 | M25 | MAC synthetic demo-data controls | Partial | Lifecycle API/console and bounded fixture preview foundations; product-wide demo filtering/labels and autonomous cross-module test journeys |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI/security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell and selected authenticated journeys; conversation/task/patch/companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines |
-| M28 | Complete autonomous agent loop: tools, verify, repair, review | Partial | Agent runtime, governed inspection and durable stop/resume foundations exist; durable approval-to-write dispatch, independent verification and bounded repair acceptance remain absent |
-| M29 | Agents Window, CLI, cloud/background agent experiences | Partial | Read-only CLI prototype and durable Agent run/continuation foundations exist; complete user-facing Agents Window, CLI write governance and production cloud/background runtime remain incomplete |
+| M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Agent foundations exist, but the complete governed tool loop, durable approval-to-write dispatch, independent verification and bounded repair acceptance are not complete on main |
+| M29 | Agents Window, CLI, cloud/background agent experiences | Planned | No complete user-facing Agents Window, governed CLI or production cloud/background agent runtime is merged on main |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs and provider foundations; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
 
 ## Definition of done (applies to every module)
