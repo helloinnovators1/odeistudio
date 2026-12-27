@@ -26,11 +26,11 @@ def test_embedding_vector_accepts_finite_nonzero_numeric_values(vector):
 @pytest.mark.parametrize("vector", [
     [],
     [0, 0.0],
-    [True, 0.5],
-    [False],
     [float("nan")],
     [float("inf")],
     [float("-inf")],
+    [True, 0.5],
+    [False],
     ["0.1"],
     [None],
     (0.1, 0.2),
@@ -42,9 +42,21 @@ def test_embedding_vector_rejects_empty_zero_boolean_nonfinite_or_unbounded_valu
         _validated_embedding_vector(vector, field="embedding")
 
 
+@pytest.mark.parametrize("vector", [
+    [True, 0.5],
+    [False],
+    ["0.1"],
+    [None],
+    (0.1, 0.2),
+])
+def test_embedding_vector_rejects_boolean_and_non_numeric_types(vector):
+    with pytest.raises(TypeError):
+        _validated_embedding_vector(vector, field="embedding")
+
+
 def test_embedding_vector_rejects_boolean_even_when_numeric():
     assert math.isfinite(1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         _validated_embedding_vector([1.0, True], field="embedding")
 
 
