@@ -10,6 +10,14 @@ from dataclasses import dataclass
 
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
+# Vendor-specific profiles are intentionally narrower than the generic surface
+# vocabulary. Bluehost hosting is represented by the cPanel adapter only when
+# the selected account exposes cPanel UAPI; it is not a universal Bluehost API.
+_PROVIDER_SURFACES = {
+    "vercel": frozenset({"frontend", "edge"}),
+    "namecheap": frozenset({"dns", "registrar"}),
+    "bluehost-cpanel": frozenset({"shared-hosting"}),
+}
 _SURFACES = frozenset({
     "frontend", "edge", "dns", "registrar", "shared-hosting",
     "vps", "container", "kubernetes", "database", "object-storage",
@@ -56,6 +64,11 @@ class MacProviderCapabilities:
             raise MacProviderCapabilityError("At least one immutable provider surface is required")
         if not self.surfaces <= _SURFACES:
             raise MacProviderCapabilityError("Provider declares an unknown surface")
+        provider_surfaces = _PROVIDER_SURFACES.get(self.provider)
+        if provider_surfaces is not None and not self.surfaces <= provider_surfaces:
+            raise MacProviderCapabilityError(
+                "Provider surface is outside the verified adapter profile"
+            )
         if not isinstance(self.operations, frozenset) or not self.operations:
             raise MacProviderCapabilityError("At least one immutable operation is required")
         if not self.operations <= _OPERATIONS:
