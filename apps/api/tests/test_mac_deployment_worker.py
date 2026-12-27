@@ -285,3 +285,38 @@ async def test_worker_accepts_explicit_production_approval_signal():
     result = await worker.run_once()
     assert result["state"] == "succeeded"
     assert provider.deployed is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment_id", ["", "x" * 201, "bad\\nidentifier", 42, None])
+async def test_worker_rejects_malformed_persisted_provider_deployment_id(deployment_id):
+    queued = attempt()
+    queued["provider_deployment_id"] = deployment_id
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-deployment-id",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.verified_id is None
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("idempotency_key", ["", "x" * 201, "bad\\nkey", 42, None])
+async def test_worker_rejects_malformed_idempotency_key_before_provider_deploy(idempotency_key):
+    queued = attempt()
+    queued["idempotency_key"] = idempotency_key
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-idempotency-key",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
