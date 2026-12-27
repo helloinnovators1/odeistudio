@@ -285,10 +285,7 @@ class MongoMacDeploymentStore:
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
              "lease_expires_at": {"$gt": now},
-             "$or": [
-                 {"provider_deployment_id": None},
-                 {"provider_deployment_id": provider_deployment_id},
-             ]},
+             "provider_deployment_id": provider_deployment_id},
             {"$set": {
                 "state": state, "lease_expires_at": None, "verified": verified,
                 "provider_deployment_id": provider_deployment_id,
