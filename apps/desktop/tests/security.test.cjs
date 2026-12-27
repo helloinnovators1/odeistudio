@@ -67,7 +67,7 @@ test("node-gyp 13.2 async-iterator extraction is already tar v8 compatible", () 
     "    await finished(source.resume())",
     "  }",
     ")",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), false);
