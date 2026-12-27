@@ -201,6 +201,50 @@ async def test_alert_metadata_changes_use_compare_and_set_version_and_history():
     assert len(unchanged["history"]) == 2
 
 
+@pytest.mark.asyncio
+async def test_alert_observation_retries_after_concurrent_operator_transition():
+    class RacingIncidentCollection(IncidentCollection):
+        def __init__(self):
+            super().__init__()
+            self.race_once = True
+
+        async def update_one(self, query, update, session=None):
+            if self.race_once and query.get("status") == "firing":
+                self.race_once = False
+                current = self.documents[query["_id"]]
+                # Simulate an operator winning the CAS between the observer's
+                # read and write. The observer must re-read and preserve state.
+                current["status"] = "acknowledged"
+                current["version"] += 1
+                current["history"].append({
+                    "action": "acknowledged", "actor": "operator-1",
+                    "at": current["updated_at"], "version": current["version"],
+                })
+            return await super().update_one(query, update, session=session)
+
+    collection = RacingIncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "cas-race-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([alert])
+    await store.record_alerts([{
+        **alert, "severity": "critical", "summary": "Queue is critically delayed.",
+    }])
+
+    incident = await collection.find_one({"_id": "cas-race-queue-backlog"})
+    assert incident["status"] == "acknowledged"
+    assert incident["version"] == 3
+    assert incident["severity"] == "critical"
+    assert [event["action"] for event in incident["history"]] == [
+        "firing", "acknowledged", "alert_updated",
+    ]
+
+
 class FakeMongoSession:
     async def __aenter__(self):
         return self
