@@ -291,9 +291,9 @@ def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
         cursor["child"] = child
         cursor = child
 
-    # JSON serialization reaches its recursion guard before producing a byte
-    # string; malformed-depth input must still fail before approval or dispatch.
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    # Deeply nested input must fail closed regardless of which serialization
+    # guard rejects it (recursion or the encoded argument-size limit).
+    with pytest.raises(GovernedToolError):
         registry.execute("store_payload", {"payload": nested})
 
     assert calls == []
