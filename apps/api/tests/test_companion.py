@@ -1492,3 +1492,12 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("ttl_seconds", [True, False, 0, -1, 3601, 10**100])
+def test_companion_apply_challenge_rejects_unbounded_ttl(tmp_path, ttl_seconds):
+    with pytest.raises(ValueError, match="between 1 and 3600 seconds"):
+        ApplyChallengeManager(
+            ttl_seconds=ttl_seconds,
+            path=tmp_path / "apply-challenges.sqlite3",
+        )
