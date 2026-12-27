@@ -174,6 +174,77 @@ async def test_incident_store_rejects_stale_versions_invalid_transitions_and_unk
         )
 
 
+@pytest.mark.asyncio
+async def test_alert_metadata_changes_use_compare_and_set_version_and_history():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    base_alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "versioned-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([base_alert])
+    await store.record_alerts([{**base_alert, "severity": "critical", "summary": "Queue is critically delayed."}])
+    incident = await collection.find_one({"_id": "versioned-queue-backlog"})
+    assert incident["version"] == 2
+    assert incident["severity"] == "critical"
+    assert incident["history"][-1]["action"] == "alert_updated"
+    assert incident["history"][-1]["version"] == 2
+
+    # Repeated observations with unchanged metadata refresh last_seen_at without
+    # invalidating an operator's optimistic-concurrency version.
+    await store.record_alerts([{**base_alert, "severity": "critical", "summary": "Queue is critically delayed."}])
+    unchanged = await collection.find_one({"_id": "versioned-queue-backlog"})
+    assert unchanged["version"] == 2
+    assert len(unchanged["history"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_alert_observation_retries_after_concurrent_operator_transition():
+    class RacingIncidentCollection(IncidentCollection):
+        def __init__(self):
+            super().__init__()
+            self.race_once = True
+
+        async def update_one(self, query, update, session=None):
+            if self.race_once and query.get("status") == "firing":
+                self.race_once = False
+                current = self.documents[query["_id"]]
+                # Simulate an operator winning the CAS between the observer's
+                # read and write. The observer must re-read and preserve state.
+                current["status"] = "acknowledged"
+                current["version"] += 1
+                current["history"].append({
+                    "action": "acknowledged", "actor": "operator-1",
+                    "at": current["updated_at"], "version": current["version"],
+                })
+            return await super().update_one(query, update, session=session)
+
+    collection = RacingIncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "cas-race-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([alert])
+    await store.record_alerts([{
+        **alert, "severity": "critical", "summary": "Queue is critically delayed.",
+    }])
+
+    incident = await collection.find_one({"_id": "cas-race-queue-backlog"})
+    assert incident["status"] == "acknowledged"
+    assert incident["version"] == 3
+    assert incident["severity"] == "critical"
+    assert [event["action"] for event in incident["history"]] == [
+        "opened", "acknowledged", "alert_updated",
+    ]
+
+
 class FakeMongoSession:
     async def __aenter__(self):
         return self
@@ -295,3 +366,30 @@ async def test_incident_store_redacts_secrets_and_normalizes_control_characters(
     assert "[REDACTED]" in incident["summary"]
     assert "\x00" not in incident["summary"]
     assert "\n" not in incident["summary"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [True, False, 0, 201, 1.5, "10"])
+async def test_incident_list_rejects_non_integer_or_out_of_range_limits(limit):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="page size"):
+        await store.list_incidents(limit=limit)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_resolved", [None, 0, 1, "false", []])
+async def test_incident_list_requires_boolean_resolved_filter(include_resolved):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="filter"):
+        await store.list_incidents(include_resolved=include_resolved)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", [None, [], {}, 1])
+async def test_incident_transition_rejects_non_string_action_without_type_error(action):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="action"):
+        await store.transition(
+            incident_id="missing-incident", action=action,
+            actor="operator-1", expected_version=1,
+        )

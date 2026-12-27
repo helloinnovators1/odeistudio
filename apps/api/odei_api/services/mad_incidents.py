@@ -95,40 +95,93 @@ class MongoMadIncidentStore:
                     await self.collection.insert_one(document, **session_options)
                 except Exception as exc:
                     # Inside a transaction, duplicate-key errors abort the transaction.
-                    # Propagate them so the transaction is retried or aborted safely.
+                    # Outside a transaction, another worker may have inserted the
+                    # incident; fall through to the bounded compare-and-set retry.
                     if session is not None or type(exc).__name__ != "DuplicateKeyError":
                         raise
-                continue
+                else:
+                    continue
 
-            if existing.get("status") == "resolved":
-                await self.collection.update_one(
-                    {"_id": incident_id, "version": existing.get("version"), "status": "resolved"},
-                    {
-                        "$set": {
-                            "severity": severity, "summary": summary, "runbook": runbook,
-                            "status": "firing", "assignee": None,
-                            "last_seen_at": now, "updated_at": now,
-                        },
-                        "$inc": {"version": 1},
-                        "$push": {"history": {"$each": [{
-                            "action": "reopened", "actor": "system", "at": now,
-                            "version": int(existing.get("version", 0)) + 1,
-                        }], "$slice": -200}},
-                    },
-                    **session_options,
+            # Alert observations can race operator transitions and other workers.
+            # Re-read and compare-and-set the version; never silently drop a
+            # reopen/update when another writer wins the race.
+            for attempt in range(3):
+                current = await self.collection.find_one(
+                    {"_id": incident_id}, **session_options,
                 )
-            else:
-                await self.collection.update_one(
-                    {"_id": incident_id, "status": {"$ne": "resolved"}},
-                    {"$set": {
+                if current is None:
+                    if attempt < 2:
+                        continue
+                    raise MadIncidentConflict("Incident changed during alert ingestion")
+
+                current_version = current.get("version")
+                current_status = current.get("status")
+                if (
+                    not isinstance(current_version, int)
+                    or isinstance(current_version, bool)
+                    or current_version < 1
+                    or current_status not in {"firing", "acknowledged", "resolved"}
+                ):
+                    raise MadIncidentValidationError("Stored incident state is invalid")
+
+                metadata_changed = any(
+                    current.get(key) != value
+                    for key, value in (
+                        ("severity", severity), ("summary", summary), ("runbook", runbook),
+                    )
+                )
+                if current_status == "resolved":
+                    next_version = current_version + 1
+                    result = await self.collection.update_one(
+                        {
+                            "_id": incident_id, "version": current_version,
+                            "status": "resolved",
+                        },
+                        {
+                            "$set": {
+                                "severity": severity, "summary": summary, "runbook": runbook,
+                                "status": "firing", "assignee": None,
+                                "last_seen_at": now, "updated_at": now,
+                            },
+                            "$inc": {"version": 1},
+                            "$push": {"history": {"$each": [{
+                                "action": "reopened", "actor": "system", "at": now,
+                                "version": next_version,
+                            }], "$slice": -200}},
+                        },
+                        **session_options,
+                    )
+                else:
+                    updates: dict[str, Any] = {
                         "severity": severity, "summary": summary, "runbook": runbook,
                         "last_seen_at": now,
-                    }},
-                    **session_options,
-                )
+                    }
+                    if metadata_changed:
+                        updates["updated_at"] = now
+                    update: dict[str, Any] = {"$set": updates}
+                    if metadata_changed:
+                        update["$inc"] = {"version": 1}
+                        update["$push"] = {"history": {"$each": [{
+                            "action": "alert_updated", "actor": "system", "at": now,
+                            "version": current_version + 1,
+                        }], "$slice": -200}}
+                    result = await self.collection.update_one(
+                        {
+                            "_id": incident_id, "version": current_version,
+                            "status": current_status,
+                        },
+                        update,
+                        **session_options,
+                    )
+                if result.modified_count == 1:
+                    break
+            else:
+                raise MadIncidentConflict("Incident changed during alert ingestion")
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 200:
+        if type(include_resolved) is not bool:
+            raise MadIncidentValidationError("Resolved-incident filter is invalid")
+        if type(limit) is not int or not 1 <= limit <= 200:
             raise MadIncidentValidationError("Incident page size is invalid")
         query = {} if include_resolved else {"status": {"$ne": "resolved"}}
         cursor = self.collection.find(query).sort("updated_at", DESCENDING).limit(limit)
@@ -141,7 +194,7 @@ class MongoMadIncidentStore:
     ) -> dict[str, Any]:
         if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
             raise MadIncidentValidationError("Incident ID is invalid")
-        if action not in _ACTIONS:
+        if not isinstance(action, str) or action not in _ACTIONS:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
