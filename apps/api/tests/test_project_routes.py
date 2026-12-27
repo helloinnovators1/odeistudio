@@ -207,6 +207,54 @@ def test_project_create_list_and_membership_lifecycle():
             setattr(app.state, key, value)
 
 
+def test_project_membership_rejects_noncanonical_identity_issuers_before_database_access():
+    previous = {
+        key: getattr(app.state, key, None)
+        for key in ("mongo_database", "mongo_client", "audit_event_store")
+    }
+    database, audit = Database(), Audit()
+    app.state.mongo_database = database
+    app.state.mongo_client = MongoClient()
+    app.state.audit_event_store = audit
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject="owner", issuer="https://identity.example/",
+    )
+    try:
+        project_id = "project-test"
+        database["projects"].rows.append({
+            "organization_id": "org-1", "project_id": project_id,
+            "name": "Project", "description": "", "status": "active",
+            "owner_issuer": "https://identity.example/", "owner_subject": "owner",
+            "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        })
+        client = TestClient(app)
+        for issuer in (
+            "https://user:pass@identity.example/",
+            "https://identity.example/?tenant=other",
+            "https://identity.example/#fragment",
+            "https://identity.example:invalid/",
+            " https://identity.example/",
+            "http://identity.example/",
+        ):
+            response = client.put(
+                f"/api/v1/organizations/org-1/projects/{project_id}/members",
+                json={"identity_issuer": issuer, "identity_subject": "member"},
+            )
+            assert response.status_code == 422, (issuer, response.text)
+            assert response.json()["detail"]["code"] == "INVALID_MEMBER_IDENTITY"
+        padded_subject = client.put(
+            f"/api/v1/organizations/org-1/projects/{project_id}/members",
+            json={"identity_issuer": "https://identity.example/", "identity_subject": " member "},
+        )
+        assert padded_subject.status_code == 422
+        assert database["project_memberships"].rows == []
+    finally:
+        app.dependency_overrides.pop(get_current_principal, None)
+        for key, value in previous.items():
+            setattr(app.state, key, value)
+
+
 def test_project_membership_target_must_be_active_org_member():
     previous = {
         key: getattr(app.state, key, None)
