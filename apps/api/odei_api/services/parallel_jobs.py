@@ -196,8 +196,8 @@ class MongoParallelJobStore:
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> ParallelJob | None:
         worker_id = _identifier(worker_id, "worker_id")
-        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
-            raise ValueError("lease_seconds must be between 5 and 600")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be an integer between 5 and 600")
         now = datetime.now(timezone.utc)
         # Expired leases are requeued or terminally failed before a fresh claim.
         expired = await self._jobs.find({
@@ -290,8 +290,8 @@ class MongoParallelJobStore:
         self, *, organization_id: str, job_id: str, worker_id: str,
         lease_token: str, lease_seconds: int = 60,
     ) -> None:
-        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
-            raise ValueError("lease_seconds must be between 5 and 600")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be an integer between 5 and 600")
         now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
