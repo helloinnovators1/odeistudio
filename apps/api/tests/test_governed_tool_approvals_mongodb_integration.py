@@ -214,16 +214,15 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         await client.close()
 
 
-def test_approval_store_rejects_malformed_invocation_and_expiry_before_database_use():
+@pytest.mark.asyncio
+async def test_approval_store_rejects_malformed_invocation_and_expiry_before_database_use():
     class NeverUsed:
         def start_session(self):
             raise AssertionError("invalid input must fail before database access")
 
     store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
     with pytest.raises(ValueError, match="tool_name"):
-        import asyncio
-
-        asyncio.run(store.create_pending(
+        await store.create_pending(
             organization_id="org", project_id="project",
             conversation_id="conversation", run_id="run",
             tool_name="Not_A_Tool", tool_call_id="call",
@@ -232,11 +231,9 @@ def test_approval_store_rejects_malformed_invocation_and_expiry_before_database_
             requester_subject="requester",
             approved_by_issuer="https://identity.example.test/",
             approved_by_subject="approver",
-        ))
+        )
     with pytest.raises(ValueError, match="expiry"):
-        import asyncio
-
-        asyncio.run(store.create_pending(
+        await store.create_pending(
             organization_id="org", project_id="project",
             conversation_id="conversation", run_id="run",
             tool_name="execution_run", tool_call_id="call",
@@ -246,4 +243,4 @@ def test_approval_store_rejects_malformed_invocation_and_expiry_before_database_
             approved_by_issuer="https://identity.example.test/",
             approved_by_subject="approver",
             expires_in_seconds=True,
-        ))
+        )
