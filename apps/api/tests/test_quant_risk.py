@@ -15,7 +15,7 @@ def _inputs(**overrides):
             buying_power="500",
             signed_position_notional="100",
             gross_exposure_notional="100",
-            daily_realized_pnl="0",
+            daily_net_pnl="0",
         ),
         "market": MarketSnapshot(bid="99.9", ask="100.1", observed_at="999"),
         "limits": RiskLimits(
@@ -87,14 +87,14 @@ def test_pretrade_risk_rejects_leverage_and_insufficient_buying_power():
         portfolio=PortfolioSnapshot(
             equity="100", buying_power="500",
             signed_position_notional="100", gross_exposure_notional="100",
-            daily_realized_pnl="0",
+            daily_net_pnl="0",
         ),
     ))
     buying_power = evaluate_pretrade_risk(**_inputs(
         portfolio=PortfolioSnapshot(
             equity="1000", buying_power="100",
             signed_position_notional="100", gross_exposure_notional="100",
-            daily_realized_pnl="0",
+            daily_net_pnl="0",
         ),
     ))
     assert "gross_leverage_exceeds_limit" in leverage.reasons
@@ -106,7 +106,7 @@ def test_pretrade_risk_rejects_daily_loss_limit():
         portfolio=PortfolioSnapshot(
             equity="1000", buying_power="500",
             signed_position_notional="100", gross_exposure_notional="100",
-            daily_realized_pnl="-100",
+            daily_net_pnl="-100",
         ),
     ))
     assert "daily_loss_limit_reached" in decision.reasons
@@ -143,7 +143,7 @@ def test_pretrade_risk_rejects_inconsistent_portfolio_snapshot():
         portfolio=PortfolioSnapshot(
             equity="1000", buying_power="500",
             signed_position_notional="200", gross_exposure_notional="100",
-            daily_realized_pnl="0",
+            daily_net_pnl="0",
         ),
     ))
     assert "portfolio_exposure_snapshot_inconsistent" in decision.reasons
