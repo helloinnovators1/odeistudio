@@ -459,10 +459,6 @@ def create_companion_app(
         require_selected_workspace(workspace_id)
         if patch_approval_issuer is None or patch_approval_public_keys is None:
             raise HTTPException(status_code=503, detail="Signed patch application is not configured")
-        if not apply_challenges.consume(
-            payload.companion_challenge, workspace_id, session_token
-        ):
-            raise HTTPException(status_code=401, detail="Companion apply challenge is invalid, expired or already used")
         file_items = [item.model_dump() for item in payload.files]
         try:
             verify_patch_apply_capability(
@@ -484,6 +480,12 @@ def create_companion_app(
             raise HTTPException(status_code=409, detail="Patch approval capability has expired or was already used") from exc
         except PatchApprovalError as exc:
             raise HTTPException(status_code=403, detail="Patch approval capability is invalid") from exc
+        # Verify the signed authorization before consuming the session challenge.
+        # Invalid credentials must not let a paired client burn a valid challenge.
+        if not apply_challenges.consume(
+            payload.companion_challenge, workspace_id, session_token
+        ):
+            raise HTTPException(status_code=401, detail="Companion apply challenge is invalid, expired or already used")
         try:
             applied = await run_in_threadpool(
                 registry.apply_patch_batch, workspace_id, file_items
