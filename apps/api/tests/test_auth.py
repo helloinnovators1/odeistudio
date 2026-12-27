@@ -353,6 +353,11 @@ async def test_membership_lookup_rejects_noncanonical_organization_id_before_dat
         (" user-123 ", "https://identity.example.test/"),
         ("user-123", "http://identity.example.test/"),
         ("user-123", " "),
+        ("user-123", "https://user:pass@identity.example.test/"),
+        ("user-123", "https://identity.example.test/?tenant=other"),
+        ("user-123", "https://identity.example.test/#fragment"),
+        ("user-123", "https://identity.example.test:invalid/"),
+        ("user-123", " https://identity.example.test/"),
     ],
 )
 @pytest.mark.asyncio
