@@ -309,3 +309,51 @@ async def test_worker_cancels_inflight_provider_operation_on_transient_heartbeat
         )
 
     assert cancelled.is_set()
+
+
+def test_worker_rejects_namecheap_registrar_adapter_as_deployment_provider():
+    class NamecheapRegistrarAdapter(FakeProvider):
+        provider_id = "namecheap"
+        provider_kind = "domain_registrar_dns"
+        capabilities = ["dns_host_records"]
+
+    with pytest.raises(ValueError, match="capabilities exceed its deployment domain"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("namecheap")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"namecheap": NamecheapRegistrarAdapter()},
+            worker_id="worker-namecheap-domain-only",
+        )
+
+
+def test_worker_rejects_known_provider_kind_or_capability_mismatch():
+    class MisclassifiedVercelAdapter(FakeProvider):
+        provider_id = "vercel"
+        provider_kind = "domain_registrar_dns"
+        capabilities = ["deployments"]
+
+    with pytest.raises(ValueError, match="capabilities exceed its deployment domain"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("vercel")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"vercel": MisclassifiedVercelAdapter()},
+            worker_id="worker-misclassified-vercel",
+        )
+
+
+def test_worker_accepts_catalogued_vercel_deployment_contract():
+    class VercelDeploymentAdapter(FakeProvider):
+        provider_id = "vercel"
+        provider_kind = "deployment_platform"
+        capabilities = ["deployments", "deployment_status"]
+
+    worker = MacDeploymentWorker(
+        store=FakeStore(attempt("vercel")),
+        environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(),
+        providers={"vercel": VercelDeploymentAdapter()},
+        worker_id="worker-vercel-contract",
+    )
+    assert "vercel" in worker.providers
