@@ -144,10 +144,18 @@ class MacDeploymentWorker:
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
-        attempt_id = str(attempt.get("_id", ""))
-        environment = str(attempt.get("environment", ""))
-        provider_name = str(attempt.get("provider", ""))
+        attempt_id = attempt.get("_id")
+        environment = attempt.get("environment")
+        provider_name = attempt.get("provider")
         revision_number = attempt.get("revision")
+        if (
+            not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", attempt_id)
+            or environment not in {"development", "staging", "production"}
+            or not isinstance(provider_name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
+        ):
+            raise MacDeploymentConflict("Claimed deployment identity is invalid")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
         adapter = self.providers.get(provider_name)
@@ -164,7 +172,20 @@ class MacDeploymentWorker:
                 raise ValueError("Provider adapter surface is not declared by its manifest")
 
             deployment_id = attempt.get("provider_deployment_id")
+            if deployment_id is not None and (
+                not isinstance(deployment_id, str)
+                or not 1 <= len(deployment_id) <= 200
+                or any(ord(character) < 32 or ord(character) == 127 for character in deployment_id)
+            ):
+                raise ValueError("Persisted provider deployment identifier is invalid")
             if deployment_id is None:
+                idempotency_key = attempt.get("idempotency_key")
+                if (
+                    not isinstance(idempotency_key, str)
+                    or not 1 <= len(idempotency_key) <= 200
+                    or any(ord(character) < 32 or ord(character) == 127 for character in idempotency_key)
+                ):
+                    raise ValueError("Deployment idempotency key is invalid")
                 capabilities.authorize(
                     surface=surface, operation="deploy", environment=environment,
                     approval_granted=attempt.get("production_approval_granted") is True,
@@ -189,7 +210,7 @@ class MacDeploymentWorker:
                     self._with_heartbeat(
                         adapter.deploy(
                             config, environment=environment,
-                            idempotency_key=str(attempt.get("idempotency_key", "")),
+                            idempotency_key=idempotency_key,
                         ),
                         attempt_id=attempt_id,
                     ),
