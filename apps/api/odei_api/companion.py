@@ -154,9 +154,14 @@ class ApplyPatchRequest(BaseModel):
             elif item.operation == "update":
                 if not base_hash_valid or not result_hash_valid or item.content is None:
                     raise ValueError("Update operations require base and result hashes and text content")
-            elif item.operation == "delete":
-                if not base_hash_valid or item.result_sha256 is not None or item.content is not None:
-                    raise ValueError("Delete operations require a base hash and no result hash or content")
+            elif item.operation == "delete" and (
+                not base_hash_valid
+                or item.result_sha256 is not None
+                or item.content is not None
+            ):
+                raise ValueError(
+                    "Delete operations require a base hash and no result hash or content"
+                )
 
             if item.content is not None:
                 if "\x00" in item.content:
