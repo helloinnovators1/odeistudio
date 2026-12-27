@@ -99,6 +99,29 @@ def test_replacement_preserves_inflight_state_until_venue_ack():
     assert acknowledged.filled_quantity == 2
 
 
+def test_fill_during_unresolved_reconciliation_does_not_clear_the_gate():
+    order = _apply(_order(), "risk_approved", "risk-1")
+    order = _apply(order, "submission_started", "submit-1")
+    order = _apply(order, "submission_unknown", "timeout-1")
+    order = _apply(order, "reconciliation_required", "mismatch-1")
+    fill = _apply(order, "fill", "late-fill-1", "2")
+    assert fill.state == OrderState.RECONCILIATION_REQUIRED
+    assert fill.filled_quantity == 2
+    reconciled = _apply(fill, "reconciled_open", "venue-open-1")
+    assert reconciled.state == OrderState.PARTIALLY_FILLED
+
+
+def test_order_lifecycle_rejects_inconsistent_terminal_fill_state():
+    with pytest.raises(OrderTransitionError, match="full order quantity"):
+        OrderLifecycle(
+            order_id="order-1",
+            client_order_id="client-order-1",
+            quantity="10",
+            state=OrderState.FILLED,
+            filled_quantity="0",
+        )
+
+
 def test_reconciliation_required_can_be_resolved_as_cancelled():
     order = _apply(_order(), "risk_approved", "risk-1")
     order = _apply(order, "submission_started", "submit-1")
