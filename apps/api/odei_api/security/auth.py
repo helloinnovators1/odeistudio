@@ -149,7 +149,12 @@ def verify_access_token(
     client_id = claims.get("client_id")
     token_id = claims.get("jti")
     scope_claim = claims.get("scope", "")
-    if not isinstance(subject, str) or not subject.strip():
+    if (
+        not isinstance(subject, str)
+        or not subject.strip()
+        or subject != subject.strip()
+        or len(subject) > 256
+    ):
         raise jwt.InvalidTokenError("Token subject is invalid")
     if not isinstance(client_id, str) or not client_id.strip():
         raise jwt.InvalidTokenError("Token client_id is invalid")
