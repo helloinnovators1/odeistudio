@@ -312,34 +312,40 @@ class MongoGovernedToolApprovalStore:
             return None
 
         now = datetime.now(timezone.utc)
-        async with self._client.start_session() as session, await session.start_transaction():
-            await fence_project_write(
-                self._projects, organization_id=organization_id,
-                project_id=project_id, session=session, allow_deleting=True,
-            )
-            return await self._approvals.find_one_and_update(
-                {
-                    "_id": approval_id,
-                    "organization_id": organization_id,
-                    "project_id": project_id,
-                    "status": "dispatching",
-                    "dispatch_token_sha256": hashlib.sha256(dispatch_token.encode("ascii")).hexdigest(),
-                    "dispatch_lease_expires_at": {"$gt": now},
-                },
-                {
-                    "$set": {
-                        "status": status,
-                        "dispatch_token_sha256": None,
-                        "finished_at": now,
-                        "dispatch_lease_expires_at": None,
-                        "result_summary": result_summary,
-                        "failure_code": failure_code,
+        async with self._client.start_session() as session:
+            async def finish(active_session: Any) -> dict[str, Any] | None:
+                await fence_project_write(
+                    self._projects, organization_id=organization_id,
+                    project_id=project_id, session=active_session,
+                    allow_deleting=True,
+                )
+                return await self._approvals.find_one_and_update(
+                    {
+                        "_id": approval_id,
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "status": "dispatching",
+                        "dispatch_token_sha256": hashlib.sha256(
+                            dispatch_token.encode("ascii")
+                        ).hexdigest(),
+                        "dispatch_lease_expires_at": {"$gt": now},
                     },
-                    "$inc": {"version": 1},
-                },
-                return_document=ReturnDocument.AFTER,
-                session=session,
-            )
+                    {
+                        "$set": {
+                            "status": status,
+                            "dispatch_token_sha256": None,
+                            "finished_at": now,
+                            "dispatch_lease_expires_at": None,
+                            "result_summary": result_summary,
+                            "failure_code": failure_code,
+                        },
+                        "$inc": {"version": 1},
+                    },
+                    return_document=ReturnDocument.AFTER,
+                    session=active_session,
+                )
+
+            return await session.with_transaction(finish)
 
     async def recover_expired_dispatches(self, *, limit: int = 100) -> int:
         """Mark abandoned dispatch leases uncertain; never retry possible side effects."""
@@ -353,37 +359,40 @@ class MongoGovernedToolApprovalStore:
         stale = await cursor.to_list(length=limit)
         recovered = 0
         for item in stale:
-            async with self._client.start_session() as session, await session.start_transaction():
-                await fence_project_write(
-                    self._projects,
-                    organization_id=item["organization_id"],
-                    project_id=item["project_id"],
-                    session=session,
-                    allow_deleting=True,
-                )
-                result = await self._approvals.update_one(
-                    {
-                        "_id": item["_id"],
-                        "organization_id": item["organization_id"],
-                        "project_id": item["project_id"],
-                        "status": "dispatching",
-                        "version": item["version"],
-                        "dispatch_lease_expires_at": {"$lte": now},
-                    },
-                    {
-                        "$set": {
-                            "status": "uncertain",
-                            "finished_at": now,
-                            "dispatch_lease_expires_at": None,
-                            "dispatch_token": None,
-                            "failure_code": "DISPATCH_LEASE_EXPIRED",
-                            "result_summary": (
-                                "Dispatch lease expired; external side-effect outcome requires reconciliation"
-                            ),
+            async with self._client.start_session() as session:
+                async def recover(active_session: Any) -> int:
+                    await fence_project_write(
+                        self._projects,
+                        organization_id=item["organization_id"],
+                        project_id=item["project_id"],
+                        session=active_session,
+                        allow_deleting=True,
+                    )
+                    result = await self._approvals.update_one(
+                        {
+                            "_id": item["_id"],
+                            "organization_id": item["organization_id"],
+                            "project_id": item["project_id"],
+                            "status": "dispatching",
+                            "version": item["version"],
+                            "dispatch_lease_expires_at": {"$lte": now},
                         },
-                        "$inc": {"version": 1},
-                    },
-                    session=session,
-                )
-                recovered += result.modified_count
+                        {
+                            "$set": {
+                                "status": "uncertain",
+                                "finished_at": now,
+                                "dispatch_lease_expires_at": None,
+                                "dispatch_token_sha256": None,
+                                "failure_code": "DISPATCH_LEASE_EXPIRED",
+                                "result_summary": (
+                                    "Dispatch lease expired; external side-effect outcome requires reconciliation"
+                                ),
+                            },
+                            "$inc": {"version": 1},
+                        },
+                        session=active_session,
+                    )
+                    return result.modified_count
+
+                recovered += await session.with_transaction(recover)
         return recovered
