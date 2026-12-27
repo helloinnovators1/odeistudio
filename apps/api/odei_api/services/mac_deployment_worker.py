@@ -10,11 +10,11 @@ import re
 from collections.abc import Awaitable, Mapping
 from typing import Any, Protocol
 
-from odei_api.services.mac_provider_readiness import provider_catalog
 from odei_api.services.mac_deployments import (
     MacDeploymentConflict,
     MongoMacDeploymentStore,
 )
+from odei_api.services.mac_provider_readiness import provider_catalog
 
 _SECRET_KEY = re.compile(
     r"(?:secret|password|passwd|token|api[_-]?key|access[_-]?key|private[_-]?key|"
