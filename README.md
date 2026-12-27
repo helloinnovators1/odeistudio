@@ -19,11 +19,11 @@ Provider operations must use supported APIs and permission scopes. The MAC must 
 
 ## Current status
 
-**Audit: OPEN. Production: NO-GO.** Status snapshot: 2026-11-29. Whole-product logical module inventory: **30 total — 4 built foundations, 23 partial/in progress, 3 planned/not built**. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point, not current main. See [canonical module catalog](docs/MODULE_CATALOG.md) and [current implementation status](docs/IMPLEMENTATION_STATUS.md).
+**Audit: OPEN. Production: NO-GO.** The README's previous 2026-11-29 module snapshot is stale and must not be used as a current completion claim. A proposed reconciliation of the protected-main inventory is being reviewed in [PR #450](https://github.com/helloinnovators1/odeistudio/pull/450); its 4 foundational / 24 partial / 2 planned classification is branch-local until merged. The [canonical module catalog](docs/MODULE_CATALOG.md), [implementation status](docs/IMPLEMENTATION_STATUS.md), and [PR/branch reconciliation](docs/PR_RECONCILIATION_2026-12-03.md) also contain dated snapshots and must be read with their dates and merge boundaries in mind.
 
-The mainline contains foundational NEXUS, companion, workspace, execution, MAC and MAD features. Partial foundations are not complete modules and do not imply production readiness. PR #136 is merged and adds MAC-governed synthetic demo fixture lifecycle controls. MAC controls ON/OFF, hide/unhide, seed/refresh and remove through the dedicated MAC Console modal from the workbench View menu and Workspace Settings. Complete filtering/labeling across product modules and autonomous cross-module demo journeys remain unfinished. PR #137 is merged and adds an audited read-only fixture preview for MAC testing; PR #138 desktop IPC hardening is merged. PR #139 repository/snapshot lifecycle cleanup is merged; project-index deletion, workspace snapshot retention and fenced store lifecycle foundations are implemented, with production acceptance still open.
+Open draft PRs represent proposed changes, not merged capabilities. Passing CI validates only the exact commit tested; it does not establish production readiness. In particular, NEXUS has authenticated chat, streaming, task and execution foundations, but the complete governed autonomous coding loop, durable approval-to-dispatch integration, restart-safe recovery, test/repair verification and production acceptance are not established. Repository intelligence, Companion multi-file recovery, MAC/MAD operations, tenant-wide integration, browser QA and desktop distribution also retain acceptance work.
 
-Production acceptance is still blocked by verified ODID setup, production MongoDB and secrets, credential rotation, hardened worker fleet, provider adapters, staging/rollback/restore drills, authenticated browser E2E/accessibility, physical target-device acceptance, monitoring/incident operations and branch protection/independent review. Do not treat historical deployment-status snapshots as current. See [production readiness](docs/PRODUCTION_READINESS.md).
+Production acceptance remains blocked by verified ODID setup, production MongoDB and secrets, credential rotation, hardened worker fleet, provider adapters, staging/rollback/restore drills, authenticated browser E2E/accessibility, physical target-device acceptance, monitoring/incident operations and branch protection/independent review. Do not treat historical deployment-status snapshots as current. See [production readiness](docs/PRODUCTION_READINESS.md).
 
 ## Desktop distribution
 
@@ -32,6 +32,7 @@ The Electron desktop host is being prepared for independently downloadable Windo
 Current planned artifacts are Windows x64 NSIS, macOS x64/arm64 DMG and Linux x64 AppImage packages, with SHA-256 manifests. Releases are created as drafts for maintainer review. Production signing/notarization, Windows 10 build 18362 device acceptance, install/update journeys, PWA and Android packages remain separate acceptance items. See [desktop distribution and release gates](docs/DESKTOP_DISTRIBUTION.md).
 
 ## Security
+
 A database credential was exposed in project setup material. Assume it is compromised and rotate it immediately in MongoDB Atlas. Never commit secrets. Store secret values in a managed secret store and use server-only environment variables for runtime injection.
 
 ## Roadmap
@@ -46,10 +47,9 @@ A database credential was exposed in project setup material. Assume it is compro
 
 ## Documentation
 
-Start with [`docs/INDEX.md`](docs/INDEX.md) for the complete documentation map and [`docs/ECOSYSTEM.md`](docs/ECOSYSTEM.md) for the full product ecosystem. The audited upstream ecosystem specifications and historical remediation documents are preserved in [`docs/upstream/INDEX.md`](docs/upstream/INDEX.md); a complete 68-file source-document mirror is indexed in [`docs/upstream/MIRROR_INDEX.md`](docs/upstream/MIRROR_INDEX.md). Current migration decisions are in [`docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md`](docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md).
+Start with [docs/INDEX.md](docs/INDEX.md) for the complete documentation map and [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) for the full product ecosystem. The audited upstream ecosystem specifications and historical remediation documents are preserved in [docs/upstream/INDEX.md](docs/upstream/INDEX.md); a complete 68-file source-document mirror is indexed in [docs/upstream/MIRROR_INDEX.md](docs/upstream/MIRROR_INDEX.md). Current migration decisions are in [docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md](docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md).
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for implementation status. The checked-in [deployment artifacts and provider setup](docs/DEPLOYMENT_ARTIFACTS.md) describe the Vercel web build, API container and remaining provider acceptance gates. Documentation describes intended behavior; it does not imply that a feature is already implemented or operational.
-
+See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation status. The checked-in [deployment artifacts and provider setup](docs/DEPLOYMENT_ARTIFACTS.md) describe the Vercel web build, API container and remaining provider acceptance gates. Documentation describes intended behavior; it does not imply that a feature is already implemented or operational.
 
 ## API local development
 
