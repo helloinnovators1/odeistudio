@@ -70,6 +70,22 @@ def test_verify_access_token_rejects_wrong_issuer_or_audience(issuer, audience):
         verify_access_token(token, jwks=jwks, issuer=issuer, audience=audience)
 
 
+@pytest.mark.parametrize("subject", [" user-123", "user-123 ", "x" * 257])
+def test_verify_access_token_rejects_noncanonical_subject(subject):
+    private_key, jwks, _, payload = make_signing_material()
+    payload["sub"] = subject
+    token = jwt.encode(
+        payload, private_key, algorithm="RS256",
+        headers={"kid": "key-1", "typ": "at+jwt"},
+    )
+    with pytest.raises(jwt.InvalidTokenError, match="subject is invalid"):
+        verify_access_token(
+            token, jwks=jwks,
+            issuer="https://identity.example.test/",
+            audience="odei-studio-api",
+        )
+
+
 def test_verify_access_token_rejects_expired_token():
     private_key, jwks, _, payload = make_signing_material()
     payload["exp"] = datetime.now(timezone.utc) - timedelta(minutes=1)
@@ -329,3 +345,87 @@ async def test_current_principal_fails_closed_without_allowed_client_ids(monkeyp
         await get_current_principal(SimpleNamespace(), None)
     assert error.value.status_code == 503
     assert error.value.detail["code"] == "AUTH_NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize("organization_id", ["", " ", " org-1 ", None, 42])
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_noncanonical_organization_id_before_database_access(
+    organization_id,
+):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="canonical string"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject="user-123", issuer="https://identity.example.test/"),
+            organization_id=organization_id,
+        )
+    assert collection.query is None
+
+
+@pytest.mark.parametrize(
+    ("subject", "issuer"),
+    [
+        ("", "https://identity.example.test/"),
+        (" user-123 ", "https://identity.example.test/"),
+        ("user-123", "http://identity.example.test/"),
+        ("user-123", " "),
+        ("user-123", "https://user:pass@identity.example.test/"),
+        ("user-123", "https://identity.example.test/?tenant=other"),
+        ("user-123", "https://identity.example.test/#fragment"),
+        ("user-123", "https://identity.example.test:invalid/"),
+        ("user-123", " https://identity.example.test/"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_unverified_principal_identity_before_database_access(
+    subject, issuer
+):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="principal identity"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject=subject, issuer=issuer),
+            organization_id="org-1",
+        )
+    assert collection.query is None
+
+
+
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_non_principal_argument_type():
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(TypeError, match="verified Principal"):
+        await require_organization_membership(
+            collection,
+            principal={"subject": "user-123", "issuer": "https://identity.example.test/"},
+            organization_id="org-1",
+        )
+    assert collection.query is None
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "https://identity.example?",
+        "https://identity.example#",
+        "https://identity%2eexample/",
+        "https://identity.example\\\\attacker.example/",
+        "https://identity.example\\n.evil/",
+        "https://identity.example:99999/",
+        "https://identity.example/\t",
+    ],
+)
+def test_canonical_issuer_url_rejects_ambiguous_authorities_and_suffixes(issuer):
+    from odei_api.security.auth import _is_canonical_https_url
+
+    assert not _is_canonical_https_url(issuer)
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    ["https://identity.example/", "https://identity.example:443/tenant"],
+)
+def test_canonical_issuer_url_accepts_valid_https_issuer(issuer):
+    from odei_api.security.auth import _is_canonical_https_url
+
+    assert _is_canonical_https_url(issuer)
+

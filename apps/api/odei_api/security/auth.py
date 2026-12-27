@@ -34,6 +34,40 @@ class Principal:
     scopes: frozenset[str] = frozenset()
 
 
+def _is_canonical_https_url(value: Any) -> bool:
+    """Accept an HTTPS URL without ambiguous authority or suffix components."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or any(character.isspace() or ord(character) < 32 for character in value)
+        or "\\" in value
+        or "?" in value
+        or "#" in value
+    ):
+        return False
+    try:
+        parsed = urlsplit(value)
+        # Accessing hostname and port forces urllib to validate authority syntax.
+        hostname = parsed.hostname
+        port = parsed.port
+        if hostname is not None:
+            hostname.encode("idna")
+    except (UnicodeError, ValueError):
+        return False
+    return (
+        parsed.scheme == "https"
+        and bool(parsed.netloc)
+        and bool(hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and "%" not in parsed.netloc
+        and (port is None or 1 <= port <= 65535)
+        and parsed.query == ""
+        and parsed.fragment == ""
+    )
+
+
 async def load_jwks(request: Request, jwks_url: str) -> dict[str, Any]:
     """Fetch and cache a bounded JWKS document for the current API process."""
     state = request.app.state
@@ -83,8 +117,8 @@ def verify_access_token(
     audience: str,
 ) -> Principal:
     """Verify signature and mandatory OIDC claims; only RS256 is accepted."""
-    if urlsplit(issuer).scheme != "https" or not urlsplit(issuer).netloc:
-        raise ValueError("Identity issuer must be an HTTPS origin")
+    if not _is_canonical_https_url(issuer):
+        raise ValueError("Identity issuer must be a canonical HTTPS URL")
     if not audience.strip():
         raise ValueError("Identity audience is required")
     header = jwt.get_unverified_header(token)
@@ -128,7 +162,12 @@ def verify_access_token(
     client_id = claims.get("client_id")
     token_id = claims.get("jti")
     scope_claim = claims.get("scope", "")
-    if not isinstance(subject, str) or not subject.strip():
+    if (
+        not isinstance(subject, str)
+        or not subject.strip()
+        or subject != subject.strip()
+        or len(subject) > 256
+    ):
         raise jwt.InvalidTokenError("Token subject is invalid")
     if not isinstance(client_id, str) or not client_id.strip():
         raise jwt.InvalidTokenError("Token client_id is invalid")
@@ -211,8 +250,21 @@ async def require_organization_membership(
     organization_id: str,
 ) -> dict[str, Any]:
     """Resolve membership from server-side storage; never trust client role claims."""
-    if not organization_id.strip():
-        raise ValueError("organization_id is required")
+    if not isinstance(principal, Principal):
+        raise TypeError("principal must be a verified Principal")
+    if (
+        not isinstance(principal.subject, str)
+        or not principal.subject.strip()
+        or principal.subject != principal.subject.strip()
+        or not _is_canonical_https_url(principal.issuer)
+    ):
+        raise ValueError("principal identity must be canonical and verified")
+    if (
+        not isinstance(organization_id, str)
+        or not organization_id.strip()
+        or organization_id != organization_id.strip()
+    ):
+        raise ValueError("organization_id must be a non-empty canonical string")
     membership = await memberships.find_one(
         {
             "organization_id": organization_id,

@@ -188,9 +188,13 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise GovernedToolError("tool arguments exceed the size limit")

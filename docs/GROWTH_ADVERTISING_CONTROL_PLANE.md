@@ -37,6 +37,10 @@ These are two usage modes of the same product, not separate data planes. Interna
 9. Deletion, disconnect and revocation are tenant-scoped, auditable and reconcile provider-side state without deleting another tenant's shared resources.
 10. Internal ODEI campaigns are not a privileged exception. They use the same tenant and governance path.
 
+## Initial API foundation
+
+The first implementation slice adds `apps/api/odei_api/services/growth_tenancy.py` with an immutable `GrowthOrganizationScope`. It can only be constructed from an active server-resolved membership record, produces MongoDB filters that conjoin the organization predicate outside caller-provided logical operators, and rejects cross-organization resource references. Unit tests cover inactive/missing membership, malformed organization identifiers, query composition and cross-tenant references. This is a reusable guard primitive, not a complete Growth API or proof that every existing repository path is tenant-safe; each future Growth store and route must apply it and add end-to-end negative tests.
+
 ## Provider-neutral domain model
 
 Initial logical collections/tables (final names follow existing repository conventions):
