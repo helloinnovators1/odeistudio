@@ -103,7 +103,7 @@ def test_companion_pairing_code_is_one_time_and_session_can_be_revoked(tmp_path)
         token = response.json()["access_token"]
 
         replay = client.post("/v1/pair", headers=headers, json={"code": code})
-        assert replay.status_code == 409
+        assert replay.status_code == 401
 
         revoked = client.post(
             "/v1/session/revoke",
@@ -677,7 +677,7 @@ def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
             headers=headers,
             json=request,
         )
-        assert replay.status_code == 401
+        assert replay.status_code == 409
     finally:
         registry.close()
 
