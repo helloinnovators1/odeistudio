@@ -97,9 +97,16 @@ class MongoMadIncidentStore:
                         raise
                 continue
 
-            if existing.get("status") == "resolved":
+            current_status = existing.get("status")
+            current_version = existing.get("version")
+            if current_status not in {"firing", "acknowledged", "resolved"}:
+                raise MadIncidentValidationError("Stored incident status is invalid")
+            if type(current_version) is not int or current_version < 1:
+                raise MadIncidentValidationError("Stored incident version is invalid")
+
+            if current_status == "resolved":
                 result = await self.collection.update_one(
-                    {"_id": incident_id, "version": existing.get("version"), "status": "resolved"},
+                    {"_id": incident_id, "version": current_version, "status": "resolved"},
                     {
                         "$set": {
                             "severity": severity, "summary": summary, "runbook": runbook,
@@ -109,7 +116,7 @@ class MongoMadIncidentStore:
                         "$inc": {"version": 1},
                         "$push": {"history": {"$each": [{
                             "action": "reopened", "actor": "system", "at": now,
-                            "version": int(existing.get("version", 0)) + 1,
+                            "version": current_version + 1,
                         }], "$slice": -200}},
                     },
                     **session_options,
