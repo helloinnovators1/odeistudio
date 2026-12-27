@@ -4,8 +4,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from datetime import datetime, timezone
-
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunStatus,
