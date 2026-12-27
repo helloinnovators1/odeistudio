@@ -1,4 +1,4 @@
-""""Persisted, concurrency-safe MAD incident lifecycle.
+"""Persisted, concurrency-safe MAD incident lifecycle.
 
 Only aggregate alert metadata is stored. Tenant identifiers, prompts, artifacts,
 command output, hostnames and credentials are deliberately excluded.
@@ -15,7 +15,7 @@ from odei_api.services.secret_redaction import redact_secrets
 
 _INCIDENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
-_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\\.md$")
+_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
 
 
@@ -68,7 +68,7 @@ class MongoMadIncidentStore:
             # Summaries can cross an operator/model-facing boundary. Redact secrets
             # and collapse control characters before persisting or rendering them.
             redacted_summary = redact_secrets(raw_summary)
-            summary = " ".join(re.sub(r"[\\x00-\\x1f\\x7f]+", " ", redacted_summary).split())
+            summary = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", redacted_summary).split())
             if not 1 <= len(summary) <= 500:
                 raise MadIncidentValidationError("Alert summary is invalid")
             if not isinstance(runbook, str) or not _RUNBOOK.fullmatch(runbook) or ".." in runbook:
