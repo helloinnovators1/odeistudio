@@ -195,6 +195,34 @@ async def test_invalid_binding_and_expiry_are_rejected():
     with pytest.raises(ValueError):
         await store.create(**values(expires_in_seconds=True))
 
+@pytest.mark.parametrize(
+    "actor_issuer",
+    [
+        "http://identity.example",
+        "https://",
+        "https:///missing-host",
+        "https://user:password@identity.example",
+        "https://identity.example?tenant=other",
+        "https://identity.example#fragment",
+        "https://identity.example:invalid",
+        "https://identity.example:99999",
+        " https://identity.example",
+        "https://identity.example\\\\attacker.example",
+        "https://identity%2eexample",
+        "https://identity.example\\n.evil",
+    ],
+)
+@pytest.mark.asyncio
+async def test_approval_rejects_malformed_or_noncanonical_issuer_before_persistence(
+    actor_issuer,
+):
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="actor_issuer"):
+        await store.create(**values(actor_issuer=actor_issuer))
+    assert collection.rows == {}
+
+
 @pytest.mark.asyncio
 async def test_concurrent_consumers_cannot_claim_the_same_approval():
     import asyncio
