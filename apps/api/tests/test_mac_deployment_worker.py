@@ -51,6 +51,9 @@ class FakeSecrets:
 
 
 class FakeProvider:
+    provider_id = "aws"
+    supports_idempotency = True
+
     def __init__(self, verified=True):
         self.verified = verified
         self.deployed = None
@@ -222,3 +225,135 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+def test_worker_rejects_provider_adapter_identity_mismatch_before_execution():
+    class MisidentifiedProvider(FakeProvider):
+        provider_id = "vercel"
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": MisidentifiedProvider()},
+            worker_id="worker-invalid-provider",
+        )
+
+
+def test_worker_rejects_adapter_without_explicit_idempotency_guarantee():
+    class NonIdempotentProvider(FakeProvider):
+        supports_idempotency = False
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": NonIdempotentProvider()},
+            worker_id="worker-non-idempotent",
+        )
+
+
+def test_worker_rejects_adapter_without_idempotency_declaration():
+    class UndeclaredProvider:
+        async def deploy(self, config, *, environment, idempotency_key):
+            return "deployment"
+
+        async def verify(self, deployment_id, *, environment):
+            return True
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": UndeclaredProvider()},
+            worker_id="worker-undeclared-idempotency",
+        )
+
+
+@pytest.mark.asyncio
+async def test_worker_cancels_inflight_provider_operation_on_transient_heartbeat_error(monkeypatch):
+    class FailingHeartbeatStore(FakeStore):
+        async def heartbeat(self, **_kwargs):
+            raise OSError("temporary MongoDB failure")
+
+    cancelled = asyncio.Event()
+
+    async def pending_provider_operation():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def operation_wait(tasks, *, timeout):
+        # Ensure the operation has started before simulating lease uncertainty.
+        await asyncio.sleep(0)
+        return set(), set(tasks)
+
+    monkeypatch.setattr(asyncio, "wait", operation_wait)
+    worker = MacDeploymentWorker(
+        store=FailingHeartbeatStore(None),
+        environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(),
+        providers={},
+        worker_id="worker-heartbeat-error",
+        lease_seconds=15,
+    )
+
+    with pytest.raises(OSError):
+        await worker._with_heartbeat(
+            pending_provider_operation(), attempt_id="a" * 32,
+        )
+
+    assert cancelled.is_set()
+
+
+def test_worker_rejects_namecheap_registrar_adapter_as_deployment_provider():
+    class NamecheapRegistrarAdapter(FakeProvider):
+        provider_id = "namecheap"
+        provider_kind = "domain_registrar_dns"
+        capabilities = ("dns_host_records",)
+
+    with pytest.raises(ValueError, match="capabilities exceed its deployment domain"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("namecheap")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"namecheap": NamecheapRegistrarAdapter()},
+            worker_id="worker-namecheap-domain-only",
+        )
+
+
+def test_worker_rejects_known_provider_kind_or_capability_mismatch():
+    class MisclassifiedVercelAdapter(FakeProvider):
+        provider_id = "vercel"
+        provider_kind = "domain_registrar_dns"
+        capabilities = ("deployments",)
+
+    with pytest.raises(ValueError, match="capabilities exceed its deployment domain"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("vercel")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"vercel": MisclassifiedVercelAdapter()},
+            worker_id="worker-misclassified-vercel",
+        )
+
+
+def test_worker_accepts_catalogued_vercel_deployment_contract():
+    class VercelDeploymentAdapter(FakeProvider):
+        provider_id = "vercel"
+        provider_kind = "deployment_platform"
+        capabilities = ("deployments", "deployment_status")
+
+    worker = MacDeploymentWorker(
+        store=FakeStore(attempt("vercel")),
+        environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(),
+        providers={"vercel": VercelDeploymentAdapter()},
+        worker_id="worker-vercel-contract",
+    )
+    assert "vercel" in worker.providers
