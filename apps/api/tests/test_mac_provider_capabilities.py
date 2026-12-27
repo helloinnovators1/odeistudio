@@ -139,3 +139,21 @@ def test_bluehost_hosting_requires_the_cpanel_adapter_surface():
     manifest.authorize(
         surface="shared-hosting", operation="inspect", environment="staging",
     )
+
+
+
+@pytest.mark.parametrize("operation", ["dns-record-upsert", "dns-record-delete"])
+def test_production_dns_mutations_require_explicit_approval(operation):
+    manifest = adapter(
+        provider="namecheap",
+        surfaces=frozenset({"dns"}),
+        operations=frozenset({"inspect", "plan", "verify", operation}),
+    )
+    with pytest.raises(MacProviderCapabilityError, match="explicit approval"):
+        manifest.authorize(
+            surface="dns", operation=operation, environment="production",
+        )
+    manifest.authorize(
+        surface="dns", operation=operation, environment="production",
+        approval_granted=True,
+    )
