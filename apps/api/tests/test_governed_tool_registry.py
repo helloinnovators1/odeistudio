@@ -197,3 +197,26 @@ def test_durable_consumer_is_authoritative_and_rejection_does_not_poison_local_s
     assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
     assert calls == [args]
     assert attempts == ["approval-1", "approval-1"]
+
+
+def test_stateless_runtime_exposes_and_dispatches_only_non_approval_tools():
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    read_schema = {
+        "type": "object",
+        "properties": {"path": {"type": "string"}},
+        "required": ["path"],
+        "additionalProperties": False,
+    }
+    registry.register(ToolDefinition(
+        name="read_project", capability="workspace.read",
+        schema=read_schema, handler=lambda args: calls.append(args) or "read",
+        approval_required=False,
+    ))
+
+    exposed = registry.read_only_schemas()
+    assert [item["name"] for item in exposed] == ["read_project"]
+    assert registry.execute_read_only("read_project", {"path": "README.md"}) == "read"
+    with pytest.raises(GovernedToolError, match="disabled in the stateless agent runtime"):
+        registry.execute_read_only("run_diagnostics", {"profile": "python"})
+    assert calls == [{"path": "README.md"}]
