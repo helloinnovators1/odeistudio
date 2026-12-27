@@ -106,7 +106,11 @@ class MacDeploymentWorker:
                         attempt_id=attempt_id, worker_id=self.worker_id,
                         lease_seconds=self.lease_seconds,
                     )
-                except MacDeploymentConflict:
+                except BaseException:
+                    # A failed heartbeat means this worker cannot prove it still
+                    # owns the deployment lease. Stop the in-flight adapter task
+                    # before propagating the failure; never leave an orphaned
+                    # provider operation running after the worker abandons it.
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
                     raise
