@@ -294,3 +294,17 @@ def test_recursive_tool_arguments_fail_closed_without_handler_or_audit():
     assert calls == []
     assert events == []
 
+
+
+def test_cyclic_tool_arguments_fail_closed_without_handler_or_audit():
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    cyclic = {}
+    cyclic["self"] = cyclic
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry._digest(cyclic)
+    assert events == []
