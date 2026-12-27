@@ -167,10 +167,19 @@ class ApplyPatchRequest(BaseModel):
                     raise ValueError("Patch content must be valid UTF-8 text") from exc
                 if len(encoded) > MAX_FILE_BYTES:
                     raise ValueError("A changed file exceeds the 1 MB limit")
+                if hashlib.sha256(encoded).hexdigest() != item.result_sha256:
+                    raise ValueError("Patch result hash does not match replacement content")
                 total_bytes += len(encoded)
 
-        if len(set(paths)) != len(paths):
+        folded_paths = set(paths)
+        if len(folded_paths) != len(paths):
             raise ValueError("Patch batch contains duplicate paths")
+        for path in folded_paths:
+            if any(
+                path.startswith(other + "/") or other.startswith(path + "/")
+                for other in folded_paths if other != path
+            ):
+                raise ValueError("Patch batch contains file-directory path conflicts")
         if total_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Patch batch exceeds the aggregate content limit")
         return self
