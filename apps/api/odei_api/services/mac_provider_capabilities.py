@@ -15,6 +15,18 @@ _SURFACES = frozenset({
     "frontend", "edge", "dns", "registrar", "shared-hosting",
     "vps", "container", "kubernetes", "database", "object-storage",
 })
+_SURFACE_OPERATIONS = {
+    "frontend": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "edge": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "dns": frozenset({"inspect", "plan", "verify", "dns-record-upsert", "dns-record-delete"}),
+    "registrar": frozenset({"inspect", "plan", "verify"}),
+    "shared-hosting": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "vps": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "container": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "kubernetes": frozenset({"inspect", "plan", "deploy", "verify", "rollback"}),
+    "database": frozenset({"inspect", "plan", "verify", "database-backup"}),
+    "object-storage": frozenset({"inspect", "plan", "verify"}),
+}
 _OPERATIONS = frozenset({
     "inspect", "plan", "deploy", "verify", "rollback", "dns-record-upsert",
     "dns-record-delete", "secret-reference-attach", "database-backup",
@@ -73,9 +85,13 @@ class MacProviderCapabilities:
         approval_granted: bool = False,
     ) -> None:
         """Fail closed unless the exact surface/operation/environment is declared."""
+        if not isinstance(surface, str) or not isinstance(operation, str):
+            raise MacProviderCapabilityError("Provider surface and operation must be strings")
         if surface not in self.surfaces or operation not in self.operations:
             raise MacProviderCapabilityError("Provider capability is not declared")
-        if environment not in {"development", "staging", "production"}:
+        if operation not in _SURFACE_OPERATIONS[surface]:
+            raise MacProviderCapabilityError("Operation is not supported on this provider surface")
+        if not isinstance(environment, str) or environment not in {"development", "staging", "production"}:
             raise MacProviderCapabilityError("Environment is not supported")
         if operation in {"deploy", "rollback", "dns-record-delete", "secret-reference-attach"}:
             if environment == "production" and approval_granted is not True:
