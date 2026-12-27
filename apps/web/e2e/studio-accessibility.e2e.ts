@@ -94,7 +94,8 @@ test("home screen has a coherent heading outline and no duplicate element IDs", 
 
 test("settings dialog contains keyboard focus and restores the opener", async ({ page }) => {
   await page.goto("/");
-  const opener = page.getByRole("button", { name: "Settings", exact: true }).last();
+  await page.locator(".studio-quick-actions button").nth(1).click();
+  const opener = page.getByRole("button", { name: "Open settings" });
   await opener.focus();
   await page.keyboard.press("Enter");
 
