@@ -172,6 +172,24 @@ def _event(run: ExecutionRun, *, event_type: str, version: int,
             "actor_id": actor_id, "type": event_type, "version": version,
             "occurred_at": datetime.now(timezone.utc), **fields}
 
+def _expired_run_query(now: datetime) -> dict[str, Any]:
+    """Select exhausted runs and abandoned cancellations without reviving cancelled work."""
+    expired_active = {
+        "status": {"$in": [
+            ExecutionRunStatus.LEASED.value,
+            ExecutionRunStatus.RUNNING.value,
+            ExecutionRunStatus.COLLECTING.value,
+        ]},
+        "lease_expires_at": {"$lte": now},
+    }
+    exhausted = {"$expr": {"$gte": ["$attempts", "$max_attempts"]}}
+    return {"$or": [
+        {"status": ExecutionRunStatus.QUEUED.value, **exhausted},
+        {**expired_active, **exhausted},
+        {**expired_active, "cancel_requested": True},
+    ]}
+
+
 class MongoExecutionRunStore:
     """MongoDB run queue with transactional events and expiring worker leases."""
     def __init__(
@@ -350,9 +368,10 @@ class MongoExecutionRunStore:
             row = await self._runs.find_one_and_update(
                 {"$or": [
                     {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
+                     "cancel_requested": {"$ne": True},
                      "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
                     {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
-                     "lease_expires_at": {"$lte": now},
+                     "lease_expires_at": {"$lte": now}, "cancel_requested": {"$ne": True},
                      "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
                 ]},
                 {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
@@ -373,17 +392,12 @@ class MongoExecutionRunStore:
 
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
-        """Fail runs whose queue or expired lease exhausted the bounded attempt budget."""
+        """Finalize exhausted runs and abandoned cancellation requests transactionally."""
         _identifier(actor_id, "actor_id")
         if not 1 <= limit <= 500:
             raise ValueError("expiry batch limit is invalid")
         now = datetime.now(timezone.utc)
-        exhausted = {"$expr": {"$gte": ["$attempts", "$max_attempts"]}}
-        query = {"$or": [
-            {"status": ExecutionRunStatus.QUEUED.value, **exhausted},
-            {"status": {"$in": ["leased", "running", "collecting"]},
-             "lease_expires_at": {"$lte": now}, **exhausted},
-        ]}
+        query = _expired_run_query(now)
         count = 0
         async with self._client.start_session() as session, await session.start_transaction():
             cursor = self._runs.find(query, session=session).sort("created_at", 1).limit(limit)
@@ -395,10 +409,14 @@ class MongoExecutionRunStore:
                         project_id=row["project_id"], session=session, allow_deleting=True,
                     )
                 status = ExecutionRunStatus(row["status"])
+                outcome = (
+                    ExecutionRunStatus.CANCELLED
+                    if row.get("cancel_requested") else ExecutionRunStatus.FAILED
+                )
                 updated = await self._runs.find_one_and_update(
                     {"_id": row["_id"], "organization_id": row["organization_id"],
                      "version": row["version"], "status": row["status"]},
-                    {"$set": {"status": ExecutionRunStatus.FAILED.value,
+                    {"$set": {"status": outcome.value,
                               "worker_id": None, "lease_token": None,
                               "lease_expires_at": None, "updated_at": now},
                      "$unset": {"active_task_id": ""},
@@ -409,10 +427,12 @@ class MongoExecutionRunStore:
                     continue
                 run = self._from_document(updated)
                 await self._events.insert_one(_event(
-                    run, event_type="execution.failed", version=run.version,
+                    run, event_type=f"execution.{outcome.value}", version=run.version,
                     actor_id=actor_id, from_status=status.value,
-                    to_status=ExecutionRunStatus.FAILED.value,
-                    reason="attempt_budget_exhausted",
+                    to_status=outcome.value,
+                    reason="cancellation_recovered_after_lease_expiry"
+                    if outcome is ExecutionRunStatus.CANCELLED
+                    else "attempt_budget_exhausted",
                 ), session=session)
                 if tasks is not None and task_events is not None:
                     task = await tasks.find_one({
@@ -420,10 +440,13 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
+                        task_target_status = (
+                            "cancelled" if outcome is ExecutionRunStatus.CANCELLED else "repairing"
+                        )
                         task_updated = await tasks.find_one_and_update(
                             {"_id": task["_id"], "organization_id": run.organization_id,
                              "version": task["version"], "status": "executing"},
-                            {"$set": {"status": "repairing", "updated_at": now},
+                            {"$set": {"status": task_target_status, "updated_at": now},
                              "$inc": {"version": 1}},
                             return_document=ReturnDocument.AFTER, session=session,
                         )
@@ -432,20 +455,28 @@ class MongoExecutionRunStore:
                         await task_events.insert_one({
                             "event_id": str(uuid4()), "organization_id": run.organization_id,
                             "project_id": run.project_id, "task_id": run.task_id,
-                            "actor_id": actor_id, "type": "task.status_changed",
-                            "from_status": "executing", "to_status": "repairing",
+                            "actor_id": actor_id,
+                            "type": "task.cancelled" if outcome is ExecutionRunStatus.CANCELLED else "task.status_changed",
+                            "from_status": "executing", "to_status": task_target_status,
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
                 await self._audit_in_transaction({
                     "organization_id": run.organization_id,
                     "actor_issuer": "https://odei-studio.internal",
                     "actor_subject": actor_id,
-                    "action": "nexus.execution.exhausted",
+                    "action": (
+                        "nexus.execution.cancelled"
+                        if outcome is ExecutionRunStatus.CANCELLED else "nexus.execution.exhausted"
+                    ),
                     "target_type": "nexus_execution_run",
                     "target_id": run.id,
-                    "outcome": "failure",
+                    "outcome": "success" if outcome is ExecutionRunStatus.CANCELLED else "failure",
                     "request_id": uuid4().hex,
-                    "metadata": {"attempts": run.attempts, "max_attempts": run.max_attempts},
+                    "metadata": {
+                        "attempts": run.attempts, "max_attempts": run.max_attempts,
+                        "reason": "cancel_requested_lease_expired"
+                        if outcome is ExecutionRunStatus.CANCELLED else "attempt_budget_exhausted",
+                    },
                 }, session)
                 count += 1
         return count
