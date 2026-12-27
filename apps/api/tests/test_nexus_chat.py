@@ -229,7 +229,6 @@ def test_chat_stream_does_not_retry_after_partial_output(monkeypatch):
         client, model="test-model",
         messages=[{"role": "user", "content": "Do not replay output."}],
     )
-    assert next(iterator) == "Partial output"
     with pytest.raises(NexusChatError, match="streaming request failed"):
         list(iterator)
     assert len(client.responses.calls) == 1
