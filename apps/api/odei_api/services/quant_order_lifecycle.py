@@ -150,14 +150,24 @@ def apply_order_event(order: OrderLifecycle, event: OrderEvent) -> OrderLifecycl
     elif kind in {OrderEventKind.FILL.value, OrderEventKind.RECONCILED_FILL.value} and state in {
         OrderState.UNKNOWN, OrderState.ACKNOWLEDGED, OrderState.PARTIALLY_FILLED,
         OrderState.CANCEL_PENDING, OrderState.REPLACE_PENDING,
-        OrderState.RECONCILIATION_REQUIRED,
+        OrderState.RECONCILIATION_REQUIRED, OrderState.CANCELLED,
+        OrderState.EXPIRED, OrderState.REJECTED,
     }:
         amount = _quantity(event.quantity, "fill quantity")
         remaining = order.quantity - next_filled
         if amount > remaining:
             raise OrderTransitionError("fill quantity exceeds the remaining order quantity")
         next_filled += amount
-        next_state = _filled_state(next_filled, order.quantity)
+        if state in {OrderState.CANCELLED, OrderState.EXPIRED, OrderState.REJECTED}:
+            # A fill arriving after a terminal venue event is a contradiction;
+            # preserve the fill fact but require a fresh venue reconciliation.
+            next_state = OrderState.RECONCILIATION_REQUIRED
+        elif next_filled == order.quantity:
+            next_state = OrderState.FILLED
+        elif state in {OrderState.CANCEL_PENDING, OrderState.REPLACE_PENDING}:
+            next_state = state
+        else:
+            next_state = OrderState.PARTIALLY_FILLED
     elif kind == OrderEventKind.CANCEL_REQUESTED.value and state in {
         OrderState.ACKNOWLEDGED, OrderState.PARTIALLY_FILLED,
     }:
