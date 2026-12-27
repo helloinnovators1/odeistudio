@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from odei_api.services.mac_deployment_worker import MacDeploymentWorker
+from odei_api.services.mac_provider_capabilities import MacProviderCapabilities
 
 
 class FakeStore:
@@ -55,6 +56,17 @@ class FakeProvider:
         self.verified = verified
         self.deployed = None
         self.verified_id = None
+        self.surface = "vps"
+        self.capabilities = MacProviderCapabilities(
+            provider="aws",
+            adapter_version="1.0.0",
+            surfaces=frozenset({"vps"}),
+            operations=frozenset({"inspect", "plan", "deploy", "verify"}),
+            supports_idempotency=True,
+            supports_dry_run=True,
+            supports_verification=True,
+            supports_audit_receipts=True,
+        )
 
     async def deploy(self, config, *, environment, idempotency_key):
         self.deployed = (dict(config), environment, idempotency_key)
@@ -222,3 +234,54 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+
+@pytest.mark.asyncio
+async def test_worker_fails_closed_when_adapter_has_no_capability_manifest():
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    del provider.capabilities
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-no-manifest",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_requires_explicit_production_approval_before_deploy():
+    queued = attempt()
+    queued["environment"] = "production"
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-production-gate",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_accepts_explicit_production_approval_signal():
+    queued = attempt()
+    queued["environment"] = "production"
+    queued["production_approval_granted"] = True
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-approved-production",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "succeeded"
+    assert provider.deployed is not None
