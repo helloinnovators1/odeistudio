@@ -651,3 +651,30 @@ def test_receipt_rejects_oversized_tampered_persisted_json(tmp_path):
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt("1" * 64, transaction_id)
 
+
+
+def test_pending_rejects_duplicate_json_object_keys_before_recovery(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "7" * 64
+    patch = _patch("main.py", "before", "after")
+    transaction_id = journal.prepare(root_key, [patch], ["before"])
+
+    with sqlite3.connect(database) as connection:
+        payload = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()[0]
+        assert '"path":"main.py"' in payload
+        ambiguous_payload = payload.replace(
+            '"path":"main.py"', '"path":"main.py","path":"main.py"', 1
+        )
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (ambiguous_payload, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
