@@ -12,10 +12,13 @@ import os
 import platform
 import secrets
 import socket
+import sqlite3
+import stat
 import sys
-import threading
 import time
 from collections import deque
+from contextlib import closing
+from pathlib import Path
 from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlsplit
 
@@ -141,51 +144,137 @@ class ApplyPatchRequest(BaseModel):
 
 
 class ApplyChallengeManager:
-    """Short-lived, session-bound challenges invalidated on companion restart."""
+    """SQLite-backed, short-lived session-bound challenges with atomic one-use consumption."""
 
-    def __init__(self, *, ttl_seconds: int = 60, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        *,
+        ttl_seconds: int = 60,
+        clock: Callable[[], float] = time.time,
+        path: str | os.PathLike[str] | None = None,
+    ):
+        if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or ttl_seconds < 1:
+            raise ValueError("Challenge TTL must be a positive integer")
         self.ttl_seconds = ttl_seconds
         self._clock = clock
-        self._lock = threading.Lock()
-        self._challenges: dict[str, tuple[float, str, str]] = {}
+        self.path = (
+            Path(path).expanduser()
+            if path is not None
+            else default_journal_path().with_name("apply-challenges.sqlite3")
+        )
+        self._prepare_store()
+
+    def _prepare_store(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt":
+            metadata = os.lstat(self.path.parent)
+            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+                raise RuntimeError("Companion challenge directory is not safe")
+            os.chmod(self.path.parent, 0o700)
+        if self.path.is_symlink():
+            raise RuntimeError("Companion challenge database must not be a symbolic link")
+        try:
+            with closing(self._connect()) as connection:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS apply_challenges ("
+                    "digest TEXT PRIMARY KEY, expires_at REAL NOT NULL, "
+                    "workspace_digest TEXT NOT NULL, session_digest TEXT NOT NULL, "
+                    "created_at REAL NOT NULL)"
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS apply_challenges_expiry "
+                    "ON apply_challenges(expires_at, created_at)"
+                )
+        except (OSError, sqlite3.Error) as exc:
+            raise RuntimeError("Could not initialize durable companion challenges") from exc
+
+    def _connect(self) -> sqlite3.Connection:
+        if self.path.is_symlink():
+            raise RuntimeError("Companion challenge database must not be a symbolic link")
+        connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        connection.execute("PRAGMA busy_timeout = 10000")
+        connection.execute("PRAGMA synchronous = FULL")
+        if os.name != "nt":
+            os.chmod(self.path, 0o600)
+        return connection
 
     def issue(self, workspace_id: str, session_token: str) -> str:
+        if not isinstance(workspace_id, str) or not workspace_id:
+            raise ValueError("Workspace identity is required")
+        if not isinstance(session_token, str) or not session_token:
+            raise ValueError("Companion session is required")
         challenge = secrets.token_urlsafe(32)
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
+        workspace_digest = hashlib.sha256(workspace_id.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
-        with self._lock:
-            now = self._clock()
-            for key, value in list(self._challenges.items()):
-                if value[0] <= now:
-                    self._challenges.pop(key, None)
-            if len(self._challenges) >= 128:
-                oldest = next(iter(self._challenges))
-                self._challenges.pop(oldest, None)
-            self._challenges[digest] = (
-                now + self.ttl_seconds, workspace_id, session_digest,
-            )
+        now = self._clock()
+        try:
+            with closing(self._connect()) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute("DELETE FROM apply_challenges WHERE expires_at <= ?", (now,))
+                count = connection.execute("SELECT COUNT(*) FROM apply_challenges").fetchone()[0]
+                if count >= 128:
+                    connection.execute(
+                        "DELETE FROM apply_challenges WHERE digest IN ("
+                        "SELECT digest FROM apply_challenges ORDER BY created_at ASC LIMIT ?)",
+                        (count - 127,),
+                    )
+                connection.execute(
+                    "INSERT INTO apply_challenges "
+                    "(digest, expires_at, workspace_digest, session_digest, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (digest, now + self.ttl_seconds, workspace_digest, session_digest, now),
+                )
+                connection.commit()
+        except (OSError, sqlite3.Error) as exc:
+            raise RuntimeError("Could not durably issue companion challenge") from exc
         return challenge
 
     def consume(self, challenge: str, workspace_id: str, session_token: str) -> bool:
         if not isinstance(challenge, str) or not 32 <= len(challenge) <= 128:
             return False
+        if not isinstance(workspace_id, str) or not workspace_id:
+            return False
+        if not isinstance(session_token, str) or not session_token:
+            return False
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
+        workspace_digest = hashlib.sha256(workspace_id.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
-        with self._lock:
-            record = self._challenges.get(digest)
-            if record is None:
-                return False
-            expires_at, expected_workspace, expected_session = record
-            if self._clock() >= expires_at:
-                self._challenges.pop(digest, None)
-                return False
-            if (
-                not hmac.compare_digest(expected_workspace, workspace_id)
-                or not hmac.compare_digest(expected_session, session_digest)
-            ):
-                return False
-            self._challenges.pop(digest, None)
-            return True
+        now = self._clock()
+        try:
+            with closing(self._connect()) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT expires_at, workspace_digest, session_digest "
+                    "FROM apply_challenges WHERE digest = ?",
+                    (digest,),
+                ).fetchone()
+                if row is None:
+                    connection.commit()
+                    return False
+                expires_at, expected_workspace, expected_session = row
+                if now >= expires_at:
+                    connection.execute("DELETE FROM apply_challenges WHERE digest = ?", (digest,))
+                    connection.commit()
+                    return False
+                if (
+                    not hmac.compare_digest(expected_workspace, workspace_digest)
+                    or not hmac.compare_digest(expected_session, session_digest)
+                ):
+                    connection.commit()
+                    return False
+                cursor = connection.execute(
+                    "DELETE FROM apply_challenges WHERE digest = ? AND expires_at > ?",
+                    (digest, now),
+                )
+                connection.commit()
+                return cursor.rowcount == 1
+        except (OSError, sqlite3.Error) as exc:
+            raise RuntimeError("Could not atomically consume companion challenge") from exc
+
+    def close(self) -> None:
+        """Connections are short-lived; provided for lifecycle symmetry."""
 
 
 class PairingManager:
@@ -301,6 +390,7 @@ def create_companion_app(
     *,
     allowed_origins: Iterable[str],
     pairing_manager: PairingManager | None = None,
+    apply_challenge_manager: ApplyChallengeManager | None = None,
     port: int = DEFAULT_PORT,
     patch_approval_issuer: str | None = None,
     patch_approval_public_keys: Mapping[str, str] | None = None,
@@ -340,7 +430,7 @@ def create_companion_app(
             validate_patch_approval_public_keys(patch_approval_public_keys)
         except PatchApprovalError as exc:
             raise ValueError("Patch approval public keys are invalid") from exc
-    apply_challenges = ApplyChallengeManager()
+    apply_challenges = apply_challenge_manager or ApplyChallengeManager()
     capability_replays = (
         DurableCapabilityReplayStore(
             capability_replay_path
