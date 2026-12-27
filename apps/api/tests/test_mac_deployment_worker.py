@@ -389,3 +389,65 @@ async def test_worker_runs_dry_run_before_provider_deployment():
         ({"region": "eu-west-1", "database_password": "sensitive-runtime-value"}, "staging")
     ]
     assert provider.deployed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_resolves_nested_secret_references_in_objects_and_arrays():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {
+                    "region": "africa-east",
+                    "database": {
+                        "username": "app",
+                        "credentials": {"api_key": "secret://vault/db/api-key"},
+                    },
+                    "replicas": [
+                        {"password": "secret://vault/replica/password"},
+                        {"name": "read-only"},
+                    ],
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-nested-secret-resolution",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "succeeded"
+    config = provider.deployed[0]
+    assert config["database"]["credentials"]["api_key"] == "sensitive-runtime-value"
+    assert config["replicas"][0]["password"] == "sensitive-runtime-value"
+    assert config["replicas"][1] == {"name": "read-only"}
+    assert len(secrets.calls) == 2
+    assert all("sensitive-runtime-value" not in repr(value) for value in store.finished.values())
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_plaintext_nested_sensitive_configuration():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {"database": {"private_key": "plaintext-not-allowed"}},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-reject-nested-plaintext",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.dry_run_calls == []
+    assert provider.deployed is None
+    assert store.failed is not None
