@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
+    MadIncidentValidationError,
     MongoMadIncidentStore,
 )
 
@@ -251,3 +252,68 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
         app.state.mad_incident_store = previous_incidents
         app.state.audit_event_store = previous_audit
         app.state.mongo_client = previous_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_alert", [
+    None,
+    [],
+    {"deduplication_key": "incident-malformed", "id": [], "severity": "warning",
+     "summary": "Alert", "runbook": "docs/runbooks/VALID.md"},
+    {"deduplication_key": "incident-malformed", "severity": [],
+     "summary": "Alert", "runbook": "docs/runbooks/VALID.md"},
+    {"deduplication_key": "incident-malformed", "severity": "warning",
+     "summary": "Alert", "runbook": "docs/runbooks/../../secrets.txt"},
+    {"deduplication_key": "incident-malformed", "severity": "warning",
+     "summary": "Alert", "runbook": "docs/runbooks\\..\\secrets.txt"},
+])
+async def test_record_alerts_rejects_malformed_records_and_unsafe_runbook_paths(bad_alert):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.record_alerts([bad_alert])
+    assert store.collection.documents == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [True, False, 0, 201, 1.5, "10"])
+async def test_incident_list_rejects_non_integer_or_out_of_range_limits(limit):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.list_incidents(limit=limit)
+
+
+@pytest.mark.asyncio
+async def test_incident_list_rejects_non_boolean_resolved_filter_and_unhashable_action():
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.list_incidents(include_resolved="yes")
+    with pytest.raises(MadIncidentValidationError):
+        await store.transition(
+            incident_id="missing-incident", action=[], actor="operator-1",
+            expected_version=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_record_alerts_validates_entire_batch_before_persisting_any_alert():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid_alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    invalid_alert = {
+        "id": "mad.execution.bad_runbook",
+        "deduplication_key": "execution-bad-runbook",
+        "severity": "critical",
+        "summary": "Malformed runbook.",
+        "runbook": "docs/runbooks/../../secrets.txt",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="runbook"):
+        await store.record_alerts([valid_alert, invalid_alert])
+
+    assert collection.documents == {}
