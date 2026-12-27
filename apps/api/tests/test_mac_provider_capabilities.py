@@ -76,3 +76,22 @@ def test_incomplete_adapter_cannot_claim_deployment_readiness():
         manifest.authorize(
             surface="frontend", operation="deploy", environment="staging",
         )
+
+
+def test_operation_must_be_supported_by_the_selected_surface():
+    manifest = adapter(
+        surfaces=frozenset({"frontend", "dns"}),
+        operations=frozenset({"inspect", "plan", "deploy", "verify", "dns-record-delete"}),
+    )
+    with pytest.raises(MacProviderCapabilityError, match="not supported on this provider surface"):
+        manifest.authorize(
+            surface="dns", operation="deploy", environment="staging",
+        )
+    with pytest.raises(MacProviderCapabilityError, match="must be strings"):
+        manifest.authorize(
+            surface=[], operation="deploy", environment="staging",
+        )
+    with pytest.raises(MacProviderCapabilityError, match="must be strings"):
+        manifest.authorize(
+            surface="frontend", operation=[], environment="staging",
+        )
