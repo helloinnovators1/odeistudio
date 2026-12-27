@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from odei_api.services.repository_analysis import analyze_repository
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
@@ -165,3 +167,69 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+
+@pytest.mark.parametrize("query_embedding", [
+    [True, 0.0],
+    [False, 1.0],
+    [float("nan"), 0.0],
+    [float("inf"), 0.0],
+    [1_000_001.0, 0.0],
+])
+async def test_semantic_search_rejects_invalid_query_vector_coordinates(query_embedding):
+    store = MongoRepositoryIndexStore(Database({}))
+    with pytest.raises(ValueError, match="query embedding is invalid"):
+        await store.search_semantic(
+            organization_id="org-a", project_id="project-a",
+            query_embedding=query_embedding,
+        )
+
+
+@pytest.mark.parametrize("limit", [True, 1.5, 0, 51])
+async def test_semantic_search_rejects_non_integer_or_out_of_range_limits(limit):
+    store = MongoRepositoryIndexStore(Database({}))
+    with pytest.raises(ValueError, match="semantic search parameters are invalid"):
+        await store.search_semantic(
+            organization_id="org-a", project_id="project-a",
+            query_embedding=[1.0, 0.0], limit=limit,
+        )
+
+
+async def test_semantic_search_skips_corrupt_persisted_vectors_without_overflow():
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    database = Database({
+        "repository_index_state": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision": 4, "revision_id": "revision-a", "expires_at": expires,
+        }]),
+        "repository_index_chunks": Collection([
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "src/bool.py",
+                "chunk_index": 0, "line_start": 1, "text": "invalid bool",
+                "embedding": [True, 0.0], "sha256": "b" * 64,
+                "revision": 4, "snapshot_id": "snapshot-a",
+            },
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "src/huge.py",
+                "chunk_index": 0, "line_start": 1, "text": "invalid magnitude",
+                "embedding": [1e300, 0.0], "sha256": "c" * 64,
+                "revision": 4, "snapshot_id": "snapshot-a",
+            },
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "src/good.py",
+                "chunk_index": 0, "line_start": 1, "text": "valid vector",
+                "embedding": [3.0, 4.0], "sha256": "d" * 64,
+                "revision": 4, "snapshot_id": "snapshot-a",
+            },
+        ]),
+    })
+    store = MongoRepositoryIndexStore(database)
+    results = await store.search_semantic(
+        organization_id="org-a", project_id="project-a",
+        query_embedding=[3.0, 4.0],
+    )
+    assert [item["path"] for item in results] == ["src/good.py"]
+    assert results[0]["score"] == 1.0
