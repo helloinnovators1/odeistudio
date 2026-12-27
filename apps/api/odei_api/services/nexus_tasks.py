@@ -564,6 +564,36 @@ async def _claim_nexus_turn_lease(
     return store, turn_id, lease["lease_token"]
 
 
+async def _maintain_nexus_turn_lease(
+    store, turn_id: str, lease_token: str,
+    organization_id: str, project_id: str, principal: Principal,
+    conversation_id: str, stop: asyncio.Event,
+    provider_finished: threading.Event | None = None,
+) -> None:
+    """Renew a live generation lease while its provider worker may still run."""
+    while not stop.is_set() and not (provider_finished and provider_finished.is_set()):
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=60)
+            return
+        except TimeoutError:
+            pass
+        if provider_finished and provider_finished.is_set():
+            return
+        try:
+            renewed = await store.renew_turn_lease(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id, turn_id=turn_id,
+                lease_token=lease_token, lease_seconds=900,
+            )
+        except Exception as exc:  # noqa: BLE001 - expiry remains bounded recovery
+            logger.warning("NEXUS turn lease heartbeat failed: %s", type(exc).__name__)
+            return
+        if not renewed:
+            logger.warning("NEXUS turn lease heartbeat lost ownership")
+            return
+
+
 async def _release_nexus_turn_lease(
     store, turn_id: str, lease_token: str,
     organization_id: str, project_id: str, principal: Principal,
