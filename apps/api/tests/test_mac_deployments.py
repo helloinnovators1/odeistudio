@@ -221,3 +221,24 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+
+@pytest.mark.asyncio
+async def test_production_attempt_records_approval_only_from_approved_revision():
+    store = MongoMacDeploymentStore(Attempts(), Environments("approved"))
+    created = await store.create_attempt(
+        environment="production", version=7, provider="aws",
+        idempotency_key="production-approved-123", actor="oidc-operator",
+    )
+    assert created["production_approval_granted"] is True
+
+
+@pytest.mark.asyncio
+async def test_non_production_attempt_does_not_claim_production_approval():
+    store = MongoMacDeploymentStore(Attempts(), Environments("approved"))
+    created = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="staging-approved-123", actor="oidc-operator",
+    )
+    assert created["production_approval_granted"] is False
