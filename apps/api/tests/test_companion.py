@@ -611,6 +611,32 @@ def test_companion_apply_challenge_is_short_lived_session_bound_and_one_use(tmp_
     assert restarted.consume(expired, "workspace_1234567890123456", "session-one") is False
 
 
+def test_companion_apply_challenge_rejects_nonfinite_clock_on_issue(tmp_path):
+    for invalid_now in (float("nan"), float("inf"), float("-inf"), True):
+        manager = ApplyChallengeManager(
+            clock=lambda value=invalid_now: value,
+            path=tmp_path / f"challenge-{str(invalid_now)}.sqlite3",
+        )
+        with pytest.raises(RuntimeError, match="finite timestamp"):
+            manager.issue("workspace_1234567890123456", "session-one")
+
+
+def test_companion_apply_challenge_fails_closed_on_invalid_clock_during_consume(tmp_path):
+    path = tmp_path / "apply-challenges.sqlite3"
+    manager = ApplyChallengeManager(path=path)
+    challenge = manager.issue("workspace_1234567890123456", "session-one")
+    invalid_clock = ApplyChallengeManager(
+        clock=lambda: float("nan"),
+        path=path,
+    )
+    assert invalid_clock.consume(
+        challenge, "workspace_1234567890123456", "session-one"
+    ) is False
+    assert manager.consume(
+        challenge, "workspace_1234567890123456", "session-one"
+    ) is True
+
+
 def test_companion_apply_challenge_is_consumed_once_across_manager_instances(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
 
