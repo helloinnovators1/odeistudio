@@ -139,10 +139,10 @@ class MongoGovernedToolApprovalStore:
                 {"_id": approval_id},
                 [{
                     "$set": {
-                        "created_at": "$NOW",
+                        "created_at": "$$NOW",
                         "expires_at": {
                             "$dateAdd": {
-                                "startDate": "$NOW",
+                                "startDate": "$$NOW",
                                 "unit": "second",
                                 "amount": expires_in_seconds,
                             }
@@ -196,10 +196,10 @@ class MongoGovernedToolApprovalStore:
                     "$set": {
                         "status": "consuming",
                         "claim_id": uuid4().hex,
-                        "consumed_at": "$NOW",
+                        "consumed_at": "$$NOW",
                         "lease_expires_at": {
                             "$dateAdd": {
-                                "startDate": "$NOW",
+                                "startDate": "$$NOW",
                                 "unit": "second",
                                 "amount": lease_seconds,
                             }
@@ -250,7 +250,7 @@ class MongoGovernedToolApprovalStore:
                     {
                         "$set": {
                             "status": status,
-                            "finished_at": "$NOW",
+                            "finished_at": "$$NOW",
                             "result_sha256": result_sha256,
                             "failure_code": failure_code,
                             "version": {"$add": ["$version", 1]},
@@ -283,7 +283,7 @@ class MongoGovernedToolApprovalStore:
                 {
                     "$set": {
                         "status": "recovery_required",
-                        "recovery_required_at": "$NOW",
+                        "recovery_required_at": "$$NOW",
                         "version": {"$add": ["$version", 1]},
                     }
                 },
