@@ -116,11 +116,17 @@ class MongoConversationStore:
         owner_issuer: str, owner_subject: str, conversation_id: str,
         role: str, content: str, expected_version: int | None = None,
         mode: str | None = None, message_id: str | None = None,
+        model: str | None = None,
     ) -> dict | None:
         if role not in {"user", "assistant"}:
             raise ConversationStoreError("Conversation message role is invalid")
         if mode is not None and mode not in {"ask", "plan", "agent", "debug"}:
             raise ConversationStoreError("Conversation message mode is invalid")
+        if model is not None and (
+            role != "assistant" or not isinstance(model, str)
+            or not model.strip() or len(model) > 128
+        ):
+            raise ConversationStoreError("Conversation assistant model metadata is invalid")
         if not isinstance(content, str) or not content.strip() or len(content) > MAX_CONVERSATION_MESSAGE_CHARS:
             raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         content = redact_secrets(content.strip())
@@ -150,7 +156,7 @@ class MongoConversationStore:
             )
             if prior is None or (
                 prior.get("role") != role or prior.get("content") != content
-                or prior.get("mode") != mode
+                or prior.get("mode") != mode or prior.get("model") != model
             ):
                 raise ConversationStoreError("Conversation message ID was reused with different content")
             return existing
@@ -180,6 +186,7 @@ class MongoConversationStore:
             "role": role,
             "content": content,
             **({"mode": mode} if mode is not None else {}),
+            **({"model": model} if model is not None else {}),
             "created_at": now,
         }
         async with self._client.start_session() as session, await session.start_transaction():
