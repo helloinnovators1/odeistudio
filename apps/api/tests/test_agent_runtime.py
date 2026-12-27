@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -358,3 +358,102 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+def test_governed_tool_authorization_failure_stops_agent_run(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    schema = tools.schemas()[1]
+    governed.register(ToolDefinition(
+        name=schema["name"],
+        capability="workspace.read",
+        schema=schema["parameters"],
+        handler=lambda arguments: tools.execute(schema["name"], arguments),
+        description=schema["description"],
+        approval_required=True,
+    ))
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name=schema["name"],
+                arguments='{"path":"src/main.py"}', call_id="approval_required_call",
+            )
+        ]),
+    ])
+    lifecycle = []
+
+    with pytest.raises(AgentRuntimeError, match="Governed tool dispatch failed"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect the file",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=governed, event_sink=lifecycle.append,
+        )
+
+    # The runtime must not ask the model to continue after an authorization
+    # boundary failure or expose a potentially ambiguous tool result.
+    assert len(client.responses.calls) == 1
+    assert lifecycle[-1]["event"] == "agent.tool.failed"
+    assert lifecycle[-1]["error_type"] == "GovernedToolError"
+
+
+def test_governed_audit_uncertainty_stops_agent_without_model_retry(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    handler_calls = []
+
+    def audit(event):
+        if event["event"] == "nexus.tool.completed":
+            raise OSError("audit store unavailable")
+
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=audit,
+    )
+    schema = tools.schemas()[1]
+    governed.register(ToolDefinition(
+        name=schema["name"],
+        capability="workspace.read",
+        schema=schema["parameters"],
+        handler=lambda arguments: handler_calls.append(arguments) or tools.execute(schema["name"], arguments),
+        description=schema["description"],
+        approval_required=False,
+    ))
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name=schema["name"],
+                arguments='{"path":"src/main.py"}', call_id="audit_uncertain_call",
+            )
+        ]),
+    ])
+    lifecycle = []
+
+    with pytest.raises(AgentAuditError, match="NEXUS governed tool audit failed"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect the file",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=governed, event_sink=lifecycle.append,
+        )
+
+    # A handler may already have run when completion audit fails. The model must
+    # not be invited to retry an operation whose outcome is therefore uncertain.
+    assert len(handler_calls) == 1
+    assert len(client.responses.calls) == 1
+    assert lifecycle[-1]["event"] == "agent.tool.failed"
+    assert lifecycle[-1]["error_type"] == "GovernedToolAuditError"
