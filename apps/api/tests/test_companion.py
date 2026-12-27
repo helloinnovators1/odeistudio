@@ -653,6 +653,26 @@ def test_companion_apply_challenge_is_consumed_once_across_manager_instances(tmp
         ))
     assert sorted(results) == [False, True]
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX private file mode")
+def test_companion_apply_challenge_store_uses_private_directory_and_file_modes(tmp_path):
+    path = tmp_path / "private" / "apply-challenges.sqlite3"
+    manager = ApplyChallengeManager(path=path)
+    manager.issue("workspace_1234567890123456", "session-one")
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symbolic-link protection")
+def test_companion_apply_challenge_store_rejects_database_symlink(tmp_path):
+    target = tmp_path / "target.sqlite3"
+    target.write_bytes(b"not a challenge database")
+    alias = tmp_path / "apply-challenges.sqlite3"
+    alias.symlink_to(target)
+    with pytest.raises(RuntimeError, match="symbolic link"):
+        ApplyChallengeManager(path=alias)
+    assert target.read_bytes() == b"not a challenge database"
+
+
 
 def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
     client, registry, _pairing, code, workspace_id, settings, original = _build_apply_client(tmp_path)
