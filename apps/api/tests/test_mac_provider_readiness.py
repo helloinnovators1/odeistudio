@@ -23,6 +23,10 @@ def test_catalog_names_targets_without_claiming_adapters_are_implemented():
     catalog = {item["provider"]: item for item in provider_catalog()}
     assert set(catalog) == {"vercel", "namecheap", "bluehost"}
     assert all(item["integration_state"] == "known_target" for item in catalog.values())
+    assert catalog["vercel"]["provider_kind"] == "deployment_platform"
+    assert catalog["namecheap"]["provider_kind"] == "domain_registrar_dns"
+    assert "not_a_compute_deployment_api" in catalog["namecheap"]["constraints"]
+    assert catalog["bluehost"]["api_surface"] == "cpanel_uapi_and_sftp_ssh"
 
 
 def test_complete_adapter_contract_is_reported_without_provider_contact():
