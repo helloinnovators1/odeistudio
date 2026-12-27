@@ -451,3 +451,27 @@ async def test_worker_rejects_plaintext_nested_sensitive_configuration():
     assert provider.dry_run_calls == []
     assert provider.deployed is None
     assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_structured_value_under_scalar_secret_key():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {"api_key": {"value": "plaintext-bypass"}},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-reject-structured-secret",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.dry_run_calls == []
+    assert provider.deployed is None
+    assert store.failed is not None
