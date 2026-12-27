@@ -66,6 +66,28 @@ def route_state():
         app.state.audit_event_store = previous_audit
 
 
+def test_parallel_job_group_rejects_boolean_max_attempts():
+    from pydantic import ValidationError
+    from odei_api.services.parallel_jobs_api import CreateParallelJobGroupRequest
+
+    for invalid in (True, False):
+        with pytest.raises(ValidationError):
+            CreateParallelJobGroupRequest.model_validate({
+                "jobs": [{"job_id": "job-1"}],
+                "max_attempts": invalid,
+            })
+
+
+def test_parallel_job_group_accepts_bounded_integer_max_attempts():
+    from odei_api.services.parallel_jobs_api import CreateParallelJobGroupRequest
+
+    request = CreateParallelJobGroupRequest.model_validate({
+        "jobs": [{"job_id": "job-1"}],
+        "max_attempts": 3,
+    })
+    assert request.max_attempts == 3
+
+
 def test_nexus_plan_requires_explicit_cloud_consent(route_state):
     _, audit = route_state
     response = client.post(
