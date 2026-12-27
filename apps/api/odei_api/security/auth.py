@@ -211,6 +211,19 @@ async def require_organization_membership(
     organization_id: str,
 ) -> dict[str, Any]:
     """Resolve membership from server-side storage; never trust client role claims."""
+    if not isinstance(principal, Principal):
+        raise ValueError("principal must be a verified Principal")
+    issuer_parts = urlsplit(principal.issuer) if isinstance(principal.issuer, str) else None
+    if (
+        not isinstance(principal.subject, str)
+        or not principal.subject.strip()
+        or principal.subject != principal.subject.strip()
+        or issuer_parts is None
+        or issuer_parts.scheme != "https"
+        or not issuer_parts.netloc
+        or principal.issuer != principal.issuer.strip()
+    ):
+        raise ValueError("principal identity must be canonical and verified")
     if (
         not isinstance(organization_id, str)
         or not organization_id.strip()
