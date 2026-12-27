@@ -4,10 +4,13 @@ from datetime import datetime, timezone
 
 import pytest
 
+from datetime import datetime, timezone
+
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunStatus,
     MongoExecutionRunStore,
+    _expired_run_query,
     validate_execution_request,
 )
 
@@ -90,3 +93,29 @@ def test_execution_run_store_requires_project_lifecycle_collection():
         MongoExecutionRunStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoExecutionRunStore(None, None, None, projects=None)
+
+
+def test_expired_run_query_includes_abandoned_cancellations_without_reclaiming_them():
+    now = datetime.now(timezone.utc)
+    query = _expired_run_query(now)
+    branches = query["$or"]
+
+    assert branches[0]["status"] == ExecutionRunStatus.QUEUED.value
+    assert branches[1]["lease_expires_at"] == {"$lte": now}
+    assert branches[1]["$expr"] == {"$gte": ["$attempts", "$max_attempts"]}
+    assert branches[2]["lease_expires_at"] == {"$lte": now}
+    assert branches[2]["cancel_requested"] is True
+    assert "attempts" not in branches[2]
+
+
+def test_cancelled_execution_status_is_never_a_lease_reclaim_candidate():
+    # claim_next's queued and expired-lease branches both exclude cancellation requests.
+    now = datetime.now(timezone.utc)
+    query = _expired_run_query(now)
+    cancelled_recovery = query["$or"][2]
+    assert cancelled_recovery["cancel_requested"] is True
+    assert cancelled_recovery["status"]["$in"] == [
+        ExecutionRunStatus.LEASED.value,
+        ExecutionRunStatus.RUNNING.value,
+        ExecutionRunStatus.COLLECTING.value,
+    ]
