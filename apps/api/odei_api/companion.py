@@ -159,7 +159,7 @@ class ApplyPatchRequest(BaseModel):
                     raise ValueError("Delete operations require a base hash and no result hash or content")
 
             if item.content is not None:
-                if "\\x00" in item.content:
+                if "\x00" in item.content:
                     raise ValueError("Binary content is not supported")
                 try:
                     encoded = item.content.encode("utf-8", errors="strict")
