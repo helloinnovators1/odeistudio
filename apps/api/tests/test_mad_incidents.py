@@ -174,6 +174,33 @@ async def test_incident_store_rejects_stale_versions_invalid_transitions_and_unk
         )
 
 
+@pytest.mark.asyncio
+async def test_alert_metadata_changes_use_compare_and_set_version_and_history():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    base_alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "versioned-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    await store.record_alerts([base_alert])
+    await store.record_alerts([{**base_alert, "severity": "critical", "summary": "Queue is critically delayed."}])
+    incident = await collection.find_one({"_id": "versioned-queue-backlog"})
+    assert incident["version"] == 2
+    assert incident["severity"] == "critical"
+    assert incident["history"][-1]["action"] == "alert_updated"
+    assert incident["history"][-1]["version"] == 2
+
+    # Repeated observations with unchanged metadata refresh last_seen_at without
+    # invalidating an operator's optimistic-concurrency version.
+    await store.record_alerts([{**base_alert, "severity": "critical", "summary": "Queue is critically delayed."}])
+    unchanged = await collection.find_one({"_id": "versioned-queue-backlog"})
+    assert unchanged["version"] == 2
+    assert len(unchanged["history"]) == 2
+
+
 class FakeMongoSession:
     async def __aenter__(self):
         return self
