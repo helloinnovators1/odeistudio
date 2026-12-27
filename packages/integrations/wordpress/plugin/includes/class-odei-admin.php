@@ -51,6 +51,7 @@ final class ODEI_Admin {
 		}
 
 		$summary = ODEI_Site_Intelligence::get_site_summary();
+		$commerce = $summary['woocommerce'];
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'ODEI Studio', 'odei-studio' ); ?></h1>
@@ -63,10 +64,13 @@ final class ODEI_Admin {
 					<tr><th scope="row"><?php echo esc_html__( 'PHP version', 'odei-studio' ); ?></th><td><?php echo esc_html( $summary['php_version'] ); ?></td></tr>
 					<tr><th scope="row"><?php echo esc_html__( 'Multisite', 'odei-studio' ); ?></th><td><?php echo esc_html( $summary['is_multisite'] ? __( 'Yes', 'odei-studio' ) : __( 'No', 'odei-studio' ) ); ?></td></tr>
 					<tr><th scope="row"><?php echo esc_html__( 'Active plugins', 'odei-studio' ); ?></th><td><?php echo esc_html( (string) $summary['active_plugin_count'] ); ?></td></tr>
+					<tr><th scope="row"><?php echo esc_html__( 'WooCommerce', 'odei-studio' ); ?></th><td><?php echo esc_html( $commerce['active'] ? __( 'Active', 'odei-studio' ) : __( 'Not active', 'odei-studio' ) ); ?></td></tr>
+					<tr><th scope="row"><?php echo esc_html__( 'WooCommerce version', 'odei-studio' ); ?></th><td><?php echo esc_html( $commerce['version'] ? $commerce['version'] : __( 'Not available', 'odei-studio' ) ); ?></td></tr>
+					<tr><th scope="row"><?php echo esc_html__( 'HPOS configured', 'odei-studio' ); ?></th><td><?php echo esc_html( $commerce['hpos_configured'] ? __( 'Yes', 'odei-studio' ) : __( 'No', 'odei-studio' ) ); ?></td></tr>
 				</tbody>
 			</table>
 			<p><code><?php echo esc_html( rest_url( 'odei/v1/site-summary' ) ); ?></code></p>
-			<p><?php echo esc_html__( 'This endpoint requires an authenticated WordPress user with the manage_options capability. External pairing, remote jobs, write operations and MCP exposure are not enabled in this release.', 'odei-studio' ); ?></p>
+			<p><?php echo esc_html__( 'This endpoint requires an authenticated WordPress user with the manage_options capability. Commerce detection is local metadata only; no products, orders, customers or payment data are accessed. External pairing, remote jobs, write operations and MCP exposure are not enabled in this release.', 'odei-studio' ); ?></p>
 		</div>
 		<?php
 	}
