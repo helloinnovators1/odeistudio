@@ -47,7 +47,9 @@ function esc_html( $value ) {
 	return (string) $value;
 }
 function sanitize_text_field( $value ) {
-	return trim( strip_tags( (string) $value ) );
+	$value = (string) $value;
+	$value = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', $value );
+	return trim( strip_tags( $value ) );
 }
 function get_bloginfo( $field ) {
 	return 'name' === $field ? $GLOBALS['odei_test_site_name'] : '6.9';
