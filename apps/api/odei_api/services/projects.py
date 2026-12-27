@@ -30,9 +30,43 @@ class CreateProjectRequest(BaseModel):
 
 
 class ProjectMemberRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    # Preserve the supplied identity bytes so validation rejects rather than
+    # silently canonicalizing a different principal.
+    model_config = ConfigDict(extra="forbid")
     identity_issuer: str = Field(min_length=9, max_length=512)
     identity_subject: str = Field(min_length=1, max_length=256)
+
+
+def _valid_identity_issuer(value: str) -> bool:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or any(character.isspace() or ord(character) < 32 for character in value)
+        or "\\" in value
+        or "?" in value
+        or "#" in value
+    ):
+        return False
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+        port = parsed.port  # Reject malformed port syntax.
+        if hostname is not None:
+            hostname.encode("idna")
+    except (UnicodeError, ValueError):
+        return False
+    return (
+        parsed.scheme == "https"
+        and bool(parsed.netloc)
+        and bool(hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.query == ""
+        and parsed.fragment == ""
+        and "%" not in parsed.netloc
+        and (port is None or 1 <= port <= 65535)
+    )
 
 
 def _database(request: Request):
@@ -323,10 +357,11 @@ async def add_project_member(
     project_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
 ) -> dict:
-    parsed = urlsplit(payload.identity_issuer)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_MEMBER_IDENTITY"})
-    if payload.identity_subject != payload.identity_subject.strip():
+    if (
+        not _valid_identity_issuer(payload.identity_issuer)
+        or payload.identity_subject != payload.identity_subject.strip()
+        or len(payload.identity_subject) > 256
+    ):
         raise HTTPException(status_code=422, detail={"code": "INVALID_MEMBER_IDENTITY"})
     database = _database(request)
     await _require_org_member(request, database, principal, organization_id)
