@@ -416,3 +416,18 @@ def test_worker_heartbeat_rejects_non_string_status_without_type_error():
     store = MongoWorkerHeartbeatStore(HeartbeatCollection())
     with pytest.raises(ValueError, match="worker status is invalid"):
         asyncio.run(store.heartbeat(worker_id="worker-01", status=[], active_run_id=None))
+
+
+@pytest.mark.parametrize("malformed_counter", [
+    True, False, -1, 1.0, float("nan"), float("inf"), "5", None,
+])
+def test_mad_alerts_ignore_non_integer_and_non_finite_counters(malformed_counter):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": "2026-11-22T12:00:00+00:00",
+        "workers": {"state": "healthy", "fresh": malformed_counter},
+        "queue": {"queued": 2, "active": 0, "oldest_queued_at": None},
+        "executions_24h": {"failed": malformed_counter},
+    }
+    assert evaluate_mad_alerts(metrics) == []
