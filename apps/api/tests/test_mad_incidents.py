@@ -263,7 +263,7 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
     {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "safe", "runbook": "docs/runbooks\\\\private.md"},
     {"deduplication_key": "execution-alert-invalid", "id": "../unsafe", "severity": "warning", "summary": "safe", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
     {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "   ", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
-    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "line\\nbreak", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
+    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "line\nbreak", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
 ])
 async def test_incident_store_rejects_malformed_alert_records(alert):
     from odei_api.services.mad_incidents import MadIncidentValidationError
