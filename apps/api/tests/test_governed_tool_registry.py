@@ -260,7 +260,10 @@ def test_durable_approval_consumer_requires_exact_boolean_true(consumer_result):
 @pytest.mark.parametrize("expires_at", [float("nan"), float("inf"), float("-inf")])
 def test_non_finite_approval_expiration_is_rejected_before_consumption(expires_at):
     attempts = []
-    registry, _ = _registry(lambda _: "must not execute", consume=lambda _: attempts.append(True) or True)
+    registry, _ = _registry(
+        lambda _: "must not execute",
+        consume=lambda _: attempts.append(True) or True,
+    )
     args = {"profile": "python"}
     with pytest.raises(GovernedToolError, match="approval does not match"):
         registry.execute("run_diagnostics", args, approval=_approval(args, expires_at=expires_at))
