@@ -425,7 +425,7 @@ def test_governed_audit_uncertainty_stops_agent_without_model_retry(tmp_path):
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=audit,
     )
-    schema = tools.schemas()[0]
+    schema = tools.schemas()[1]
     governed.register(ToolDefinition(
         name=schema["name"],
         capability="workspace.read",
