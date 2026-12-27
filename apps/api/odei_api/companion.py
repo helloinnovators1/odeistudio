@@ -154,8 +154,12 @@ class ApplyChallengeManager:
         clock: Callable[[], float] = time.time,
         path: str | os.PathLike[str] | None = None,
     ):
-        if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or ttl_seconds < 1:
-            raise ValueError("Challenge TTL must be a positive integer")
+        if (
+            isinstance(ttl_seconds, bool)
+            or not isinstance(ttl_seconds, int)
+            or not 1 <= ttl_seconds <= 3600
+        ):
+            raise ValueError("Challenge TTL must be an integer between 1 and 3600 seconds")
         self.ttl_seconds = ttl_seconds
         self._clock = clock
         self.path = (
