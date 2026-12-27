@@ -569,8 +569,16 @@ async def _maintain_nexus_turn_lease(
     organization_id: str, project_id: str, principal: Principal,
     conversation_id: str, stop: asyncio.Event,
     provider_finished: threading.Event | None = None,
+    lease_lost: asyncio.Event | None = None,
 ) -> None:
-    """Renew a live generation lease while its provider worker may still run."""
+    """Renew a live generation lease; retry transient store failures.
+
+    A transient MongoDB/network error is not proof that this worker lost its
+    lease. Stop only when the caller requests shutdown, the provider finishes,
+    or the durable store confirms that this exact token no longer owns the
+    live lease. Callers can use lease_lost to suppress persistence of results
+    produced after ownership was lost.
+    """
     while not stop.is_set() and not (provider_finished and provider_finished.is_set()):
         try:
             await asyncio.wait_for(stop.wait(), timeout=60)
@@ -586,11 +594,17 @@ async def _maintain_nexus_turn_lease(
                 conversation_id=conversation_id, turn_id=turn_id,
                 lease_token=lease_token, lease_seconds=900,
             )
-        except Exception as exc:  # noqa: BLE001 - expiry remains bounded recovery
-            logger.warning("NEXUS turn lease heartbeat failed: %s", type(exc).__name__)
-            return
+        except Exception as exc:  # noqa: BLE001 - transient failures must not silently end heartbeats
+            logger.warning("NEXUS turn lease heartbeat failed; retrying: %s", type(exc).__name__)
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=5)
+                return
+            except TimeoutError:
+                continue
         if not renewed:
             logger.warning("NEXUS turn lease heartbeat lost ownership")
+            if lease_lost is not None:
+                lease_lost.set()
             return
 
 
