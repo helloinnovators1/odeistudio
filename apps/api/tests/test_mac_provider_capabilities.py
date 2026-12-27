@@ -80,7 +80,8 @@ def test_incomplete_adapter_cannot_claim_deployment_readiness():
 
 def test_operation_must_be_supported_by_the_selected_surface():
     manifest = adapter(
-        surfaces=frozenset({"frontend", "dns"}),
+        provider="generic-host",
+        surfaces=frozenset({"vps", "dns"}),
         operations=frozenset({"inspect", "plan", "deploy", "verify", "dns-record-delete"}),
     )
     with pytest.raises(MacProviderCapabilityError, match="not supported on this provider surface"):
@@ -95,7 +96,6 @@ def test_operation_must_be_supported_by_the_selected_surface():
         manifest.authorize(
             surface="frontend", operation=[], environment="staging",
         )
-
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,6 @@ def test_bluehost_hosting_requires_the_cpanel_adapter_surface():
     manifest.authorize(
         surface="shared-hosting", operation="inspect", environment="staging",
     )
-
 
 
 @pytest.mark.parametrize("operation", ["dns-record-upsert", "dns-record-delete"])
