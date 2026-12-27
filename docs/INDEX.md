@@ -44,6 +44,10 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Data model](DATA_MODEL.md) — canonical entities, tenancy and persistence rules.
 - [API and event contracts](API_AND_EVENTS.md) — API conventions and asynchronous event model.
 
+## Growth and advertising
+- [Growth & Advertising Control Plane](GROWTH_ADVERTISING_CONTROL_PLANE.md) — provider-neutral, organization-isolated campaign management for ODEI internal marketing and customer organizations; MAC/NEXUS/MAD/WordPress integration and staged rollout gates.
+- [Growth & Advertising tenant-isolation threat model](GROWTH_ADVERTISING_THREAT_MODEL.md) — trust boundaries, cross-tenant threats, credential protection, approval/spend controls and release gates.
+
 ## Integrations and operations
 - [MAD operations](MAD.md) — aggregate telemetry, alert evaluation, ODID-scoped operator read API and operational limitations.
 - [MAD execution worker runbook](runbooks/MAD_EXECUTION_WORKERS.md) — triage and safe recovery guidance for worker/queue/failure alerts.
