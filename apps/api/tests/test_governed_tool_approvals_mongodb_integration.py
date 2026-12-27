@@ -234,12 +234,25 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             **common,
             "tool_call_id": "call-abandoned",
         })
+        abandoned_dispatch = await store.consume_for_dispatch(
+            approval_id=abandoned["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-abandoned",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+            dispatch_lease_seconds=30,
+        )
+        assert abandoned_dispatch is not None
         await database["nexus_governed_tool_approvals"].update_one(
             {"_id": abandoned["approval_id"]},
             {"$set": {
-                "status": "dispatching",
-                "version": 2,
-                "consumed_at": datetime.now(timezone.utc) - timedelta(minutes=3),
                 "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
             }},
         )
@@ -255,6 +268,14 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         assert recovered is not None
         assert recovered["status"] == "uncertain"
         assert recovered["failure_code"] == "DISPATCH_LEASE_EXPIRED"
+        assert recovered["dispatch_token_sha256"] is None
+        assert await restarted_store.finish_dispatch(
+            approval_id=abandoned["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            status="completed",
+            dispatch_token=abandoned_dispatch["dispatch_token"],
+        ) is None
         assert await restarted_store.recover_expired_dispatches() == 0
     finally:
         await client.drop_database(database_name)
