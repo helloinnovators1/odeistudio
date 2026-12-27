@@ -46,6 +46,58 @@ def _approval(arguments, **overrides):
     return ToolApproval(**values)
 
 
+@pytest.mark.parametrize("scope", [
+    {"organization_id": " org-1"},
+    {"organization_id": "org-1 "},
+    {"organization_id": "o" * 129},
+    {"project_id": " project-1"},
+    {"project_id": "p" * 129},
+    {"actor_subject": " user-1"},
+    {"actor_subject": "u" * 257},
+    {"actor_issuer": "https://user:pass@identity.example"},
+    {"actor_issuer": "https://identity.example/?tenant=other"},
+    {"actor_issuer": "https://identity.example:invalid"},
+    {"actor_issuer": " https://identity.example"},
+])
+def test_registry_rejects_noncanonical_execution_scope(scope):
+    values = {
+        "mode": "agent", "organization_id": "org-1", "project_id": "project-1",
+        "actor_issuer": "https://identity.example", "actor_subject": "user-1",
+        "audit_sink": lambda _: None,
+    }
+    values.update(scope)
+    with pytest.raises(ValueError, match="scope|subject|issuer"):
+        GovernedToolRegistry(**values)
+
+
+@pytest.mark.parametrize("changes", [
+    {"approval_id": " approval-1"},
+    {"approval_id": "a" * 129},
+    {"arguments_sha256": "not-a-digest"},
+    {"expires_at": float("nan")},
+    {"expires_at": float("inf")},
+    {"expires_at": True},
+])
+def test_malformed_approval_metadata_fails_before_consumer_audit_or_handler(changes):
+    calls, consumed, events = [], [], []
+    registry, _ = _registry(lambda args: calls.append(args), consume=lambda item: consumed.append(item) or True, audit=events.append)
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute("run_diagnostics", args, approval=_approval(args, **changes))
+    assert calls == []
+    assert consumed == []
+    assert events == []
+
+
+def test_untyped_approval_record_fails_closed_without_side_effects():
+    calls, events = [], []
+    registry, _ = _registry(lambda args: calls.append(args), audit=events.append)
+    with pytest.raises(GovernedToolError, match="approval record"):
+        registry.execute("run_diagnostics", {"profile": "python"}, approval={})
+    assert calls == []
+    assert events == []
+
+
 def test_side_effecting_tool_requires_scope_bound_one_use_approval():
     calls = []
     registry, events = _registry(lambda args: calls.append(args) or {"ok": True})

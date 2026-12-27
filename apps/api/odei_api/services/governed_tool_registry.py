@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.secret_redaction import redact_secrets
@@ -16,6 +18,27 @@ from odei_api.services.secret_redaction import redact_secrets
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _MAX_ARGUMENT_BYTES = 16_384
 _MAX_RESULT_CHARS = 16_000
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _canonical_https_issuer(value: Any) -> bool:
+    """Reject ambiguous issuer strings before they become approval scope."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return False
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and bool(hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.query == ""
+        and parsed.fragment == ""
+    )
 
 
 class GovernedToolError(RuntimeError):
@@ -138,11 +161,18 @@ class GovernedToolRegistry:
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
             raise ValueError("mode is invalid")
-        for value in (organization_id, project_id, actor_subject):
-            if not isinstance(value, str) or not value.strip() or len(value) > 512:
-                raise ValueError("tool execution scope is invalid")
-        if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
-            raise ValueError("actor issuer must be HTTPS")
+        for value in (organization_id, project_id):
+            if not isinstance(value, str) or not value or value != value.strip() or len(value) > 128:
+                raise ValueError("tool execution resource scope is invalid")
+        if (
+            not isinstance(actor_subject, str)
+            or not actor_subject
+            or actor_subject != actor_subject.strip()
+            or len(actor_subject) > 256
+        ):
+            raise ValueError("tool execution subject is invalid")
+        if not _canonical_https_issuer(actor_issuer):
+            raise ValueError("actor issuer must be a canonical HTTPS URL")
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
         self._mode = mode
@@ -217,6 +247,8 @@ class GovernedToolRegistry:
         if definition.approval_required:
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
+            if not isinstance(approval, ToolApproval):
+                raise GovernedToolError("approval record is invalid")
             expected = (
                 self._organization_id, self._project_id, self._actor_issuer,
                 self._actor_subject, name, digest,
@@ -225,7 +257,20 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            if (
+                not isinstance(approval, ToolApproval)
+                or actual != expected
+                or not isinstance(approval.arguments_sha256, str)
+                or not _SHA256.fullmatch(approval.arguments_sha256)
+                or not isinstance(approval.approval_id, str)
+                or not approval.approval_id
+                or approval.approval_id != approval.approval_id.strip()
+                or len(approval.approval_id) > 128
+                or isinstance(approval.expires_at, bool)
+                or not isinstance(approval.expires_at, (int, float))
+                or not math.isfinite(approval.expires_at)
+                or approval.expires_at <= time.time()
+            ):
                 raise GovernedToolError("approval does not match this action or has expired")
             with self._lock:
                 if approval.approval_id in self._consumed:
