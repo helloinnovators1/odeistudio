@@ -31,12 +31,16 @@ class MacSecretResolver(Protocol):
 class MacProviderAdapter(Protocol):
     """Trusted provider adapter.
 
-    Implementations MUST pass the supplied stable idempotency_key to the
-    provider's native idempotency mechanism. A worker can lose its lease after
-    the provider succeeds but before the deployment receipt is persisted; a
+    Implementations MUST identify themselves with provider_id and explicitly
+    set supports_idempotency=True only when deploy propagates the supplied
+    stable key to the provider's native idempotency mechanism. A worker can
+    lose its lease after provider success but before receipt persistence; a
     reclaimed attempt therefore invokes deploy again with the same key.
     Adapters that cannot guarantee idempotent retries must not be registered.
     """
+
+    provider_id: str
+    supports_idempotency: bool
 
     async def deploy(
         self, config: Mapping[str, Any], *, environment: str,
@@ -64,10 +68,24 @@ class MacDeploymentWorker:
             operation_timeout_seconds, int
         ) or not 1 <= operation_timeout_seconds <= 1800:
             raise ValueError("Operation timeout must be between 1 and 1800 seconds")
+        if not isinstance(providers, Mapping):
+            raise ValueError("Provider adapters must be supplied as a mapping")
+        validated_providers: dict[str, MacProviderAdapter] = {}
+        for provider_name, adapter in providers.items():
+            if (
+                not isinstance(provider_name, str)
+                or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
+                or getattr(adapter, "provider_id", None) != provider_name
+                or getattr(adapter, "supports_idempotency", None) is not True
+                or not callable(getattr(adapter, "deploy", None))
+                or not callable(getattr(adapter, "verify", None))
+            ):
+                raise ValueError("Provider adapter identity and idempotency contract are required")
+            validated_providers[provider_name] = adapter
         self.store = store
         self.environment_store = environment_store
         self.secret_resolver = secret_resolver
-        self.providers = dict(providers)
+        self.providers = validated_providers
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
