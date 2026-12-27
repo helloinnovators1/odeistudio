@@ -401,3 +401,31 @@ async def test_membership_lookup_rejects_non_principal_argument_type():
             organization_id="org-1",
         )
     assert collection.query is None
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "https://identity.example?",
+        "https://identity.example#",
+        "https://identity%2eexample/",
+        "https://identity.example\\\\attacker.example/",
+        "https://identity.example\\n.evil/",
+        "https://identity.example:99999/",
+        "https://identity.example/\t",
+    ],
+)
+def test_canonical_issuer_url_rejects_ambiguous_authorities_and_suffixes(issuer):
+    from odei_api.security.auth import _is_canonical_https_url
+
+    assert not _is_canonical_https_url(issuer)
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    ["https://identity.example/", "https://identity.example:443/tenant"],
+)
+def test_canonical_issuer_url_accepts_valid_https_issuer(issuer):
+    from odei_api.security.auth import _is_canonical_https_url
+
+    assert _is_canonical_https_url(issuer)
+
