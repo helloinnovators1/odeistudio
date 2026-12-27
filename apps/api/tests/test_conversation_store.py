@@ -276,6 +276,51 @@ async def test_conversation_store_redacts_secret_like_titles_and_messages():
 
 
 @pytest.mark.asyncio
+async def test_turn_lease_is_exclusive_and_releasable_by_exact_token():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Lease",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-001", "payload_hash": "a" * 64,
+    }
+    first = await store.claim_turn_lease(**common)
+    assert first and first["lease_token"]
+    assert await store.claim_turn_lease(**common) is None
+    release_scope = {key: common[key] for key in (
+        "organization_id", "project_id", "owner_issuer", "owner_subject", "conversation_id", "turn_id"
+    )}
+    assert await store.release_turn_lease(**release_scope, lease_token="not-the-owner-token") is False
+    assert await store.release_turn_lease(**release_scope, lease_token=first["lease_token"]) is True
+    second = await store.claim_turn_lease(**common)
+    assert second and second["lease_token"] != first["lease_token"]
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_rejects_reused_turn_id_with_different_payload():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Lease conflict",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-002", "payload_hash": "b" * 64,
+    }
+    await store.claim_turn_lease(**common)
+    with pytest.raises(ValueError, match="reused"):
+        await store.claim_turn_lease(**{**common, "payload_hash": "c" * 64})
+
+
+@pytest.mark.asyncio
 async def test_conversation_append_is_idempotent_for_retried_client_message_id():
     collection = Collection()
     store = make_store(collection)
