@@ -38,20 +38,34 @@ class ProjectMemberRequest(BaseModel):
 
 
 def _valid_identity_issuer(value: str) -> bool:
-    if not isinstance(value, str) or not value or value != value.strip():
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or any(character.isspace() or ord(character) < 32 for character in value)
+        or "\\" in value
+        or "?" in value
+        or "#" in value
+    ):
         return False
     try:
         parsed = urlsplit(value)
-        _ = parsed.port  # Reject malformed port syntax.
-    except ValueError:
+        hostname = parsed.hostname
+        port = parsed.port  # Reject malformed port syntax.
+        if hostname is not None:
+            hostname.encode("idna")
+    except (UnicodeError, ValueError):
         return False
     return (
         parsed.scheme == "https"
-        and bool(parsed.hostname)
+        and bool(parsed.netloc)
+        and bool(hostname)
         and parsed.username is None
         and parsed.password is None
         and parsed.query == ""
         and parsed.fragment == ""
+        and "%" not in parsed.netloc
+        and (port is None or 1 <= port <= 65535)
     )
 
 
