@@ -507,3 +507,36 @@ async def test_worker_resolves_secret_uris_even_under_non_sensitive_keys_and_arr
     assert config["metadata"]["annotation"] == "sensitive-runtime-value"
     assert config["metadata"]["references"] == ["sensitive-runtime-value", "public-value"]
     assert len(secrets.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_worker_cancels_provider_operation_when_heartbeat_store_fails(monkeypatch):
+    class HeartbeatFailureStore(FakeStore):
+        async def heartbeat(self, **_kwargs):
+            raise OSError("temporary lease store outage")
+
+    store = HeartbeatFailureStore(None)
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={}, worker_id="worker-heartbeat-failure",
+    )
+    cancelled = asyncio.Event()
+
+    async def in_flight_provider_operation():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def report_pending(task_set, *, timeout):
+        return set(), task_set
+
+    monkeypatch.setattr(asyncio, "wait", report_pending)
+
+    with pytest.raises(OSError, match="temporary lease store outage"):
+        await worker._with_heartbeat(
+            in_flight_provider_operation(), attempt_id="a" * 32,
+        )
+
+    assert cancelled.is_set()
