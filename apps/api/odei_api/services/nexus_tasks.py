@@ -56,6 +56,7 @@ class NexusChatRequest(BaseModel):
     cloud_model_consent: StrictBool
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    message_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -546,7 +547,7 @@ async def nexus_project_chat_stream(
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=payload.conversation_id, role="user",
             content=payload.messages[-1]["content"], mode=payload.mode,
-            expected_version=conversation["version"],
+            message_id=payload.message_id, expected_version=conversation["version"],
         )
         if persisted_user is None:
             raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
@@ -763,7 +764,7 @@ async def nexus_project_chat(
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 conversation_id=payload.conversation_id, role="user",
                 content=payload.messages[-1]["content"], mode=payload.mode,
-                expected_version=conversation["version"],
+                message_id=payload.message_id, expected_version=conversation["version"],
             )
             if persisted_user_message is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
