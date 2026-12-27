@@ -647,3 +647,31 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_dependency_lookup_never_uses_another_project():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    now = datetime.now(timezone.utc)
+    # Simulate legacy/inconsistent rows that predate the organization/job unique index:
+    # a same-named dependency in another project must never unblock this job.
+    await jobs.insert_many([
+        {
+            "_id": "other-project-parent", "job_id": "parent", "group_id": "shared-group",
+            "organization_id": "org", "project_id": "project-b", "status": "completed",
+            "depends_on": [], "available_at": now, "created_at": now, "version": 0,
+        },
+        {
+            "_id": "project-a-child", "job_id": "child", "group_id": "shared-group",
+            "organization_id": "org", "project_id": "project-a", "status": "queued",
+            "depends_on": ["parent"], "available_at": now, "created_at": now, "version": 0,
+            "attempt": 0, "max_attempts": 3,
+        },
+    ])
+
+    claimed = await store.claim_next(worker_id="worker-a")
+
+    assert claimed is None
+    assert jobs.rows["project-a-child"]["status"] == "queued"
