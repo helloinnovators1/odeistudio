@@ -150,7 +150,13 @@ class MongoConversationStore:
                     **scope,
                     "$or": [
                         {"active_turn": {"$exists": False}},
-                        {"active_turn.lease_expires_at": {"$lte": now}},
+                        {
+                            "active_turn.lease_expires_at": {"$lte": now},
+                            "$or": [
+                                {"active_turn.turn_id": {"$ne": turn_id}},
+                                {"active_turn.payload_hash": payload_hash},
+                            ],
+                        },
                     ],
                 },
                 {"$set": {"active_turn": lease}},
