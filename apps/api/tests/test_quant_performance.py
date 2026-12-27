@@ -24,6 +24,26 @@ def test_net_metrics_compound_returns_and_calculate_drawdown():
     assert result.sharpe_per_period is not None
 
 
+def test_sharpe_uses_explicit_per_period_risk_free_rate():
+    result = evaluate_net_performance(
+        period_net_returns=["0.02", "0.04", "0.03"],
+        starting_equity="100",
+        risk_free_rate_per_period="0.01",
+    )
+    expected_excess_mean = Decimal("0.02") - Decimal("0.01")
+    assert result.risk_free_rate_per_period == Decimal("0.01")
+    assert result.sharpe_per_period == expected_excess_mean / result.sample_volatility
+
+
+def test_invalid_risk_free_rate_is_rejected():
+    with pytest.raises(PerformanceMetricsError):
+        evaluate_net_performance(
+            period_net_returns=["0.01", "0.02"],
+            starting_equity="100",
+            risk_free_rate_per_period="NaN",
+        )
+
+
 def test_constant_returns_have_undefined_sharpe_not_infinity():
     result = evaluate_net_performance(
         period_net_returns=["0.01", "0.01", "0.01"],
