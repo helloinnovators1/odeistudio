@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
+    MadIncidentValidationError,
     MongoMadIncidentStore,
 )
 
@@ -251,3 +252,46 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
         app.state.mad_incident_store = previous_incidents
         app.state.audit_event_store = previous_audit
         app.state.mongo_client = previous_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alert", [
+    None,
+    {
+        "id": "mad.execution.bad/id",
+        "deduplication_key": "invalid-alert-id",
+        "severity": "warning",
+        "summary": "Invalid id.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    },
+    {
+        "id": "mad.execution.path",
+        "deduplication_key": "invalid-runbook-path",
+        "severity": "warning",
+        "summary": "Invalid path.",
+        "runbook": "docs/runbooks/../../secrets.md",
+    },
+])
+async def test_incident_store_rejects_malformed_alert_metadata(alert):
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.record_alerts([alert])
+
+
+@pytest.mark.asyncio
+async def test_incident_store_redacts_secrets_and_normalizes_control_characters():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    secret = "Bearer " + ("s" * 40)
+    await store.record_alerts([{
+        "id": "mad.execution.redaction",
+        "deduplication_key": "execution-redaction-check",
+        "severity": "warning",
+        "summary": "Provider failed:\n" + secret + "\x00 retry safely.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }])
+    incident = await collection.find_one({"_id": "execution-redaction-check"})
+    assert secret not in incident["summary"]
+    assert "[REDACTED]" in incident["summary"]
+    assert "\x00" not in incident["summary"]
+    assert "\n" not in incident["summary"]
