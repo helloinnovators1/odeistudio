@@ -582,6 +582,11 @@ async def nexus_project_chat_stream(
         cached_model = cached_assistant.get("model")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
+            outcome="started", message_count=len(persisted_user["messages"][-19:]),
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
             outcome="success", message_count=len(persisted_user["messages"][-19:]),
             file_count=len(payload.workspace_files), mode=payload.mode, model=cached_model,
         )
@@ -816,6 +821,11 @@ async def nexus_project_chat(
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
             cached_assistant = _cached_assistant_message(persisted_user_message, payload.message_id)
             if cached_assistant is not None:
+                await _append_nexus_chat_audit(
+                    request, principal, organization_id, project_id,
+                    outcome="started", message_count=len(persisted_user_message["messages"][-19:]),
+                    file_count=len(payload.workspace_files), mode=payload.mode,
+                )
                 await _append_nexus_chat_audit(
                     request, principal, organization_id, project_id,
                     outcome="success", message_count=len(persisted_user_message["messages"][-19:]),
