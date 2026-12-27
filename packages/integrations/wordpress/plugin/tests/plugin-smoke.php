@@ -30,6 +30,8 @@ $GLOBALS['odei_test_admin']       = false;
 $GLOBALS['odei_test_site_name']   = 'ODEI Test Site';
 $GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php', 'other/other.php' );
 $GLOBALS['odei_test_multisite']   = false;
+$GLOBALS['odei_test_site_options'] = array();
+define( 'WC_VERSION', '10.5.0' );
 
 function add_action( $hook, $callback ) {
 	$GLOBALS['odei_test_hooks'][ $hook ][] = $callback;
@@ -55,7 +57,10 @@ function get_bloginfo( $field ) {
 	return 'name' === $field ? $GLOBALS['odei_test_site_name'] : '6.9';
 }
 function get_option( $key, $default = false ) {
-	return 'active_plugins' === $key ? $GLOBALS['odei_test_active_plugins'] : $default;
+	return 'active_plugins' === $key ? $GLOBALS['odei_test_active_plugins'] : ( array_key_exists( $key, $GLOBALS['odei_test_site_options'] ) ? $GLOBALS['odei_test_site_options'][ $key ] : $default );
+}
+function get_site_option( $key, $default = false ) {
+	return array_key_exists( $key, $GLOBALS['odei_test_site_options'] ) ? $GLOBALS['odei_test_site_options'][ $key ] : $default;
 }
 function is_multisite() {
 	return $GLOBALS['odei_test_multisite'];
@@ -111,6 +116,26 @@ odei_assert( 200 === $response->status, 'route success status' );
 odei_assert( 'ODEI Test Site' === $response->data['site_name'], 'site name returned' );
 odei_assert( 2 === $response->data['active_plugin_count'], 'only plugin count returned' );
 odei_assert( false === $response->data['is_multisite'], 'multisite flag returned' );
+odei_assert( false === $response->data['woocommerce']['active'], 'WooCommerce is optional and absent by default' );
+odei_assert( '' === $response->data['woocommerce']['version'], 'inactive WooCommerce version is not disclosed' );
+odei_assert( false === $response->data['woocommerce']['hpos_configured'], 'inactive WooCommerce cannot report HPOS as enabled' );
+
+$GLOBALS['odei_test_active_plugins'][] = 'woocommerce/woocommerce.php';
+$GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = 'yes';
+$woocommerce_summary = ODEI_Site_Intelligence::get_site_summary()['woocommerce'];
+odei_assert( true === $woocommerce_summary['active'], 'site-active WooCommerce is detected' );
+odei_assert( '10.5.0' === $woocommerce_summary['version'], 'WooCommerce version is reported only when active' );
+odei_assert( true === $woocommerce_summary['hpos_configured'], 'HPOS setting is detected without reading order data' );
+
+$GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php' );
+$GLOBALS['odei_test_multisite'] = true;
+$GLOBALS['odei_test_site_options']['active_sitewide_plugins'] = array( 'woocommerce/woocommerce.php' => 1700000000 );
+$GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = 'no';
+$network_commerce = ODEI_Site_Intelligence::get_woocommerce_readiness();
+odei_assert( true === $network_commerce['active'], 'network-active WooCommerce is detected in multisite' );
+odei_assert( false === $network_commerce['hpos_configured'], 'disabled HPOS is reported accurately' );
+$GLOBALS['odei_test_site_options']['active_sitewide_plugins'] = array();
+$GLOBALS['odei_test_multisite'] = false;
 
 foreach ( $GLOBALS['odei_test_hooks']['wp_abilities_api_categories_init'] as $callback ) {
 	$callback();
@@ -121,6 +146,7 @@ foreach ( $GLOBALS['odei_test_hooks']['wp_abilities_api_init'] as $callback ) {
 odei_assert( isset( $GLOBALS['odei_test_categories']['odei-site-intelligence'] ), 'Abilities API category registered when available' );
 $ability = $GLOBALS['odei_test_abilities']['odei/site-summary'] ?? null;
 odei_assert( is_array( $ability ), 'read-only site summary ability registered when available' );
+odei_assert( isset( $ability['output_schema']['properties']['woocommerce'] ), 'Ability schema describes optional commerce readiness' );
  $GLOBALS['odei_test_admin'] = false;
 odei_assert( false === call_user_func( $ability['permission_callback'] ), 'ability denies non-administrator' );
 $GLOBALS['odei_test_admin'] = true;
