@@ -273,3 +273,24 @@ def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
         registry.execute("inspect_value", {"value": value})
     assert calls == []
     assert events == []
+
+def test_recursive_tool_arguments_fail_closed_without_handler_or_audit():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    nested = {}
+    current = nested
+    for _ in range(2_000):
+        child = {}
+        current["child"] = child
+        current = child
+
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry._digest(nested)
+    assert calls == []
+    assert events == []
+
