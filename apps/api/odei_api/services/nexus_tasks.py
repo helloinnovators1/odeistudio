@@ -764,6 +764,12 @@ async def nexus_project_chat_stream(
 
     async def event_stream():
         worker = asyncio.create_task(asyncio.to_thread(provider_worker))
+        heartbeat_stop = asyncio.Event()
+        heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id, heartbeat_stop,
+            provider_finished,
+        ))
         answer_parts: list[str] = []
         loop = asyncio.get_running_loop()
         last_heartbeat = loop.time()
@@ -841,8 +847,10 @@ async def nexus_project_chat_stream(
             if not worker.done():
                 worker.cancel()
             # A cancelled asyncio.to_thread task does not stop its underlying thread.
-            # Keep the lease until expiry if the provider worker may still be running.
+            # Keep renewing its lease until the provider thread actually exits.
             if provider_finished.is_set():
+                heartbeat_stop.set()
+                await heartbeat_task
                 await _release_nexus_turn_lease(
                     lease_store, lease_turn_id, lease_token, organization_id,
                     project_id, principal, payload.conversation_id,
@@ -967,6 +975,13 @@ async def nexus_project_chat(
         lease_store, lease_turn_id, lease_token = await _claim_nexus_turn_lease(
             request, payload, persisted_user_message, organization_id, project_id, principal,
         )
+    heartbeat_stop = asyncio.Event()
+    heartbeat_task = None
+    if lease_store is not None and lease_turn_id is not None and lease_token is not None:
+        heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id, heartbeat_stop,
+        ))
     try:
         try:
             client, model = get_openai_client(payload.model_id)
@@ -1044,6 +1059,9 @@ async def nexus_project_chat(
         }
 
     finally:
+        if heartbeat_task is not None:
+            heartbeat_stop.set()
+            await heartbeat_task
         if lease_store is not None and lease_turn_id is not None and lease_token is not None:
             await _release_nexus_turn_lease(
                 lease_store, lease_turn_id, lease_token, organization_id,
