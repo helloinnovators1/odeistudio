@@ -27,6 +27,7 @@ class GrowthOrganizationScope:
             not isinstance(self.organization_id, str)
             or not self.organization_id.strip()
             or self.organization_id != self.organization_id.strip()
+            or len(self.organization_id) > 128
         ):
             raise GrowthTenantScopeError("Scope organization_id must be a non-empty canonical string")
 
@@ -42,6 +43,7 @@ class GrowthOrganizationScope:
             not isinstance(organization_id, str)
             or not organization_id.strip()
             or organization_id != organization_id.strip()
+            or len(organization_id) > 128
         ):
             raise GrowthTenantScopeError("Membership organization_id is invalid")
         return cls(organization_id=organization_id)
