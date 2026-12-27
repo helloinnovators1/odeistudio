@@ -344,3 +344,26 @@ async def test_membership_lookup_rejects_noncanonical_organization_id_before_dat
             organization_id=organization_id,
         )
     assert collection.query is None
+
+
+@pytest.mark.parametrize(
+    ("subject", "issuer"),
+    [
+        ("", "https://identity.example.test/"),
+        (" user-123 ", "https://identity.example.test/"),
+        ("user-123", "http://identity.example.test/"),
+        ("user-123", " "),
+    ],
+)
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_unverified_principal_identity_before_database_access(
+    subject, issuer
+):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="principal identity"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject=subject, issuer=issuer),
+            organization_id="org-1",
+        )
+    assert collection.query is None
