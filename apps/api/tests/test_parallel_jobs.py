@@ -709,3 +709,27 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+@pytest.mark.parametrize("lease_seconds", [True, 4, 601, 5.5, "30", None])
+@pytest.mark.asyncio
+async def test_parallel_job_claim_rejects_non_integer_or_out_of_range_lease(lease_seconds):
+    store = MongoParallelJobStore(None, None, None)
+    with pytest.raises(ValueError, match="integer between 5 and 600"):
+        await store.claim_next(worker_id="worker-a", lease_seconds=lease_seconds)
+
+
+@pytest.mark.parametrize("lease_seconds", [True, 4, 601, 5.5, "30", None])
+@pytest.mark.asyncio
+async def test_parallel_job_heartbeat_rejects_non_integer_or_out_of_range_lease(
+    lease_seconds,
+):
+    store = MongoParallelJobStore(None, None, None)
+    with pytest.raises(ValueError, match="integer between 5 and 600"):
+        await store.heartbeat(
+            organization_id="org-a",
+            job_id="job-a",
+            worker_id="worker-a",
+            lease_token="a" * 32,
+            lease_seconds=lease_seconds,
+        )
