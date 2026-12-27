@@ -7,6 +7,7 @@ import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -536,3 +537,180 @@ def test_pending_rejects_tampered_before_image_hash_before_recovery(tmp_path):
 
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending(root_key)
+
+
+@pytest.mark.parametrize("root_key", ["g" * 64, "a" * 63, None, [], 7])
+def test_journal_rejects_malformed_root_keys_at_all_read_boundaries(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "valid-transaction")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+
+
+@pytest.mark.parametrize("transaction_id", ["", " ", "../escape", "x" * 129, None, []])
+def test_journal_rejects_malformed_transaction_ids(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.receipt("a" * 64, transaction_id)
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed",
+            receipt={"applied": []},
+        )
+
+
+@pytest.mark.parametrize("state", [[], {}, None, "pending"])
+def test_journal_finish_rejects_invalid_terminal_state_types(tmp_path, state):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "b" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(transaction_id, state=state, receipt={})
+
+
+@pytest.mark.parametrize("receipt", [None, [], "receipt", {"duration": float("nan")}])
+def test_journal_finish_rejects_non_object_or_non_finite_receipts(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "c" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with pytest.raises((TypeError, ValueError), match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+    assert journal.pending("c" * 64)
+
+
+def test_receipt_rejects_tampered_non_finite_or_non_object_json(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "d" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"applied": []})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"duration":NaN}', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt("d" * 64, transaction_id)
+
+
+def test_pending_rejects_tampered_transaction_identifier(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "e" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET transaction_id=? WHERE transaction_id=?",
+            ("../invalid", transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending("e" * 64)
+
+
+def test_receipt_rejects_tampered_duplicate_json_object_keys(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "f" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"applied": []})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"applied":[],"applied":[{"path":"unauthorized.py"}]}', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt("f" * 64, transaction_id)
+
+def test_receipt_rejects_oversized_tampered_persisted_json(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "1" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"applied": []})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (" " * (64 * 1024 + 1), transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt("1" * 64, transaction_id)
+
+
+
+def test_pending_rejects_duplicate_json_object_keys_before_recovery(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "7" * 64
+    patch = _patch("main.py", "before", "after")
+    transaction_id = journal.prepare(root_key, [patch], ["before"])
+
+    with sqlite3.connect(database) as connection:
+        payload = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()[0]
+        assert '"path":"main.py"' in payload
+        ambiguous_payload = payload.replace(
+            '"path":"main.py"', '"path":"main.py","path":"main.py"', 1
+        )
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (ambiguous_payload, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+@pytest.mark.parametrize(
+    ("selected_path", "identity"),
+    [
+        (b"/tmp/project", "native-id"),
+        ("/tmp/project\x00suffix", "native-id"),
+        ("/tmp/project", ""),
+        ("/tmp/project", " native-id"),
+        ("/tmp/project", "native-id\x00suffix"),
+    ],
+)
+def test_root_key_rejects_noncanonical_path_or_native_identity(selected_path, identity):
+    with pytest.raises(ValueError, match="canonical|identity"):
+        workspace_root_key(selected_path, identity)
+
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [True, False, "1", None, float("nan"), float("inf"), float("-inf"), 0, 300.1],
+)
+def test_workspace_lease_rejects_invalid_timeout_types_and_values(tmp_path, timeout_seconds):
+    directory = tmp_path / "lease-state"
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 30, 300])
+def test_workspace_lease_accepts_bounded_finite_timeout_values(tmp_path, timeout_seconds):
+    directory = tmp_path / "lease-state"
+    lease = DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+    assert lease.timeout_seconds == timeout_seconds
+    assert directory.is_dir()
