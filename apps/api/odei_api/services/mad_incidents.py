@@ -45,6 +45,33 @@ class MongoMadIncidentStore:
         """Upsert alert observations, optionally in the caller's transaction."""
         if not isinstance(alerts, list) or len(alerts) > 100:
             raise MadIncidentValidationError("Alert batch size is invalid")
+        # Validate the complete batch before the first database operation. This
+        # prevents non-transactional callers from persisting a valid prefix when
+        # a later alert is malformed.
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert record must be an object")
+            incident_id = alert.get("deduplication_key")
+            if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
+                raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
+            severity = alert.get("severity")
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
+                raise MadIncidentValidationError("Alert severity is invalid")
+            summary = alert.get("summary")
+            runbook = alert.get("runbook")
+            if not isinstance(summary, str) or not 1 <= len(summary.strip()) <= 500:
+                raise MadIncidentValidationError("Alert summary is invalid")
+            if (
+                not isinstance(runbook, str)
+                or not _RUNBOOK.fullmatch(runbook)
+                or any(part in {".", ".."} for part in runbook.split("/"))
+                or chr(92) in runbook
+            ):
+                raise MadIncidentValidationError("Alert runbook is invalid")
+
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
