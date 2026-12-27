@@ -173,6 +173,11 @@ class GovernedToolRegistry:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
             raise GovernedToolError("tool capability is not granted in this mode") from exc
+        # Execution can trigger external or workspace side effects. A tool
+        # author must never be able to downgrade that capability to an
+        # approval-free dispatch by setting approval_required=False.
+        if definition.capability == "execution.run" and not definition.approval_required:
+            raise ValueError("execution.run tools must require explicit one-use approval")
         self._tools[definition.name] = definition
 
     def schemas(self) -> list[dict[str, Any]]:
