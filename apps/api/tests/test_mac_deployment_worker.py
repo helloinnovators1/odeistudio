@@ -222,3 +222,42 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+@pytest.mark.asyncio
+async def test_worker_cancels_inflight_provider_operation_on_transient_heartbeat_error(monkeypatch):
+    class FailingHeartbeatStore(FakeStore):
+        async def heartbeat(self, **_kwargs):
+            raise OSError("temporary MongoDB failure")
+
+    cancelled = asyncio.Event()
+
+    async def pending_provider_operation():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def operation_wait(tasks, *, timeout):
+        # Let the created operation enter its cancellable await before the
+        # simulated heartbeat failure is delivered.
+        await asyncio.sleep(0)
+        return set(), set(tasks)
+
+    monkeypatch.setattr(asyncio, "wait", operation_wait)
+    worker = MacDeploymentWorker(
+        store=FailingHeartbeatStore(None),
+        environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(),
+        providers={},
+        worker_id="worker-heartbeat-error",
+        lease_seconds=15,
+    )
+
+    with pytest.raises(OSError):
+        await worker._with_heartbeat(
+            pending_provider_operation(), attempt_id="a" * 32,
+        )
+
+    assert cancelled.is_set()
