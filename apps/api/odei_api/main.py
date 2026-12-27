@@ -290,9 +290,10 @@ async def readiness(request: Request) -> dict[str, object]:
             status_code=503,
             detail={"status": "not_ready", "checks": {"mongodb": "unavailable"}},
         ) from exc
-    if not isinstance(topology, dict) or not (
-        topology.get("setName") or topology.get("msg") == "isdbgrid"
-    ):
+    replica_set_name = topology.get("setName") if isinstance(topology, dict) else None
+    is_replica_set = isinstance(replica_set_name, str) and bool(replica_set_name.strip())
+    is_sharded_cluster = isinstance(topology, dict) and topology.get("msg") == "isdbgrid"
+    if not (is_replica_set or is_sharded_cluster):
         raise HTTPException(
             status_code=503,
             detail={
