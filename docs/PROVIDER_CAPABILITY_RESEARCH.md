@@ -38,6 +38,6 @@ Research date: 2026-11-20. This is an initial official-documentation review, not
 3. Never equate cPanel access with full Bluehost account/billing access.
 4. Never collect provider account passwords when scoped OAuth/API tokens or delegated access are available.
 5. Validate credentials and discover account capabilities during connection setup.
-6. Keep Vercel outside the general non-Vercel hosting adapter scope, as required by product direction.
+6. Implement Vercel as its own frontend/edge adapter alongside non-Vercel provider adapters. Keep adapter boundaries and capabilities explicit; Vercel is not the universal host for APIs, databases, execution workers or the MAC deployment worker.
 7. Before enabling write operations, implement preview/dry-run where possible, explicit confirmation, audit events, least privilege, rate-limit handling and post-write verification.
 8. Do not mark an integration as connected until a real authenticated health check succeeds.

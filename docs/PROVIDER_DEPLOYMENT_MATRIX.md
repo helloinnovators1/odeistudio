@@ -1,8 +1,8 @@
 # Multi-provider Hosting, Domain and Infrastructure Deployment Matrix
 
-**Assessment date:** 2026-11-23  
-**Code baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
-**Decision:** ODEI frontend deployed on Vercel at `https://zurios.vercel.app/odeistudio`; API, database, workers, identity, secrets, observability and disaster recovery remain unprovisioned or unaccepted.
+**Assessment date:** 2026-12-26  
+**Code baseline:** update against the reviewed `main` branch at the time of this assessment  
+**Decision:** ODEI MAC must remain provider-neutral. Vercel, Namecheap, Bluehost/cPanel, cloud platforms, VPS, Docker and Kubernetes are supported target categories through explicit provider-specific adapters and capability checks. This document is an architecture/readiness matrix, not proof that any provider account is connected or production-ready.
 
 This document covers the full hosting chain, not just the database. A registrar, DNS operator, frontend host, API host, worker host, database, object store, secret manager and monitoring vendor are different roles. One company may sell several of them, but each role must be configured and tested independently.
 
@@ -13,10 +13,10 @@ This document covers the full hosting chain, not just the database. A registrar,
 | Source and CI | Source of truth, review, build, tests, scans, artifact provenance | GitHub repository and GitHub Actions | CI/security workflows verified; branch protection is not configured |
 | Domain registrar | Domain ownership, renewal, transfer lock, registrar MFA | Namecheap, Bluehost (correct spelling), Cloudflare Registrar, other ICANN-accredited registrar | Account/domain ownership, renewal and MFA not verified |
 | Authoritative DNS | DNS zones, records, DNSSEC, CAA, health-based changes if supported | Namecheap DNS, Bluehost DNS, Cloudflare DNS, Route 53, other managed DNS | No production zone or records verified |
-| Frontend hosting | Static/edge React web build, preview deployments, custom domain/TLS | Vercel project `odeistudio` serves `https://zurios.vercel.app/odeistudio`; separate Zuri OS root project is preserved | Deployed and HTTP-smoke-verified; production frontend configuration limited to VITE_BASE_PATH |
+| Frontend hosting | Static/edge React web build, preview deployments, custom domain/TLS | Vercel and equivalent static/edge hosts; provider identity, project, environment and domain are configuration, never hard-coded product identity | Deployed and HTTP-smoke-verified; production frontend configuration limited to VITE_BASE_PATH |
 | API hosting | Long-running HTTPS FastAPI service, readiness/liveness, graceful shutdown, autoscaling | Render, Fly.io, Railway, DigitalOcean App Platform, AWS ECS/Fargate, Google Cloud Run, Azure Container Apps, or a properly operated VPS | No production API host selected or provisioned |
 | Execution workers | Isolated long-running worker pool for untrusted code; separate from public API | Dedicated hardened VMs, Kubernetes nodes, ECS tasks, or equivalent; gVisor/Kata/microVM isolation | No production worker fleet accepted |
-| MAC deployment worker | Privileged, narrowly scoped deployment control plane worker | Dedicated isolated service with separate identity, queue and provider-specific credentials | Worker foundation exists; production provider adapters and fleet unverified |
+| MAC deployment worker | Privileged, narrowly scoped deployment control plane worker | Dedicated isolated service with separate identity, queue and provider-specific credentials | Worker/ledger foundation exists; provider adapter coverage and production fleet acceptance must be verified per provider/account |
 | Database | Transaction-capable MongoDB replica set/sharded cluster | MongoDB Atlas or self-managed supported topology | CI replica-set integration passed; no production cluster configured |
 | Object/artifact storage | Private durable artifact and backup storage with lifecycle policies | AWS S3, Cloudflare R2, Google Cloud Storage, Azure Blob, or compatible private object store | No production bucket, encryption or lifecycle policy verified |
 | Secrets and key management | Runtime secret injection, workload identity, KMS-backed key storage/rotation | AWS Secrets Manager/KMS, GCP Secret Manager/Cloud KMS, Azure Key Vault, Doppler, 1Password Secrets Automation, or equivalent | No live provider integrated or accepted |
@@ -74,7 +74,7 @@ The table is a naming template only; it is not a proposed live DNS change.
 
 ### Frontend: Vercel or equivalent
 
-Use Vercel only for the frontend build and edge delivery unless a separate workload is explicitly evaluated. Validate:
+Use Vercel through a dedicated frontend/edge adapter for supported frontend deployments. Keep durable API services, execution workers, databases and privileged MAC deployment workers on infrastructure whose runtime, networking, persistence and isolation capabilities have been independently accepted. Provider choice is per workload, not a global platform lock-in. Validate:
 
 - [ ] Repository connection and least-privilege GitHub app permissions.
 - [ ] Production branch is `main`; previews use non-production API, identity and data.
@@ -192,7 +192,7 @@ No vendor API credentials or account access are present in the repository eviden
 - explicit approval for DNS, registrar, production deploy, database deletion or credential rotation;
 - contract tests against a sandbox account and documented provider API version.
 
-Namecheap/Bluehost DNS automation must be a separate registrar/DNS integration from Vercel frontend deployment. Never let a frontend deploy silently mutate registrar nameservers or mail records.
+Namecheap/Bluehost DNS automation must be a separate registrar/DNS integration from Vercel frontend deployment. The MAC should coordinate these adapters through an approved deployment plan, but must not silently couple a frontend release to nameserver, mail-record or registrar changes. Never let a frontend deploy silently mutate registrar nameservers or mail records.
 
 ## 9. Provider acceptance evidence register
 
@@ -219,3 +219,22 @@ Create one record per actual provider account and environment. Store only non-se
 Production remains **NO-GO** until the required service choices are explicit, every used provider row has real account/resource evidence, the staging environment passes all acceptance tests, secrets/previously disclosed credentials are rotated, branch protection and independent approval are active, and rollback/restore/incident drills have been signed off.
 
 Unused providers should be marked **Not selected / not applicable** with a rationale, not configured “just in case.” A Namecheap or Bluehost account is not a prerequisite if another registrar/DNS/host is selected; provider readiness means the chosen topology is secure and operational, not that every vendor is purchased.
+
+
+## 11. MAC provider-neutral adapter contract
+
+MAC is the orchestration/control plane; it must not encode a single vendor as the deployment system. Implement and register adapters by capability and workload, not by marketing brand alone:
+
+| Adapter family | Provider examples | Scope and boundaries |
+|---|---|---|
+| Frontend / edge deployment | Vercel, Cloudflare Pages, Netlify | Build artifact promotion, project/environment selection, deployment status, domain binding and rollback where API-supported. |
+| Registrar / DNS | Namecheap, Bluehost DNS where documented, Cloudflare DNS, Route 53 | Domain inventory, zone/record operations, DNSSEC/CAA visibility and verification. Registrar ownership and authoritative DNS remain separate capabilities. |
+| Shared-hosting control panel | cPanel UAPI / WHM, where enabled | Narrowly scoped account/site operations; never assume arbitrary server, billing or root access. |
+| Container / application hosting | DigitalOcean App Platform, Render, Fly.io, Railway, AWS, Google Cloud, Azure | API service/container deployment, health, logs, scaling and rollback only where the provider API and account plan expose them. |
+| VPS / dedicated infrastructure | Bluehost VPS, Namecheap VPS, DigitalOcean Droplets, other qualified VPS providers | Provisioning/configuration through scoped control-plane APIs or a separately secured node agent; require OS/runtime/security acceptance. |
+| Orchestration | Docker / OCI, Kubernetes | Image and workload deployment, health, rollout, resource quotas and rollback; cluster and runtime capabilities must be discovered and tested. |
+| Data / secrets / observability | MongoDB Atlas, S3-compatible storage, KMS/vault and telemetry vendors | Separate service adapters with independent identities, permissions, evidence and recovery controls. |
+
+Every adapter must expose a typed capability manifest, supported operation/version set, configuration schema, environment boundary, dry-run/plan behavior where feasible, idempotency contract, bounded timeout/retry policy, sanitized diagnostics, audit evidence and post-operation verification. Unknown or unsupported capabilities must fail closed rather than silently falling back to a different provider or weaker security mode. The same MAC workflow should work across providers when their verified capabilities satisfy the workload requirements; provider-specific limitations must remain visible to operators.
+
+**Current implementation boundary:** the repository contains MAC environment/revision and durable deployment-attempt/worker foundations with injected provider and secret-resolver interfaces. This is not evidence that Vercel, Namecheap, Bluehost, cPanel, VPS, Docker or Kubernetes adapters are all implemented, connected, or accepted. Track each adapter independently with contract tests and account-specific acceptance evidence. No live credentials or production resources are implied by this document.
