@@ -299,3 +299,36 @@ async def test_incident_store_rejects_non_string_transition_action():
             incident_id="execution-alert-invalid", action=[], actor="operator-1",
             expected_version=1,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,version", [
+    ("unknown", 1),
+    ("firing", True),
+    ("resolved", 0),
+    ("resolved", "1"),
+    ("acknowledged", 1.5),
+])
+async def test_incident_store_fails_closed_on_corrupt_persisted_state(status, version):
+    from datetime import datetime, timezone
+
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    collection = IncidentCollection()
+    collection.documents["execution-alert-invalid"] = {
+        "_id": "execution-alert-invalid",
+        "incident_id": "execution-alert-invalid",
+        "status": status,
+        "version": version,
+        "updated_at": datetime.now(timezone.utc),
+    }
+    store = MongoMadIncidentStore(collection)
+    alert = {
+        "id": "mad.execution.invalid",
+        "deduplication_key": "execution-alert-invalid",
+        "severity": "warning",
+        "summary": "A valid alert.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    with pytest.raises(MadIncidentValidationError):
+        await store.record_alerts([alert])
