@@ -137,6 +137,27 @@ async def test_parallel_jobs_claim_checkpoint_and_resume_with_lease():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 2**80])
+def test_checkpoint_rejects_nonfinite_and_out_of_range_numbers(value):
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="non-finite|integer"):
+        _checkpoint({"value": value})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_nonfinite_numbers(value):
+    store = MongoParallelJobStore(
+        Collection(), Collection(), Collection(), FakeClient(), FakeProjects()
+    )
+    with pytest.raises(ValueError, match="finite canonical JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="nonfinite-payload",
+            jobs=[{"job_id": "job", "payload": {"value": value}}],
+        )
+
+
 async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
