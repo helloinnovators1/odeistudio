@@ -89,6 +89,15 @@ def test_malformed_approval_metadata_fails_before_consumer_audit_or_handler(chan
     assert events == []
 
 
+def test_untyped_approval_record_fails_closed_without_side_effects():
+    calls, events = [], []
+    registry, _ = _registry(lambda args: calls.append(args), audit=events.append)
+    with pytest.raises(GovernedToolError, match="approval record"):
+        registry.execute("run_diagnostics", {"profile": "python"}, approval={})
+    assert calls == []
+    assert events == []
+
+
 def test_side_effecting_tool_requires_scope_bound_one_use_approval():
     calls = []
     registry, events = _registry(lambda args: calls.append(args) or {"ok": True})
