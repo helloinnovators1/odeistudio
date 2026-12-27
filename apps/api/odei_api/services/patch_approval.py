@@ -10,6 +10,7 @@ import re
 import sqlite3
 import stat
 import threading
+from contextlib import closing
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -208,7 +209,7 @@ class DurableCapabilityReplayStore:
                 os.chmod(self.path.parent, 0o700)
             if self.path.is_symlink():
                 raise PatchReplayStoreUnavailable("Replay ledger must not be a symbolic link")
-            with sqlite3.connect(self.path, timeout=5, isolation_level=None) as connection:
+            with closing(sqlite3.connect(self.path, timeout=5, isolation_level=None)) as connection:
                 connection.execute("PRAGMA busy_timeout = 5000")
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS consumed_capabilities ("
