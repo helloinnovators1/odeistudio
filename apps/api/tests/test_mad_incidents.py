@@ -241,7 +241,7 @@ async def test_alert_observation_retries_after_concurrent_operator_transition():
     assert incident["version"] == 3
     assert incident["severity"] == "critical"
     assert [event["action"] for event in incident["history"]] == [
-        "firing", "acknowledged", "alert_updated",
+        "opened", "acknowledged", "alert_updated",
     ]
 
 
