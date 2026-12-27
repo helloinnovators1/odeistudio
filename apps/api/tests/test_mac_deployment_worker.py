@@ -51,6 +51,9 @@ class FakeSecrets:
 
 
 class FakeProvider:
+    provider_id = "aws"
+    supports_idempotency = True
+
     def __init__(self, verified=True):
         self.verified = verified
         self.deployed = None
@@ -222,3 +225,49 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+def test_worker_rejects_provider_adapter_identity_mismatch_before_execution():
+    class MisidentifiedProvider(FakeProvider):
+        provider_id = "vercel"
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": MisidentifiedProvider()},
+            worker_id="worker-invalid-provider",
+        )
+
+
+def test_worker_rejects_adapter_without_explicit_idempotency_guarantee():
+    class NonIdempotentProvider(FakeProvider):
+        supports_idempotency = False
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": NonIdempotentProvider()},
+            worker_id="worker-non-idempotent",
+        )
+
+
+def test_worker_rejects_adapter_without_idempotency_declaration():
+    class UndeclaredProvider:
+        async def deploy(self, config, *, environment, idempotency_key):
+            return "deployment"
+
+        async def verify(self, deployment_id, *, environment):
+            return True
+
+    with pytest.raises(ValueError, match="identity and idempotency contract"):
+        MacDeploymentWorker(
+            store=FakeStore(attempt("aws")),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={"aws": UndeclaredProvider()},
+            worker_id="worker-undeclared-idempotency",
+        )
