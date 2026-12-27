@@ -154,15 +154,35 @@ final class ODEI_Site_Intelligence {
 	 * @return array<string, mixed>
 	 */
 	public static function get_site_summary(): array {
-		$active_plugins = get_option( 'active_plugins', array() );
-
 		return array(
 			'site_name'           => sanitize_text_field( get_bloginfo( 'name' ) ),
 			'wordpress_version'   => sanitize_text_field( get_bloginfo( 'version' ) ),
 			'php_version'         => PHP_VERSION,
 			'is_multisite'        => is_multisite(),
-			'active_plugin_count' => is_array( $active_plugins ) ? count( $active_plugins ) : 0,
+			'active_plugin_count' => self::get_active_plugin_count(),
 			'woocommerce'         => self::get_woocommerce_readiness(),
 		);
+	}
+
+	/**
+	 * Count active plugins for the current site, including network-activated plugins.
+	 *
+	 * @return int
+	 */
+	private static function get_active_plugin_count(): int {
+		$active_plugins  = get_option( 'active_plugins', array() );
+		$network_plugins = is_multisite() ? get_site_option( 'active_sitewide_plugins', array() ) : array();
+		$active_plugins  = is_array( $active_plugins ) ? $active_plugins : array();
+		$network_plugins = is_array( $network_plugins ) ? array_keys( $network_plugins ) : array();
+
+		$plugin_files = array_merge( $active_plugins, $network_plugins );
+		$plugin_files = array_filter(
+			$plugin_files,
+			static function ( $plugin_file ): bool {
+				return is_string( $plugin_file ) && '' !== $plugin_file;
+			}
+		);
+
+		return count( array_unique( $plugin_files ) );
 	}
 }
