@@ -1,6 +1,7 @@
 """Real MongoDB tests for durable NEXUS conversations."""
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -62,6 +63,45 @@ async def test_conversation_store_enforces_owner_scope_versions_and_limits_on_mo
         assert assistant_turn is not None
         assert assistant_turn["version"] == 2
         assert len(assistant_turn["messages"]) == 2
+
+        # Two independent MongoDB clients model separate API workers/processes.
+        # Exactly one may claim the same conversation turn.
+        second_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+        second_database = second_client[database_name]
+        second_store = MongoConversationStore(
+            second_database["nexus_conversations"], second_client,
+            second_database["projects"],
+        )
+        await second_store.initialize()
+        lease_scope = {
+            "organization_id": scope["organization_id"],
+            "project_id": scope["project_id"],
+            "owner_issuer": scope["owner_issuer"],
+            "owner_subject": scope["owner_subject"],
+            "conversation_id": scope["conversation_id"],
+            "turn_id": "integration-turn-lease-001",
+            "payload_hash": "a" * 64,
+            "lease_seconds": 120,
+        }
+        try:
+            claims = await asyncio.gather(
+                store.claim_turn_lease(**lease_scope),
+                second_store.claim_turn_lease(**lease_scope),
+            )
+            winners = [claim for claim in claims if claim is not None]
+            assert len(winners) == 1
+            winning_token = winners[0]["lease_token"]
+            assert await second_store.release_turn_lease(
+                **{key: value for key, value in lease_scope.items() if key not in {"payload_hash", "lease_seconds"}},
+                lease_token="not-the-owner-token",
+            ) is False
+            assert await second_store.release_turn_lease(
+                **{key: value for key, value in lease_scope.items() if key not in {"payload_hash", "lease_seconds"}},
+                lease_token=winning_token,
+            ) is True
+            assert await store.claim_turn_lease(**lease_scope) is not None
+        finally:
+            await second_client.close()
 
         assert await store.get_for_owner(
             **(scope | {"owner_subject": "different-user"})
