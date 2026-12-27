@@ -7,6 +7,7 @@ from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
     load_mcp_servers,
+    _strict_tool_schema,
 )
 
 
@@ -176,3 +177,32 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+@pytest.mark.parametrize("specification", [
+    {"type": "number", "minimum": float("nan")},
+    {"type": "number", "maximum": float("inf")},
+    {"type": "number", "enum": [float("nan")]},
+    {"type": "string", "enum": [1]},
+    {"type": "integer", "enum": [True]},
+    {"type": "integer", "minLength": 1},
+    {"type": "string", "minLength": 5, "maxLength": 2},
+    {"type": "number", "minimum": 10, "maximum": -10},
+])
+def test_mcp_tool_schema_rejects_non_finite_or_inconsistent_constraints(specification):
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"value": specification},
+            "required": ["value"],
+        })
+
+
+def test_mcp_tool_schema_preserves_valid_negative_numeric_bounds():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"temperature": {"type": "number", "minimum": -20.5, "maximum": 50}},
+        "required": ["temperature"],
+    })
+    assert schema["properties"]["temperature"] == {
+        "type": "number", "minimum": -20.5, "maximum": 50,
+    }
