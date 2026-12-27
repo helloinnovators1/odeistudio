@@ -220,3 +220,25 @@ def test_stateless_runtime_exposes_and_dispatches_only_non_approval_tools():
     with pytest.raises(GovernedToolError, match="disabled in the stateless agent runtime"):
         registry.execute_read_only("run_diagnostics", {"profile": "python"})
     assert calls == [{"path": "README.md"}]
+
+
+def test_execution_tools_cannot_bypass_approval_or_use_non_boolean_policy():
+    registry, _ = _registry(lambda _: "should not run")
+    schema = {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="must require explicit approval"):
+        registry.register(ToolDefinition(
+            name="unsafe_execution", capability="execution.run",
+            schema=schema, handler=lambda _: "unsafe",
+            approval_required=False,
+        ))
+    with pytest.raises(ValueError, match="must be boolean"):
+        registry.register(ToolDefinition(
+            name="invalid_policy", capability="workspace.read",
+            schema=schema, handler=lambda _: "unsafe",
+            approval_required=0,
+        ))
