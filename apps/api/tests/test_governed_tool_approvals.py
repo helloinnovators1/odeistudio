@@ -76,13 +76,13 @@ class Collection:
 
     @staticmethod
     def _expression(value, row, now):
-        if value == "$NOW":
+        if value == "$$NOW":
             return now
         if isinstance(value, str) and value.startswith("$"):
             return row.get(value[1:])
         if isinstance(value, dict) and "$dateAdd" in value:
             spec = value["$dateAdd"]
-            assert spec["startDate"] == "$NOW" and spec["unit"] == "second"
+            assert spec["startDate"] == "$$NOW" and spec["unit"] == "second"
             return now + timedelta(seconds=spec["amount"])
         if isinstance(value, dict) and "$add" in value:
             return sum(Collection._expression(item, row, now) for item in value["$add"])
