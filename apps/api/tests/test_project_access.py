@@ -64,6 +64,48 @@ async def test_unauthorized_project_is_hidden():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("organization_id", " org-1"),
+        ("organization_id", "org-1 "),
+        ("organization_id", ""),
+        ("organization_id", None),
+        ("organization_id", "x" * 129),
+        ("project_id", " project-1"),
+        ("project_id", "project-1 "),
+        ("project_id", ""),
+        ("project_id", None),
+        ("project_id", "x" * 129),
+        ("identity_issuer", " http://identity.example/"),
+        ("identity_issuer", "https://identity.example/?tenant=other"),
+        ("identity_issuer", "https://user:pass@identity.example/"),
+        ("identity_issuer", "https://identity.example/#fragment"),
+        ("identity_issuer", None),
+        ("identity_subject", " user-1"),
+        ("identity_subject", "user-1 "),
+        ("identity_subject", ""),
+        ("identity_subject", None),
+        ("identity_subject", "x" * 257),
+    ],
+)
+async def test_noncanonical_project_scope_is_rejected_before_database_lookup(field, value):
+    params = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "identity_issuer": "https://identity.example/",
+        "identity_subject": "user-1",
+    }
+    params[field] = value
+    projects = Collection(None)
+    memberships = Collection(None)
+    with pytest.raises(ValueError):
+        await require_project_access(projects, memberships, **params)
+    assert projects.query is None
+    assert memberships.query is None
+
+
+@pytest.mark.asyncio
 async def test_project_query_is_tenant_and_active_status_scoped():
     projects = Collection(None)
     with pytest.raises(HTTPException):
