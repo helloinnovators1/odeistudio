@@ -26,7 +26,7 @@ _PROVIDER_CATALOG = {
     },
     "namecheap": {
         "display_name": "Namecheap",
-        "integration_state": "adapter_not_implemented",
+        "integration_state": "known_target",
     },
     "bluehost": {
         "display_name": "Bluehost",
