@@ -170,6 +170,7 @@ class MongoGovernedToolApprovalStore:
         self, *, approval_id: str, organization_id: str, project_id: str,
         conversation_id: str, run_id: str, tool_name: str,
         tool_call_id: str, arguments_sha256: str,
+        requester_issuer: str, requester_subject: str,
         actor_issuer: str, actor_subject: str,
         dispatch_lease_seconds: int = 120,
     ) -> dict[str, Any] | None:
@@ -185,6 +186,8 @@ class MongoGovernedToolApprovalStore:
             return None
         if not isinstance(arguments_sha256, str) or not _SHA256.fullmatch(arguments_sha256):
             return None
+        self._validate_identity(requester_issuer, "requester_issuer")
+        self._validate_identity(requester_subject, "requester_subject")
         self._validate_identity(actor_issuer, "actor_issuer")
         self._validate_identity(actor_subject, "actor_subject")
         if not actor_issuer.startswith("https://"):
@@ -212,6 +215,8 @@ class MongoGovernedToolApprovalStore:
                     "tool_name": tool_name,
                     "tool_call_id": tool_call_id,
                     "arguments_sha256": arguments_sha256,
+                    "requester_issuer": requester_issuer,
+                    "requester_subject": requester_subject,
                     "approved_by_issuer": actor_issuer,
                     "approved_by_subject": actor_subject,
                     "status": "pending",
@@ -237,7 +242,7 @@ class MongoGovernedToolApprovalStore:
         failure_code: str | None = None,
     ) -> dict[str, Any] | None:
         """Close a dispatch; uncertain is terminal and is never auto-replayed."""
-        if status not in {"completed", "failed", "uncertain"}:
+        if not isinstance(status, str) or status not in {"completed", "failed", "uncertain"}:
             raise ValueError("dispatch final status is invalid")
         if result_summary is not None:
             if not isinstance(result_summary, str) or len(result_summary) > _MAX_SUMMARY_CHARS:
