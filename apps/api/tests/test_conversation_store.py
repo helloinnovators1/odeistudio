@@ -32,6 +32,8 @@ class FakeSession:
         return False
     async def start_transaction(self):
         return self
+    async def with_transaction(self, callback):
+        return await callback(self)
 
 
 class FakeClient:
