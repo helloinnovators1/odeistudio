@@ -35,8 +35,8 @@ def test_complete_adapter_contract_is_reported_without_provider_contact():
         ReadyAdapter(),
         {"region": "iad1", "deployment_token": "secret://vault/vercel/token"},
     )
-    assert report["status"] == "blocked"
-    assert "provider_adapter_missing" not in report["blockers"]
+    assert report["status"] == "contract_ready"
+    assert report["blockers"] == []
     assert report["provider_contacted"] is False
     assert report["secret_values_resolved"] is False
     assert "secret://vault/vercel/token" not in repr(report)
