@@ -26,7 +26,7 @@ class PortfolioSnapshot:
     buying_power: Numeric
     signed_position_notional: Numeric
     gross_exposure_notional: Numeric
-    daily_realized_pnl: Numeric
+    daily_net_pnl: Numeric
 
 
 @dataclass(frozen=True)
@@ -81,8 +81,9 @@ def evaluate_pretrade_risk(
     """Evaluate an order deterministically; any malformed input denies it.
 
     The caller must provide a fresh market snapshot and portfolio snapshot
-    obtained from its trusted data/reconciliation layer. Monetary values are
-    denominated in one consistent account currency. Exposure is not inferred
+    obtained from its trusted data/reconciliation layer. daily_net_pnl must
+    include realized and unrealized P&L and accrued trading costs. Monetary
+    values are denominated in one consistent account currency. Exposure is not inferred
     from unrelated instruments; gross exposure already includes the account's
     other positions and this instrument's current absolute position.
     """
@@ -102,7 +103,7 @@ def evaluate_pretrade_risk(
         buying_power = _decimal(portfolio.buying_power)
         current_position = _decimal(portfolio.signed_position_notional)
         gross_exposure = _decimal(portfolio.gross_exposure_notional)
-        daily_pnl = _decimal(portfolio.daily_realized_pnl)
+        daily_pnl = _decimal(portfolio.daily_net_pnl)
         bid = _decimal(market.bid)
         ask = _decimal(market.ask)
         observed_at = _decimal(market.observed_at)
