@@ -6,6 +6,7 @@ it does not execute code, write files, or launch a command.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import queue
@@ -47,6 +48,23 @@ class CreateProjectTaskRequest(BaseModel):
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+
+
+
+
+def _assistant_message_id(message_id: str) -> str:
+    """Derive a bounded, deterministic assistant-message key from a client turn ID."""
+    return "assistant:" + hashlib.sha256(message_id.encode("utf-8")).hexdigest()
+
+
+def _cached_assistant_message(conversation: dict, message_id: str | None) -> dict | None:
+    if message_id is None:
+        return None
+    assistant_id = _assistant_message_id(message_id)
+    return next((
+        item for item in conversation.get("messages", [])
+        if item.get("message_id") == assistant_id and item.get("role") == "assistant"
+    ), None)
 
 
 class NexusChatRequest(BaseModel):
@@ -559,6 +577,37 @@ async def nexus_project_chat_stream(
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
 
+    cached_assistant = _cached_assistant_message(persisted_user, payload.message_id)
+    if cached_assistant is not None:
+        cached_model = cached_assistant.get("model")
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="started", message_count=len(persisted_user["messages"][-19:]),
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="success", message_count=len(persisted_user["messages"][-19:]),
+            file_count=len(payload.workspace_files), mode=payload.mode, model=cached_model,
+        )
+
+        def encode_replay(name: str, data: dict) -> bytes:
+            return (f"event: {name}\n" f"data: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n").encode()
+
+        async def replay_completed_turn():
+            yield encode_replay("status", {"status": "replaying"})
+            yield encode_replay("delta", {"delta": cached_assistant["content"]})
+            yield encode_replay("done", {
+                "model": cached_model, "conversation_id": payload.conversation_id,
+                "conversation_persisted": True, "read_only": True, "tools_executed": 0,
+                "replayed": True,
+            })
+
+        return StreamingResponse(
+            replay_completed_turn(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        )
+
     model_messages = [
         {"role": item["role"], "content": item["content"]}
         for item in persisted_user["messages"][-19:]
@@ -645,7 +694,9 @@ async def nexus_project_chat_stream(
                     organization_id=organization_id, project_id=project_id,
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
                     conversation_id=payload.conversation_id, role="assistant",
-                    content=answer, mode=payload.mode, expected_version=persisted_user["version"],
+                    content=answer, mode=payload.mode,
+                    message_id=_assistant_message_id(payload.message_id) if payload.message_id else None,
+                    model=model, expected_version=persisted_user["version"],
                 )
                 if saved is None:
                     raise RuntimeError("Conversation version changed during streamed generation")
@@ -768,6 +819,26 @@ async def nexus_project_chat(
             )
             if persisted_user_message is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
+            cached_assistant = _cached_assistant_message(persisted_user_message, payload.message_id)
+            if cached_assistant is not None:
+                await _append_nexus_chat_audit(
+                    request, principal, organization_id, project_id,
+                    outcome="started", message_count=len(persisted_user_message["messages"][-19:]),
+                    file_count=len(payload.workspace_files), mode=payload.mode,
+                )
+                await _append_nexus_chat_audit(
+                    request, principal, organization_id, project_id,
+                    outcome="success", message_count=len(persisted_user_message["messages"][-19:]),
+                    file_count=len(payload.workspace_files), mode=payload.mode,
+                    model=cached_assistant.get("model"),
+                )
+                return {
+                    "answer": cached_assistant["content"],
+                    "model": cached_assistant.get("model"),
+                    "read_only": True, "tools_executed": 0,
+                    "conversation_persisted": True,
+                    "conversation_id": payload.conversation_id, "replayed": True,
+                }
             model_messages = [
                 {"role": item["role"], "content": item["content"]}
                 for item in persisted_user_message["messages"][-19:]
@@ -827,7 +898,9 @@ async def nexus_project_chat(
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 conversation_id=payload.conversation_id, role="assistant",
-                content=result.answer, mode=payload.mode, expected_version=persisted_user_message["version"],
+                content=result.answer, mode=payload.mode,
+                message_id=_assistant_message_id(payload.message_id) if payload.message_id else None,
+                model=result.model, expected_version=persisted_user_message["version"],
             )
             if saved is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was responding. Reload history before continuing."})

@@ -89,7 +89,7 @@ class ConversationStore:
         del self.documents[conversation_id]
         return True
 
-    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None, message_id=None):
+    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None, message_id=None, model=None):
         if self.reject_append:
             raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         item = await self.get_for_owner(
@@ -107,7 +107,7 @@ class ConversationStore:
             if prior is not None:
                 if (
                     prior["role"] != role or prior["content"] != content
-                    or prior.get("mode") != mode
+                    or prior.get("mode") != mode or prior.get("model") != model
                 ):
                     raise ConversationStoreError(
                         "Conversation message ID was reused with different content"
@@ -119,6 +119,7 @@ class ConversationStore:
             "message_id": message_id or uuid4().hex,
             "role": role, "content": content,
             **({"mode": mode} if mode is not None else {}),
+            **({"model": model} if model is not None else {}),
             "created_at": datetime.now(timezone.utc),
         }
         item["messages"].append(message)
@@ -581,6 +582,55 @@ def test_nexus_chat_persists_user_and_assistant_turns_in_conversation(route_stat
 
 
 
+def test_nexus_chat_replays_completed_client_turn_without_calling_provider(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Idempotent completed turn"},
+    ).json()
+    payload = {
+        "messages": [{"role": "user", "content": "Explain the change"}],
+        "conversation_id": item["conversation_id"],
+        "message_id": "client-turn-replay-001",
+        "cloud_model_consent": True,
+    }
+    calls = []
+
+    class Responses:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(output_text="The change is safe.")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "test-model"),
+    )
+    first = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat", json=payload
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["answer"] == "The change is safe."
+    assert len(calls) == 1
+
+    def provider_must_not_be_called(model_id=None):
+        raise AssertionError("completed client turn must replay without a provider call")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client", provider_must_not_be_called
+    )
+    replay = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat", json=payload
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["answer"] == "The change is safe."
+    assert replay.json()["model"] == "test-model"
+    assert replay.json()["replayed"] is True
+    assert len(calls) == 1
+    saved = conversations.documents[item["conversation_id"]]
+    assert [message["role"] for message in saved["messages"]] == ["user", "assistant"]
+
+
 def test_conversation_message_append_and_delete_are_audited(route_state):
     _, audit, _, conversations = route_state
     client = TestClient(app)
@@ -656,6 +706,62 @@ def test_nexus_stream_endpoint_persists_and_emits_redacted_sse_deltas(route_stat
     assert "[REDACTED]" in saved["messages"][-1]["content"]
     assert audit.events[-1]["outcome"] == "success"
 
+
+
+def test_nexus_stream_replays_completed_client_turn_without_provider_call(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Idempotent streamed turn"},
+    ).json()
+    payload = {
+        "messages": [{"role": "user", "content": "Stream this answer"}],
+        "conversation_id": item["conversation_id"],
+        "message_id": "client-stream-replay-001",
+        "cloud_model_consent": True,
+    }
+
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def __iter__(self):
+            return iter([
+                SimpleNamespace(type="response.output_text.delta", delta="One saved answer."),
+                SimpleNamespace(type="response.completed"),
+            ])
+
+    class Responses:
+        def stream(self, **kwargs):
+            assert kwargs["store"] is False
+            return Stream()
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "stream-model"),
+    )
+    endpoint = "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream"
+    first = client.post(endpoint, json=payload)
+    assert first.status_code == 200, first.text
+    assert "One saved answer." in first.text
+
+    def provider_must_not_be_called(model_id=None):
+        raise AssertionError("completed streamed turn must replay without a provider call")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client", provider_must_not_be_called
+    )
+    replay = client.post(endpoint, json=payload)
+    assert replay.status_code == 200, replay.text
+    assert "event: delta" in replay.text
+    assert "One saved answer." in replay.text
+    assert '"replayed":true' in replay.text
+    saved = conversations.documents[item["conversation_id"]]
+    assert [message["role"] for message in saved["messages"]] == ["user", "assistant"]
 
 
 
