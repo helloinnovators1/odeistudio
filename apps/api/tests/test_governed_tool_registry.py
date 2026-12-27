@@ -291,9 +291,9 @@ def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
         cursor["child"] = child
         cursor = child
 
-    # The serialized payload crosses the byte limit before JSON recursion depth;
-    # either guard must reject it before approval, audit, or handler dispatch.
-    with pytest.raises(GovernedToolError, match="size limit"):
+    # JSON serialization reaches its recursion guard before producing a byte
+    # string; malformed-depth input must still fail before approval or dispatch.
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
         registry.execute("store_payload", {"payload": nested})
 
     assert calls == []
@@ -461,3 +461,28 @@ def test_tool_registration_keeps_json_boolean_and_number_enum_values_distinct():
         approval_required=False,
     ))
     assert registry.execute("read_flag", {"value": True}) == "True"
+
+
+
+def test_oversized_tool_arguments_fail_before_approval_audit_or_dispatch():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    with pytest.raises(GovernedToolError, match="size limit"):
+        registry.execute("store_payload", {"payload": {"blob": "x" * 20_000}})
+    assert calls == []
+    assert events == []
