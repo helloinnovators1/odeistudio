@@ -179,6 +179,7 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             organization_id="org-integration",
             project_id="project-integration",
             status="completed",
+            dispatch_token=consumed["dispatch_token"],
         ) is None
 
         expired_invocation = await store.create_pending(**{
