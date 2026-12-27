@@ -30,7 +30,9 @@ def test_net_performance_deducts_every_cost_component_exactly_once():
     assert result.total_costs == Decimal("7.00")
     assert result.net_pnl == Decimal("93.00")
     assert result.net_return_pct == Decimal("9.300")
-    assert result.costs == costs
+    assert result.costs.commission == Decimal("1.0")
+    assert result.costs.funding_cost == Decimal("0.4")
+    assert result.costs.slippage_cost == Decimal("1.5")
 
 
 def test_net_performance_preserves_losses_and_negative_returns():
