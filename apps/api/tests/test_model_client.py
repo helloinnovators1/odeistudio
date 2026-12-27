@@ -158,3 +158,46 @@ def test_multiple_routes_require_an_explicit_or_default_model(monkeypatch):
 
     with pytest.raises(model_client.ModelConfigurationError, match="Select a NEXUS model"):
         model_client.get_openai_client()
+
+@pytest.mark.parametrize("base_url", [
+    "http://provider.example/v1",
+    "https://user:password@provider.example/v1",
+    "https://provider.example/v1?token=secret",
+    "https://provider.example/v1#fragment",
+    "https://provider.example:99999/v1",
+    "//provider.example/v1",
+    "file:///etc/passwd",
+])
+def test_compatible_provider_rejects_unsafe_or_ambiguous_base_urls(monkeypatch, base_url):
+    catalog = json.dumps([{
+        "id": "custom",
+        "label": "Custom",
+        "provider": "openai-responses-compatible",
+        "model": "model",
+        "api_key_env": "NEXUS_CUSTOM_KEY",
+        "base_url": base_url,
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    with pytest.raises(model_client.ModelConfigurationError):
+        model_client.list_available_models()
+
+
+@pytest.mark.parametrize("base_url", [
+    "http://localhost:8080/v1",
+    "http://127.0.0.1:11434/v1",
+    "http://[::1]:8080/v1",
+])
+def test_compatible_provider_allows_http_only_for_loopback(monkeypatch, base_url):
+    catalog = json.dumps([{
+        "id": "local",
+        "label": "Local model",
+        "provider": "openai-responses-compatible",
+        "model": "local-model",
+        "api_key_env": "NEXUS_LOCAL_KEY",
+        "base_url": base_url,
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_LOCAL_KEY", "local-secret")
+    assert model_client.list_available_models()[0]["id"] == "local"
