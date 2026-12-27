@@ -9,6 +9,8 @@ from odei_api.services.mac_provider_readiness import (
 
 class ReadyAdapter:
     provider_id = "vercel"
+    provider_kind = "deployment_platform"
+    capabilities = ("deployments", "deployment_status")
     supports_dry_run = True
     supports_idempotency = True
 
@@ -53,6 +55,37 @@ def test_readiness_rejects_missing_and_mismatched_capabilities():
     assert "read_only_preflight_missing" in report["blockers"]
     assert "dry_run_method_missing" in report["blockers"]
     assert "idempotency_capability_not_verified" in report["blockers"]
+
+
+def test_adapter_cannot_claim_capabilities_outside_its_provider_domain():
+    class MisclassifiedNamecheapAdapter:
+        provider_id = "namecheap"
+        provider_kind = "deployment_platform"
+        capabilities = ("deployments",)
+        supports_dry_run = True
+        supports_idempotency = True
+
+        async def preflight(self, config, *, environment):
+            raise AssertionError("readiness assessment must not invoke provider methods")
+
+        async def dry_run(self, config, *, environment, idempotency_key):
+            raise AssertionError("readiness assessment must not invoke provider methods")
+
+    report = assess_provider_readiness(
+        "namecheap", MisclassifiedNamecheapAdapter(), {"api_token": "secret://vault/namecheap"},
+    )
+    assert report["status"] == "blocked"
+    assert "provider_kind_mismatch" in report["blockers"]
+    assert "unsupported_provider_capability" in report["blockers"]
+
+
+def test_adapter_must_declare_nonempty_provider_capabilities():
+    class UndeclaredAdapter(ReadyAdapter):
+        capabilities = ()
+
+    report = assess_provider_readiness("vercel", UndeclaredAdapter(), {"region": "iad1"})
+    assert report["status"] == "blocked"
+    assert "provider_capability_contract_missing" in report["blockers"]
 
 
 def test_invalid_secret_config_is_blocked_without_leaking_value():
