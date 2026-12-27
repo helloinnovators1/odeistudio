@@ -91,3 +91,28 @@ test("home screen has a coherent heading outline and no duplicate element IDs", 
     ).toBeLessThanOrEqual(1);
   }
 });
+
+test("settings dialog contains keyboard focus and restores the opener", async ({ page }) => {
+  await page.goto("/");
+  const opener = page.getByRole("button", { name: "Settings", exact: true }).last();
+  await opener.focus();
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "WORKSPACE SETTINGS" });
+  await expect(dialog).toBeVisible();
+
+  const close = dialog.getByRole("button", { name: "Close settings" });
+  const done = dialog.getByRole("button", { name: "Done" });
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(done).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
