@@ -122,6 +122,17 @@ def test_order_lifecycle_rejects_inconsistent_terminal_fill_state():
         )
 
 
+def test_ordinary_acknowledgement_cannot_clear_reconciliation_gate():
+    order = _apply(_order(), "risk_approved", "risk-1")
+    order = _apply(order, "submission_started", "submit-1")
+    order = _apply(order, "submission_unknown", "timeout-1")
+    order = _apply(order, "reconciliation_required", "mismatch-1")
+    with pytest.raises(OrderTransitionError, match="not valid"):
+        _apply(order, "venue_acknowledged", "late-ack-1")
+    with pytest.raises(OrderTransitionError, match="not valid"):
+        _apply(order, "venue_rejected", "late-reject-1")
+
+
 def test_reconciliation_required_can_be_resolved_as_cancelled():
     order = _apply(_order(), "risk_approved", "risk-1")
     order = _apply(order, "submission_started", "submit-1")
