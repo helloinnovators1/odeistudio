@@ -29,19 +29,31 @@ def _canonical_identity(issuer: Any, subject: Any) -> tuple[str, str]:
         or len(subject) > 256
     ):
         raise ValueError("identity issuer and subject must be canonical strings")
+    if (
+        any(character.isspace() or ord(character) < 32 for character in issuer)
+        or "\\" in issuer
+        or "?" in issuer
+        or "#" in issuer
+    ):
+        raise ValueError("identity issuer must be a canonical HTTPS URL")
     try:
         parsed = urlsplit(issuer)
+        hostname = parsed.hostname
+        port = parsed.port  # Accessing .port validates malformed port syntax.
+        if hostname is not None:
+            hostname.encode("idna")
         valid_issuer = (
             parsed.scheme == "https"
-            and bool(parsed.hostname)
+            and bool(parsed.netloc)
+            and bool(hostname)
             and parsed.username is None
             and parsed.password is None
             and parsed.query == ""
             and parsed.fragment == ""
+            and "%" not in parsed.netloc
+            and (port is None or 1 <= port <= 65535)
         )
-        # Accessing .port validates malformed port syntax as well.
-        _ = parsed.port
-    except ValueError:
+    except (UnicodeError, ValueError):
         valid_issuer = False
     if not valid_issuer:
         raise ValueError("identity issuer must be a canonical HTTPS URL")
