@@ -102,6 +102,18 @@ def assess_provider_readiness(
     else:
         if getattr(adapter, "provider_id", None) != provider:
             blockers.append("provider_adapter_identity_mismatch")
+        if catalog_entry is not None:
+            if getattr(adapter, "provider_kind", None) != catalog_entry["provider_kind"]:
+                blockers.append("provider_kind_mismatch")
+            adapter_capabilities = getattr(adapter, "capabilities", None)
+            if (
+                not isinstance(adapter_capabilities, (list, tuple, set, frozenset))
+                or not adapter_capabilities
+                or any(not isinstance(item, str) or not item for item in adapter_capabilities)
+            ):
+                blockers.append("provider_capability_contract_missing")
+            elif not set(adapter_capabilities).issubset(set(catalog_entry["capabilities"])):
+                blockers.append("unsupported_provider_capability")
         if getattr(adapter, "supports_dry_run", None) is not True:
             blockers.append("dry_run_capability_not_verified")
         if getattr(adapter, "supports_idempotency", None) is not True:
