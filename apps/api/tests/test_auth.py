@@ -329,3 +329,18 @@ async def test_current_principal_fails_closed_without_allowed_client_ids(monkeyp
         await get_current_principal(SimpleNamespace(), None)
     assert error.value.status_code == 503
     assert error.value.detail["code"] == "AUTH_NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize("organization_id", ["", " ", " org-1 ", None, 42])
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_noncanonical_organization_id_before_database_access(
+    organization_id,
+):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="canonical string"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject="user-123", issuer="https://identity.example.test/"),
+            organization_id=organization_id,
+        )
+    assert collection.query is None
