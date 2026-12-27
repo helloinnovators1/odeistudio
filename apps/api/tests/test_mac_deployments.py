@@ -38,6 +38,12 @@ class Attempts:
                         return False
                 elif isinstance(value, dict):
                     actual = candidate.get(key)
+                    # MongoDB stores BSON datetimes as UTC instants. PyMongo's
+                    # default decoder returns naive UTC values, so the in-memory
+                    # collection must compare them as UTC rather than raising
+                    # against the aware UTC query timestamps used by the store.
+                    if isinstance(actual, datetime) and actual.tzinfo is None:
+                        actual = actual.replace(tzinfo=timezone.utc)
                     if "$lt" in value and not (actual is not None and actual < value["$lt"]):
                         return False
                     if "$lte" in value and not (actual is not None and actual <= value["$lte"]):
