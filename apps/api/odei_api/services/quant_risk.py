@@ -64,6 +64,8 @@ def _decimal(value: object) -> Decimal:
         raise ValueError("not a numeric value") from exc
     if not result.is_finite():
         raise ValueError("numeric value must be finite")
+    if result != 0 and (result.adjusted() > 30 or result.adjusted() < -30):
+        raise ValueError("numeric magnitude is outside the supported range")
     return result
 
 
@@ -113,7 +115,7 @@ def evaluate_pretrade_risk(
     except (AttributeError, ValueError):
         return RiskDecision(False, tuple(dict.fromkeys((*reasons, "invalid_or_non_finite_risk_input"))), ())
 
-    if order.side not in {"buy", "sell"}:
+    if not isinstance(order.side, str) or order.side not in {"buy", "sell"}:
         reasons.append("invalid_order_side")
     if quantity <= 0 or limit_price <= 0:
         reasons.append("order_quantity_and_price_must_be_positive")
