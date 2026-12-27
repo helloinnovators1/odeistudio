@@ -9,6 +9,7 @@ The first implementation is local-only and read-only:
 - Administrator-only diagnostics screen.
 - Administrator-protected REST endpoint: `GET /wp-json/odei/v1/site-summary`.
 - Optional WordPress Abilities API registration when available (WordPress 6.9+).
+- Optional local WooCommerce active/version/HPOS readiness detection, including multisite network activation.
 - No external network requests, telemetry, credentials, remote pairing, content mutation, or arbitrary code execution.
 
 ## Local development
@@ -32,7 +33,7 @@ The Abilities API is optional at runtime. The plugin must continue to operate on
 - WordPress minimum: 6.5.
 - WordPress Abilities API: available only on WordPress 6.9+.
 - PHP minimum: 7.4.
-- WooCommerce, Elementor, multisite management and MCP Adapter interoperability are future adapters, not dependencies of the core connector.
+- WooCommerce, Elementor, multisite management and MCP Adapter interoperability are optional adapters, not dependencies of the core connector. The current WooCommerce support only detects local readiness; remote commerce data access and mutations are not implemented.
 
 ## Packaging
 
