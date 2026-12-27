@@ -189,11 +189,29 @@ class GovernedToolRegistry:
 
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
+        # Bound nesting before JSON serialization so deeply nested model input
+        # fails with the same canonical-JSON error on every supported runtime.
+        pending = [(arguments, 0)]
+        seen_containers: set[int] = set()
+        while pending:
+            value, depth = pending.pop()
+            if depth > 100:
+                raise GovernedToolError("tool arguments are not canonical JSON")
+            if isinstance(value, (dict, list)):
+                identity = id(value)
+                if identity in seen_containers:
+                    raise GovernedToolError("tool arguments are not canonical JSON")
+                seen_containers.add(identity)
+                if isinstance(value, dict):
+                    pending.extend((item, depth + 1) for item in value.values())
+                else:
+                    pending.extend((item, depth + 1) for item in value)
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise GovernedToolError("tool arguments exceed the size limit")

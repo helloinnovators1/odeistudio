@@ -242,3 +242,69 @@ def test_registry_rejects_invalid_approval_identifiers(approval_id):
             approval=_approval(args, approval_id=approval_id),
         )
     assert calls == []
+
+@pytest.mark.parametrize("value", [
+    {"nested": float("nan")},
+    {"nested": float("inf")},
+    {"nested": float("-inf")},
+    {"nested": {"deeper": float("nan")}},
+    {"nested": [float("inf")]},
+])
+def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_value", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "object"}},
+            "required": ["value"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_value", {"value": value})
+    assert calls == []
+    assert events == []
+
+def test_recursive_tool_arguments_fail_closed_without_handler_or_audit():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    nested = {}
+    current = nested
+    for _ in range(2_000):
+        child = {}
+        current["child"] = child
+        current = child
+
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry._digest(nested)
+    assert calls == []
+    assert events == []
+
+
+
+def test_cyclic_tool_arguments_fail_closed_without_handler_or_audit():
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    cyclic = {}
+    cyclic["self"] = cyclic
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry._digest(cyclic)
+    assert events == []
