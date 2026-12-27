@@ -8,6 +8,7 @@ import hmac
 import importlib.util
 import json
 import logging
+import math
 import os
 import platform
 import secrets
@@ -199,6 +200,17 @@ class ApplyChallengeManager:
             os.chmod(self.path, 0o600)
         return connection
 
+    def _current_time(self) -> float:
+        """Reject invalid clocks so expiry checks can never fail open."""
+        now = self._clock()
+        if (
+            isinstance(now, bool)
+            or not isinstance(now, (int, float))
+            or not math.isfinite(now)
+        ):
+            raise RuntimeError("Companion challenge clock must return a finite timestamp")
+        return float(now)
+
     def issue(self, workspace_id: str, session_token: str) -> str:
         if not isinstance(workspace_id, str) or not workspace_id:
             raise ValueError("Workspace identity is required")
@@ -208,7 +220,7 @@ class ApplyChallengeManager:
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
         workspace_digest = hashlib.sha256(workspace_id.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
-        now = self._clock()
+        now = self._current_time()
         try:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -241,7 +253,10 @@ class ApplyChallengeManager:
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
         workspace_digest = hashlib.sha256(workspace_id.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
-        now = self._clock()
+        try:
+            now = self._current_time()
+        except RuntimeError:
+            return False
         try:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
