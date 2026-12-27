@@ -186,3 +186,43 @@ def test_demo_data_management_permission_is_limited_to_platform_admin_roles():
         }]), issuer=ISSUER, subject=SUBJECT)
         with pytest.raises(HTTPException):
             mac_rbac.require_mac_permission(access, "mac:demo:manage")
+
+
+@pytest.mark.parametrize("access", [
+    {},
+    {"permissions": "mac:secrets:manage"},
+    {"permissions": ["mac:secrets:manage", None]},
+    {"permissions": ["mac:secrets:manage", 1]},
+    {"permissions": {"mac:secrets:manage": True}},
+    None,
+    "mac:secrets:manage",
+])
+def test_mac_permission_helper_denies_malformed_access_containers(access):
+    with pytest.raises(HTTPException) as error:
+        mac_rbac.require_mac_permission(access, "mac:secrets:manage")
+    assert error.value.status_code == 403
+    assert error.value.detail["code"] == "MAC_PERMISSION_DENIED"
+
+
+@pytest.mark.parametrize("permission", ["", None, 1, True])
+def test_mac_permission_helper_denies_malformed_permission_names(permission):
+    access = {"permissions": ["mac:secrets:manage"]}
+    with pytest.raises(HTTPException) as error:
+        mac_rbac.require_mac_permission(access, permission)
+    assert error.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("access", "permission"),
+    [
+        ({"permissions": ["mac:secrets:manage", "mac:root:all"]}, "mac:secrets:manage"),
+        ({"permissions": ["mac:secrets:manage"]}, "mac:root:all"),
+        ({"permissions": [""]}, ""),
+        ({"permissions": [" mac:secrets:manage "]}, "mac:secrets:manage"),
+    ],
+)
+def test_mac_permission_helper_rejects_unknown_permission_identifiers(access, permission):
+    with pytest.raises(HTTPException) as error:
+        mac_rbac.require_mac_permission(access, permission)
+    assert error.value.status_code == 403
+    assert error.value.detail["code"] == "MAC_PERMISSION_DENIED"
