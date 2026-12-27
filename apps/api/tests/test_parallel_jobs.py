@@ -634,7 +634,7 @@ async def test_group_cancellation_makes_dependency_blocked_jobs_claimable_for_cl
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["checkpoint", "finish"])
+@pytest.mark.parametrize("operation", ["checkpoint", "finish", "heartbeat", "retry"])
 async def test_lease_expiry_between_read_and_write_fences_mutation(operation):
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
@@ -644,35 +644,34 @@ async def test_lease_expiry_between_read_and_write_fences_mutation(operation):
     )
     claimed = await store.claim_next(worker_id="worker-a")
     row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
-    original_update = jobs.find_one_and_update
 
-    async def expire_before_atomic_update(query, update, **kwargs):
-        # Simulate the lease expiring after the service's ownership read but
-        # before its conditional write reaches MongoDB.
+    def expire_lease():
         row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
-        return await original_update(query, update, **kwargs)
 
-    jobs.find_one_and_update = expire_before_atomic_update
-    with pytest.raises(ParallelJobConflict, match="expired|changed"):
-        if operation == "checkpoint":
-            await store.checkpoint(
-                organization_id="org", job_id=claimed.id, worker_id="worker-a",
-                lease_token=claimed.lease_token, expected_version=claimed.version,
-                checkpoint={"step": 1},
-            )
+    with pytest.raises(ParallelJobConflict, match="expired|changed|missing"):
+        if operation == "heartbeat":
+            original_update = jobs.update_one
+            async def expire_before_update(query, update, **kwargs):
+                expire_lease()
+                return await original_update(query, update, **kwargs)
+            jobs.update_one = expire_before_update
+            await store.heartbeat(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token)
         else:
-            await store.finish(
-                organization_id="org", job_id=claimed.id, worker_id="worker-a",
-                lease_token=claimed.lease_token, expected_version=claimed.version,
-                outcome="completed",
-            )
+            original_update = jobs.find_one_and_update
+            async def expire_before_atomic_update(query, update, **kwargs):
+                expire_lease()
+                return await original_update(query, update, **kwargs)
+            jobs.find_one_and_update = expire_before_atomic_update
+            if operation == "checkpoint":
+                await store.checkpoint(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version, checkpoint={"step": 1})
+            elif operation == "retry":
+                await store.retry(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version)
+            else:
+                await store.finish(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version, outcome="completed")
     assert row["status"] == "leased"
     assert row["version"] == claimed.version
     assert row.get("checkpoint") is None
-    assert not any(
-        event.get("event") in {"job.checkpointed", "job.completed"}
-        for event in events.rows.values()
-    )
+    assert not any(event.get("event") in {"job.checkpointed", "job.completed", "job.retry_scheduled"} for event in events.rows.values())
 
 
 @pytest.mark.asyncio
