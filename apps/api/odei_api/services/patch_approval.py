@@ -10,9 +10,9 @@ import re
 import sqlite3
 import stat
 import threading
-from contextlib import closing
 import time
 from collections.abc import Mapping
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
