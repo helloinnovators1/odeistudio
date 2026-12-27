@@ -282,6 +282,18 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("A bounded result summary is required")
         now = datetime.now(timezone.utc)
         state = "succeeded" if verified else "verification_failed"
+        ownership = await self.attempts.find_one({
+            "_id": attempt_id,
+            "state": "running",
+            "worker_id": worker_id,
+            "lease_expires_at": {"$gt": now},
+        })
+        if ownership is None:
+            raise MacDeploymentConflict("Only the worker holding the running attempt may finish it")
+        if ownership.get("provider_deployment_id") != provider_deployment_id:
+            raise MacDeploymentConflict("Provider deployment identity cannot be replaced")
+        # Keep the receipt equality in the atomic write predicate as well: the
+        # preflight read provides a precise error, while this guards races.
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
              "lease_expires_at": {"$gt": now},
