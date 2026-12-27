@@ -21,15 +21,15 @@ class TradingAccountingError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class TradingCostBreakdown:
-    commission: Numeric = Decimal(0)
-    exchange_fees: Numeric = Decimal(0)
-    regulatory_fees: Numeric = Decimal(0)
-    spread_cost: Numeric = Decimal(0)
-    slippage_cost: Numeric = Decimal(0)
-    market_impact_cost: Numeric = Decimal(0)
-    funding_cost: Numeric = Decimal(0)
-    borrow_cost: Numeric = Decimal(0)
-    other_costs: Numeric = Decimal(0)
+    commission: Numeric
+    exchange_fees: Numeric
+    regulatory_fees: Numeric
+    spread_cost: Numeric
+    slippage_cost: Numeric
+    market_impact_cost: Numeric
+    funding_cost: Numeric
+    borrow_cost: Numeric
+    other_costs: Numeric
 
 
 @dataclass(frozen=True, slots=True)
