@@ -530,6 +530,9 @@ async def test_worker_cancels_provider_operation_when_heartbeat_store_fails(monk
             raise
 
     async def report_pending(task_set, *, timeout):
+        # Let the newly-created provider task enter its coroutine before the
+        # simulated heartbeat failure cancels it.
+        await asyncio.sleep(0)
         return set(), task_set
 
     monkeypatch.setattr(asyncio, "wait", report_pending)
