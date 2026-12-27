@@ -16,8 +16,8 @@ import sqlite3
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
 from collections import deque
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
