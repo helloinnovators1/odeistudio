@@ -203,13 +203,17 @@ class ApplyChallengeManager:
     def _current_time(self) -> float:
         """Reject invalid clocks so expiry checks can never fail open."""
         now = self._clock()
-        if (
-            isinstance(now, bool)
-            or not isinstance(now, (int, float))
-            or not math.isfinite(now)
-        ):
+        if isinstance(now, bool) or not isinstance(now, (int, float)):
             raise RuntimeError("Companion challenge clock must return a finite timestamp")
-        return float(now)
+        try:
+            timestamp = float(now)
+        except (OverflowError, ValueError) as exc:
+            raise RuntimeError(
+                "Companion challenge clock must return a finite timestamp"
+            ) from exc
+        if not math.isfinite(timestamp):
+            raise RuntimeError("Companion challenge clock must return a finite timestamp")
+        return timestamp
 
     def issue(self, workspace_id: str, session_token: str) -> str:
         if not isinstance(workspace_id, str) or not workspace_id:
