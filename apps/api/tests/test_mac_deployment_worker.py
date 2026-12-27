@@ -389,3 +389,34 @@ async def test_worker_runs_dry_run_before_provider_deployment():
         ({"region": "eu-west-1", "database_password": "sensitive-runtime-value"}, "staging")
     ]
     assert provider.deployed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_resumed_deployment_without_verification_capability():
+    queued = attempt()
+    queued["provider_deployment_id"] = "provider-existing-123"
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    provider.capabilities = MacProviderCapabilities(
+        provider="aws",
+        adapter_version="1.0.0",
+        surfaces=frozenset({"vps"}),
+        operations=frozenset({"inspect", "plan", "deploy", "verify"}),
+        supports_idempotency=True,
+        supports_dry_run=True,
+        supports_verification=False,
+        supports_audit_receipts=True,
+    )
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-recovery-without-verify",
+    )
+
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.verified_id is None
+    assert store.failed["reason"] == (
+        "Provider execution failed; inspect restricted worker diagnostics"
+    )

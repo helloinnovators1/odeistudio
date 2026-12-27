@@ -116,3 +116,5 @@ class MacProviderCapabilities:
             raise MacProviderCapabilityError("Production operation requires explicit approval")
         if operation == "deploy" and not self.deployment_ready:
             raise MacProviderCapabilityError("Provider does not meet the safe deployment contract")
+        if operation == "verify" and not self.supports_verification:
+            raise MacProviderCapabilityError("Provider does not support deployment verification")

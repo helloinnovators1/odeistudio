@@ -156,3 +156,14 @@ def test_production_dns_mutations_require_explicit_approval(operation):
         surface="dns", operation=operation, environment="production",
         approval_granted=True,
     )
+
+
+def test_resumed_deployment_requires_explicit_verification_support():
+    # A reclaimed attempt with an already-persisted provider deployment ID skips
+    # the deploy branch, so verification support must be checked independently.
+    manifest = adapter(supports_verification=False)
+    assert manifest.deployment_ready is False
+    with pytest.raises(MacProviderCapabilityError, match="does not support deployment verification"):
+        manifest.authorize(
+            surface="frontend", operation="verify", environment="staging",
+        )
