@@ -236,6 +236,12 @@ def test_project_membership_rejects_noncanonical_identity_issuers_before_databas
             "https://identity.example:invalid/",
             " https://identity.example/",
             "http://identity.example/",
+            "https://identity.example?",
+            "https://identity.example#",
+            "https://identity.example\\\\attacker.example",
+            "https://identity%2eexample/",
+            "https://bad host.example/",
+            "https://identity.example\\\\n.evil/",
         ):
             response = client.put(
                 f"/api/v1/organizations/org-1/projects/{project_id}/members",
