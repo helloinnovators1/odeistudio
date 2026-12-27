@@ -21,6 +21,15 @@ class GrowthOrganizationScope:
 
     organization_id: str
 
+    def __post_init__(self) -> None:
+        """Prevent callers from constructing an invalid tenant boundary directly."""
+        if (
+            not isinstance(self.organization_id, str)
+            or not self.organization_id.strip()
+            or self.organization_id != self.organization_id.strip()
+        ):
+            raise GrowthTenantScopeError("Scope organization_id must be a non-empty canonical string")
+
     @classmethod
     def from_membership(cls, membership: Mapping[str, Any] | None) -> GrowthOrganizationScope:
         """Build a scope only from an active, server-resolved membership."""
