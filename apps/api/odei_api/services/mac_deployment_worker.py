@@ -69,7 +69,7 @@ class MacDeploymentWorker:
         ) or not 1 <= operation_timeout_seconds <= 1800:
             raise ValueError("Operation timeout must be between 1 and 1800 seconds")
         if not isinstance(providers, Mapping):
-            raise ValueError("Provider adapters must be supplied as a mapping")
+            raise TypeError("Provider adapters must be supplied as a mapping")
         validated_providers: dict[str, MacProviderAdapter] = {}
         for provider_name, adapter in providers.items():
             if (
