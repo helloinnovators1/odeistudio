@@ -107,7 +107,6 @@ class MongoGovernedToolApprovalStore:
         )
         if isinstance(expires_in_seconds, bool) or not isinstance(expires_in_seconds, int) or not 30 <= expires_in_seconds <= 600:
             raise ValueError("approval expiry must be between 30 and 600 seconds")
-        now = datetime.now(timezone.utc)
         approval_id = uuid4().hex
         document = {
             "_id": approval_id,
@@ -123,8 +122,8 @@ class MongoGovernedToolApprovalStore:
             "arguments_sha256": arguments_sha256,
             "status": "pending",
             "version": 1,
-            "created_at": now,
-            "expires_at": now + timedelta(seconds=expires_in_seconds),
+            "created_at": None,
+            "expires_at": None,
             "consumed_at": None,
             "lease_expires_at": None,
             "finished_at": None,
@@ -137,7 +136,26 @@ class MongoGovernedToolApprovalStore:
                 project_id=project_id, session=session,
             )
             await self._approvals.insert_one(document, session=session)
-        return document
+            created = await self._approvals.find_one_and_update(
+                {"_id": approval_id},
+                [{
+                    "$set": {
+                        "created_at": "$NOW",
+                        "expires_at": {
+                            "$dateAdd": {
+                                "startDate": "$NOW",
+                                "unit": "second",
+                                "amount": expires_in_seconds,
+                            }
+                        },
+                    }
+                }],
+                return_document=ReturnDocument.AFTER,
+                session=session,
+            )
+        if created is None:
+            raise RuntimeError("approval creation timestamp could not be persisted")
+        return created
 
     async def consume(
         self, *, approval_id: str, organization_id: str, project_id: str,
@@ -154,7 +172,6 @@ class MongoGovernedToolApprovalStore:
             return None
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 10 <= lease_seconds <= 300:
             raise ValueError("approval claim lease must be between 10 and 300 seconds")
-        now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -176,15 +193,21 @@ class MongoGovernedToolApprovalStore:
                     "status": "pending",
                     "$expr": {"$gt": ["$expires_at", "$$NOW"]},
                 },
-                {
+                [{
                     "$set": {
                         "status": "consuming",
                         "claim_id": uuid4().hex,
-                        "consumed_at": now,
-                        "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                    },
-                    "$inc": {"version": 1},
-                },
+                        "consumed_at": "$NOW",
+                        "lease_expires_at": {
+                            "$dateAdd": {
+                                "startDate": "$NOW",
+                                "unit": "second",
+                                "amount": lease_seconds,
+                            }
+                        },
+                        "version": {"$add": ["$version", 1]},
+                    }
+                }],
                 return_document=ReturnDocument.AFTER,
                 session=session,
             )
@@ -224,16 +247,18 @@ class MongoGovernedToolApprovalStore:
                     "status": "consuming",
                     "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
                 },
-                {
-                    "$set": {
-                        "status": status,
-                        "finished_at": datetime.now(timezone.utc),
-                        "result_sha256": result_sha256,
-                        "failure_code": failure_code,
+                [
+                    {
+                        "$set": {
+                            "status": status,
+                            "finished_at": "$NOW",
+                            "result_sha256": result_sha256,
+                            "failure_code": failure_code,
+                            "version": {"$add": ["$version", 1]},
+                        }
                     },
-                    "$unset": {"lease_expires_at": ""},
-                    "$inc": {"version": 1},
-                },
+                    {"$unset": "lease_expires_at"},
+                ],
                 return_document=ReturnDocument.AFTER,
                 session=session,
             )
@@ -255,13 +280,15 @@ class MongoGovernedToolApprovalStore:
                 "status": "consuming",
                 "$expr": {"$lte": ["$lease_expires_at", "$$NOW"]},
             },
-            {
-                "$set": {
-                    "status": "recovery_required",
-                    "recovery_required_at": datetime.now(timezone.utc),
+            [
+                {
+                    "$set": {
+                        "status": "recovery_required",
+                        "recovery_required_at": "$NOW",
+                        "version": {"$add": ["$version", 1]},
+                    }
                 },
-                "$unset": {"lease_expires_at": ""},
-                "$inc": {"version": 1},
-            },
+                {"$unset": "lease_expires_at"},
+            ],
         )
         return result.modified_count
