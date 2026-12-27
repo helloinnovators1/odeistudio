@@ -95,7 +95,7 @@ test("node-gyp native tar v8 support is detected without patching", () => {
     "const { Transform, promises: { finished, pipeline } } = require('stream')",
     "            await pipeline(",
     "              res.body,",
-    "              new ShaSum((_, checksum) => checksum),
+    "              new ShaSum((_, checksum) => checksum),",
     "              async (source) => {",
     "                await tar.extract({",
     "                  input: source.iterator({ destroyOnReturn: false }),",
@@ -105,7 +105,7 @@ test("node-gyp native tar v8 support is detected without patching", () => {
     "                await finished(source.resume())",
     "              }",
     "            )"
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), false);
