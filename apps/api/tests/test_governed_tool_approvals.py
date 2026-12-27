@@ -71,12 +71,42 @@ class Collection:
                     return None
             elif row.get(key) != expected:
                 return None
+        self._apply_update(row, update)
+        return dict(row)
+
+    @staticmethod
+    def _expression(value, row, now):
+        if value == "$NOW":
+            return now
+        if isinstance(value, str) and value.startswith("$"):
+            return row.get(value[1:])
+        if isinstance(value, dict) and "$dateAdd" in value:
+            spec = value["$dateAdd"]
+            assert spec["startDate"] == "$NOW" and spec["unit"] == "second"
+            return now + timedelta(seconds=spec["amount"])
+        if isinstance(value, dict) and "$add" in value:
+            return sum(Collection._expression(item, row, now) for item in value["$add"])
+        return value
+
+    @staticmethod
+    def _apply_update(row, update):
+        now = datetime.now(timezone.utc)
+        if isinstance(update, list):
+            for stage in update:
+                for key, value in stage.get("$set", {}).items():
+                    row[key] = Collection._expression(value, row, now)
+                unset = stage.get("$unset")
+                if isinstance(unset, str):
+                    row.pop(unset, None)
+                elif isinstance(unset, dict):
+                    for key in unset:
+                        row.pop(key, None)
+            return
         row.update(update.get("$set", {}))
         for key in update.get("$unset", {}):
             row.pop(key, None)
         for key, value in update.get("$inc", {}).items():
             row[key] = row.get(key, 0) + value
-        return dict(row)
     def find(self, query):
         field, server_now = query["$expr"]["$lte"]
         assert field == "$lease_expires_at" and server_now == "$$NOW"
@@ -100,11 +130,7 @@ class Collection:
                 and row.get("lease_expires_at") is not None
                 and row["lease_expires_at"] <= now
             ):
-                row.update(update.get("$set", {}))
-                for key in update.get("$unset", {}):
-                    row.pop(key, None)
-                for key, value in update.get("$inc", {}).items():
-                    row[key] = row.get(key, 0) + value
+                self._apply_update(row, update)
                 count += 1
         return SimpleNamespace(modified_count=count)
 
