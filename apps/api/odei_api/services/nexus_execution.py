@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import Path as PathParam
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from starlette.concurrency import run_in_threadpool
 
@@ -167,7 +167,7 @@ class CreateExecutionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile_id: StrictStr = Field(min_length=1, max_length=64)
     mode: StrictStr = Field(min_length=1, max_length=16)
-    expected_task_version: int = Field(ge=0)
+    expected_task_version: StrictInt = Field(ge=0)
     workspace_upload_consent: StrictBool
     execution_consent: StrictBool
     repository_publish_consent: StrictBool = False

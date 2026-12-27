@@ -380,6 +380,17 @@ def test_execution_requires_agent_mode_at_api_boundary(execution_state, mode):
     assert response.json()["detail"]["code"] == "NEXUS_MODE_CAPABILITY_DENIED"
 
 
+@pytest.mark.parametrize("invalid_version", [True, False])
+def test_execution_rejects_boolean_task_versions(execution_state, invalid_version):
+    database, _audit, _tasks, _snapshots, _runs = execution_state
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(expected_task_version=invalid_version),
+    )
+    assert response.status_code == 422
+    assert database["execution_runs"].document is None
+
+
 def test_execution_requires_both_explicit_consents(execution_state):
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
