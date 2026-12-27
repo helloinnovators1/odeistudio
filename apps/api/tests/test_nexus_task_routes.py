@@ -582,6 +582,55 @@ def test_nexus_chat_persists_user_and_assistant_turns_in_conversation(route_stat
 
 
 
+def test_nexus_chat_replays_completed_client_turn_without_calling_provider(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Idempotent completed turn"},
+    ).json()
+    payload = {
+        "messages": [{"role": "user", "content": "Explain the change"}],
+        "conversation_id": item["conversation_id"],
+        "message_id": "client-turn-replay-001",
+        "cloud_model_consent": True,
+    }
+    calls = []
+
+    class Responses:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(output_text="The change is safe.")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "test-model"),
+    )
+    first = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat", json=payload
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["answer"] == "The change is safe."
+    assert len(calls) == 1
+
+    def provider_must_not_be_called(model_id=None):
+        raise AssertionError("completed client turn must replay without a provider call")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client", provider_must_not_be_called
+    )
+    replay = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat", json=payload
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["answer"] == "The change is safe."
+    assert replay.json()["model"] == "test-model"
+    assert replay.json()["replayed"] is True
+    assert len(calls) == 1
+    saved = conversations.documents[item["conversation_id"]]
+    assert [message["role"] for message in saved["messages"]] == ["user", "assistant"]
+
+
 def test_conversation_message_append_and_delete_are_audited(route_state):
     _, audit, _, conversations = route_state
     client = TestClient(app)
