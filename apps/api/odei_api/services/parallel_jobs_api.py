@@ -5,7 +5,7 @@ import logging
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
@@ -30,7 +30,7 @@ class CreateParallelJobGroupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     group_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     jobs: list[ParallelJobInput] = Field(min_length=1, max_length=32)
-    max_attempts: int = Field(default=3, ge=1, le=10)
+    max_attempts: StrictInt = Field(default=3, ge=1, le=10)
 
 
 async def _authorize(request: Request, organization_id, project_id, principal):
