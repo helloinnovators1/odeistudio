@@ -392,7 +392,7 @@ class MongoExecutionRunStore:
 
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
-        """Fail runs whose queue or expired lease exhausted the bounded attempt budget."""
+        """Finalize exhausted runs and abandoned cancellation requests transactionally."""
         _identifier(actor_id, "actor_id")
         if not 1 <= limit <= 500:
             raise ValueError("expiry batch limit is invalid")
@@ -440,10 +440,13 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
+                        task_target_status = (
+                            "cancelled" if outcome is ExecutionRunStatus.CANCELLED else "repairing"
+                        )
                         task_updated = await tasks.find_one_and_update(
                             {"_id": task["_id"], "organization_id": run.organization_id,
                              "version": task["version"], "status": "executing"},
-                            {"$set": {"status": "repairing", "updated_at": now},
+                            {"$set": {"status": task_target_status, "updated_at": now},
                              "$inc": {"version": 1}},
                             return_document=ReturnDocument.AFTER, session=session,
                         )
@@ -452,8 +455,9 @@ class MongoExecutionRunStore:
                         await task_events.insert_one({
                             "event_id": str(uuid4()), "organization_id": run.organization_id,
                             "project_id": run.project_id, "task_id": run.task_id,
-                            "actor_id": actor_id, "type": "task.status_changed",
-                            "from_status": "executing", "to_status": "repairing",
+                            "actor_id": actor_id,
+                            "type": "task.cancelled" if outcome is ExecutionRunStatus.CANCELLED else "task.status_changed",
+                            "from_status": "executing", "to_status": task_target_status,
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
                 await self._audit_in_transaction({
