@@ -587,7 +587,7 @@ async def nexus_project_chat_stream(
         )
 
         def encode_replay(name: str, data: dict) -> bytes:
-            return (f"event: {name}\\n" f"data: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\\n\\n").encode()
+            return (f"event: {name}\n" f"data: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n").encode()
 
         async def replay_completed_turn():
             yield encode_replay("status", {"status": "replaying"})
