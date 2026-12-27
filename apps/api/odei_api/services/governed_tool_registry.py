@@ -107,7 +107,7 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         if "enum" in specification and value not in specification["enum"]:
             raise GovernedToolInputError("tool argument is not an allowed value")
         if expected in {"integer", "number"}:
-            if expected == "number" and not math.isfinite(value):
+            if expected == "number" and isinstance(value, float) and not math.isfinite(value):
                 raise GovernedToolInputError("tool argument must be a finite number")
             if "minimum" in specification and value < specification["minimum"]:
                 raise GovernedToolInputError("tool argument is below the allowed minimum")
