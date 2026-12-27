@@ -52,8 +52,10 @@ class FakeSecrets:
 
 
 class FakeProvider:
-    def __init__(self, verified=True):
+    def __init__(self, verified=True, dry_run_result=True):
         self.verified = verified
+        self.dry_run_result = dry_run_result
+        self.dry_run_calls = []
         self.deployed = None
         self.verified_id = None
         self.surface = "vps"
@@ -67,6 +69,10 @@ class FakeProvider:
             supports_verification=True,
             supports_audit_receipts=True,
         )
+
+    async def dry_run(self, config, *, environment):
+        self.dry_run_calls.append((dict(config), environment))
+        return self.dry_run_result
 
     async def deploy(self, config, *, environment, idempotency_key):
         self.deployed = (dict(config), environment, idempotency_key)
@@ -350,3 +356,36 @@ async def test_worker_rejects_malformed_claim_identity_before_provider_io(field,
         await worker.execute_claimed(queued)
     assert provider.deployed is None
     assert provider.verified_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run_result", [False, None, "success", 1])
+async def test_worker_requires_explicit_successful_dry_run_before_deploy(dry_run_result):
+    store = FakeStore(attempt())
+    provider = FakeProvider(dry_run_result=dry_run_result)
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-dry-run-gate",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert len(provider.dry_run_calls) == 1
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+async def test_worker_runs_dry_run_before_provider_deployment():
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-dry-run-success",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "succeeded"
+    assert provider.dry_run_calls == [
+        ({"region": "eu-west-1", "database_password": "sensitive-runtime-value"}, "staging")
+    ]
+    assert provider.deployed is not None
