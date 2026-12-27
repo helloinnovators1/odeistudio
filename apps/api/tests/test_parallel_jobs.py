@@ -611,6 +611,26 @@ async def test_group_cancellation_makes_dependency_blocked_jobs_claimable_for_cl
     )
 
 
+
+@pytest.mark.asyncio
+async def test_expired_worker_cannot_read_cancellation_state_before_reclaim():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="expired-cancel",
+        jobs=[{"job_id": "expired-job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker-a")
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+    with pytest.raises(ParallelJobConflict, match="expired"):
+        await store.cancellation_requested(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+
+
 @pytest.mark.asyncio
 async def test_project_deletion_drains_completed_job_without_unblocking_dependents():
     jobs, groups, events = Collection(), Collection(), Collection()
