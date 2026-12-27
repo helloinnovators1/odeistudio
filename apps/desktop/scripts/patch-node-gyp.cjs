@@ -68,7 +68,7 @@ if (require.main === module) {
   const changed = patchNodeGypInstallFile(installFile);
   process.stdout.write(changed
     ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\n");
+    : "node-gyp already supports tar v8 or the compatibility patch is already applied.\n");
 }
 
 module.exports = { patchNodeGypInstallFile };
