@@ -179,7 +179,9 @@ class MongoMadIncidentStore:
                 raise MadIncidentConflict("Incident changed during alert ingestion")
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 200:
+        if type(include_resolved) is not bool:
+            raise MadIncidentValidationError("Resolved-incident filter is invalid")
+        if type(limit) is not int or not 1 <= limit <= 200:
             raise MadIncidentValidationError("Incident page size is invalid")
         query = {} if include_resolved else {"status": {"$ne": "resolved"}}
         cursor = self.collection.find(query).sort("updated_at", DESCENDING).limit(limit)
@@ -192,7 +194,7 @@ class MongoMadIncidentStore:
     ) -> dict[str, Any]:
         if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
             raise MadIncidentValidationError("Incident ID is invalid")
-        if action not in _ACTIONS:
+        if not isinstance(action, str) or action not in _ACTIONS:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
