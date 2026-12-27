@@ -22,7 +22,7 @@ _PROVIDER_ID = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _PROVIDER_CATALOG = {
     "vercel": {
         "display_name": "Vercel",
-        "integration_state": "adapter_not_implemented",
+        "integration_state": "known_target",
     },
     "namecheap": {
         "display_name": "Namecheap",
@@ -77,9 +77,6 @@ def assess_provider_readiness(
     catalog_entry = _PROVIDER_CATALOG.get(provider)
     if catalog_entry is None:
         blockers.append("provider_not_in_catalog")
-    elif catalog_entry["integration_state"] != "implemented":
-        blockers.append("provider_adapter_not_implemented")
-
     if adapter is None:
         blockers.append("provider_adapter_missing")
     else:
@@ -98,7 +95,7 @@ def assess_provider_readiness(
     # provider response data. It is safe to return to an authenticated operator.
     return {
         "provider": provider,
-        "status": "ready" if not blockers else "blocked",
+        "status": "contract_ready" if not blockers else "blocked",
         "blockers": sorted(set(blockers)),
         "configuration_key_count": len(safe_config),
         "secret_values_resolved": False,
