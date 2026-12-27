@@ -6,6 +6,7 @@ lifecycle changes in the same transaction.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -120,3 +121,68 @@ async def test_server_clock_expiry_and_lease_predicates_on_real_mongodb():
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+
+@pytest.mark.asyncio
+async def test_independent_workers_cannot_consume_the_same_approval_concurrently():
+    """Exercise MongoDB's conditional claim through independent client pools."""
+    uri = os.getenv("ODEI_TEST_MONGODB_URI")
+    if not uri:
+        pytest.skip("ODEI_TEST_MONGODB_URI is not configured")
+
+    first_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    second_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_approval_race_test_{uuid4().hex}"
+    first_database = first_client[database_name]
+    second_database = second_client[database_name]
+    try:
+        await first_client.admin.command("ping")
+        await first_database.projects.insert_one({
+            "organization_id": "org-race-test",
+            "project_id": "project-race-test",
+            "status": "active",
+            "lifecycle_write_seq": 0,
+        })
+        # Independent Mongo clients model separate API worker connection pools;
+        # neither store instance shares process-local approval-consumption state.
+        first_worker = MongoGovernedToolApprovalStore(
+            first_database.governed_tool_approvals,
+            first_client,
+            first_database.projects,
+        )
+        second_worker = MongoGovernedToolApprovalStore(
+            second_database.governed_tool_approvals,
+            second_client,
+            second_database.projects,
+        )
+        await first_worker.initialize()
+        binding = {
+            "organization_id": "org-race-test",
+            "project_id": "project-race-test",
+            "conversation_id": "conversation-race-test",
+            "task_id": "task-race-test",
+            "run_id": "run-race-test",
+            "actor_issuer": "https://identity.example/",
+            "actor_subject": "user-race-test",
+            "tool_name": "run_diagnostics",
+            "arguments_sha256": "a" * 64,
+        }
+        approval = await first_worker.create(**binding)
+
+        claims = await asyncio.gather(
+            first_worker.consume(approval_id=approval["approval_id"], **binding),
+            second_worker.consume(approval_id=approval["approval_id"], **binding),
+        )
+
+        assert sum(claim is not None for claim in claims) == 1
+        persisted = await first_database.governed_tool_approvals.find_one(
+            {"_id": approval["approval_id"]}
+        )
+        assert persisted["status"] == "consuming"
+        assert persisted["version"] == 2
+        assert persisted["claim_id"] in {claim["claim_id"] for claim in claims if claim}
+    finally:
+        await first_client.drop_database(database_name)
+        await second_client.close()
+        await first_client.close()
