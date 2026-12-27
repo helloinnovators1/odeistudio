@@ -132,13 +132,45 @@ class ApplyPatchRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_batch_paths(self):
-        paths = [item.path.casefold() for item in self.files]
+        paths = []
+        total_bytes = 0
+        for item in self.files:
+            validate_patch_path(item.path)
+            paths.append(item.path.casefold())
+
+            base_hash_valid = (
+                isinstance(item.base_sha256, str)
+                and len(item.base_sha256) == 64
+                and all(character in "0123456789abcdef" for character in item.base_sha256)
+            )
+            result_hash_valid = (
+                isinstance(item.result_sha256, str)
+                and len(item.result_sha256) == 64
+                and all(character in "0123456789abcdef" for character in item.result_sha256)
+            )
+            if item.operation == "create":
+                if item.base_sha256 is not None or not result_hash_valid or item.content is None:
+                    raise ValueError("Create operations require no base hash, a result hash, and text content")
+            elif item.operation == "update":
+                if not base_hash_valid or not result_hash_valid or item.content is None:
+                    raise ValueError("Update operations require base and result hashes and text content")
+            elif item.operation == "delete":
+                if not base_hash_valid or item.result_sha256 is not None or item.content is not None:
+                    raise ValueError("Delete operations require a base hash and no result hash or content")
+
+            if item.content is not None:
+                if "\\x00" in item.content:
+                    raise ValueError("Binary content is not supported")
+                try:
+                    encoded = item.content.encode("utf-8", errors="strict")
+                except UnicodeEncodeError as exc:
+                    raise ValueError("Patch content must be valid UTF-8 text") from exc
+                if len(encoded) > MAX_FILE_BYTES:
+                    raise ValueError("A changed file exceeds the 1 MB limit")
+                total_bytes += len(encoded)
+
         if len(set(paths)) != len(paths):
             raise ValueError("Patch batch contains duplicate paths")
-        total_bytes = sum(
-            len(item.content.encode("utf-8"))
-            for item in self.files if item.content is not None
-        )
         if total_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Patch batch exceeds the aggregate content limit")
         return self
