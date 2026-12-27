@@ -678,3 +678,18 @@ def test_pending_rejects_duplicate_json_object_keys_before_recovery(tmp_path):
 
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending(root_key)
+
+
+@pytest.mark.parametrize(
+    ("selected_path", "identity"),
+    [
+        (b"/tmp/project", "native-id"),
+        ("/tmp/project\\x00suffix", "native-id"),
+        ("/tmp/project", ""),
+        ("/tmp/project", " native-id"),
+        ("/tmp/project", "native-id\\x00suffix"),
+    ],
+)
+def test_root_key_rejects_noncanonical_path_or_native_identity(selected_path, identity):
+    with pytest.raises(ValueError, match="canonical|identity"):
+        workspace_root_key(selected_path, identity)
