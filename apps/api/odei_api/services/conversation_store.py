@@ -170,6 +170,35 @@ class MongoConversationStore:
             raise ConversationStoreError("Conversation turn ID was reused with different content")
         return None
 
+    async def renew_turn_lease(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, conversation_id: str,
+        turn_id: str, lease_token: str, lease_seconds: int = 900,
+    ) -> bool:
+        """Extend a live lease only while its exact owner token remains current."""
+        if not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
+            raise ConversationStoreError("Conversation turn lease duration is invalid")
+        now = datetime.now(timezone.utc)
+        scope = {
+            "conversation_id": conversation_id,
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "active_turn.turn_id": turn_id,
+            "active_turn.lease_token": lease_token,
+            "active_turn.lease_expires_at": {"$gt": now},
+        }
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            result = await self._collection.update_one(
+                scope,
+                {"$set": {"active_turn.lease_expires_at": now + timedelta(seconds=lease_seconds)}},
+                session=session,
+            )
+        return result.modified_count == 1
+
     async def release_turn_lease(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,
