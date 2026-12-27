@@ -23,14 +23,29 @@ _PROVIDER_CATALOG = {
     "vercel": {
         "display_name": "Vercel",
         "integration_state": "known_target",
+        "provider_kind": "deployment_platform",
+        "api_surface": "vercel_rest_api",
+        "capabilities": ["deployments", "deployment_status", "domains", "environment_variables"],
+        "constraints": ["first_deployment_may_target_production", "team_resources_require_team_scope"],
+        "documentation": "https://vercel.com/docs/rest-api",
     },
     "namecheap": {
         "display_name": "Namecheap",
         "integration_state": "known_target",
+        "provider_kind": "domain_registrar_dns",
+        "api_surface": "namecheap_xml_api",
+        "capabilities": ["domain_inventory", "dns_host_records", "nameserver_management"],
+        "constraints": ["api_access_must_be_enabled", "ipv4_client_ip_allowlist_required", "not_a_compute_deployment_api"],
+        "documentation": "https://www.namecheap.com/support/api/intro/",
     },
     "bluehost": {
         "display_name": "Bluehost",
-        "integration_state": "adapter_not_implemented",
+        "integration_state": "known_target",
+        "provider_kind": "shared_or_managed_hosting",
+        "api_surface": "cpanel_uapi_and_sftp_ssh",
+        "capabilities": ["account_level_cpanel_operations", "sftp_ssh_file_transfer"],
+        "constraints": ["cpanel_availability_depends_on_plan", "ssh_sftp_must_be_enabled", "bluehost_cloud_does_not_include_cpanel"],
+        "documentation": "https://www.bluehost.com/help/article/cpanel-access",
     },
 }
 
@@ -46,6 +61,11 @@ def provider_catalog() -> list[dict[str, str]]:
             "provider": provider,
             "display_name": metadata["display_name"],
             "integration_state": metadata["integration_state"],
+            "provider_kind": metadata["provider_kind"],
+            "api_surface": metadata["api_surface"],
+            "capabilities": list(metadata["capabilities"]),
+            "constraints": list(metadata["constraints"]),
+            "documentation": metadata["documentation"],
         }
         for provider, metadata in sorted(_PROVIDER_CATALOG.items())
     ]
