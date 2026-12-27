@@ -91,3 +91,32 @@ test("home screen has a coherent heading outline and no duplicate element IDs", 
     ).toBeLessThanOrEqual(1);
   }
 });
+
+test("mobile workspace navigation exposes keyboard-operable pressed state", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?window=ide");
+
+  const navigation = page.getByRole("navigation", { name: "Workspace views" });
+  const explorer = navigation.getByRole("button", { name: "Explorer" });
+  const editor = navigation.getByRole("button", { name: "Editor" });
+  const nexus = navigation.getByRole("button", { name: "NEXUS" });
+
+  await expect(navigation).toBeVisible();
+  await expect(explorer).toHaveAttribute("aria-pressed", "false");
+  await expect(nexus).toHaveAttribute("aria-pressed", "true");
+
+  await editor.focus();
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveAttribute("aria-pressed", "true");
+  await expect(editor).toBeFocused();
+
+  await explorer.focus();
+  await page.keyboard.press("Space");
+  await expect(explorer).toHaveAttribute("aria-pressed", "true");
+  await expect(explorer).toBeFocused();
+
+  await nexus.focus();
+  await page.keyboard.press("Enter");
+  await expect(nexus).toHaveAttribute("aria-pressed", "true");
+  await expect(nexus).toBeFocused();
+});
