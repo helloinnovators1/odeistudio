@@ -6,8 +6,9 @@ is never sufficient evidence of authorization.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
 
 
 class GrowthTenantScopeError(ValueError):
@@ -21,7 +22,7 @@ class GrowthOrganizationScope:
     organization_id: str
 
     @classmethod
-    def from_membership(cls, membership: Mapping[str, Any] | None) -> "GrowthOrganizationScope":
+    def from_membership(cls, membership: Mapping[str, Any] | None) -> GrowthOrganizationScope:
         """Build a scope only from an active, server-resolved membership."""
         if not isinstance(membership, Mapping):
             raise GrowthTenantScopeError("An active organization membership is required")
