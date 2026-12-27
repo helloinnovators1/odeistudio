@@ -91,10 +91,20 @@ class Collection:
         if row is None or any(row.get(field) != query[field] for field in ("organization_id", "project_id", "owner_issuer", "owner_subject")):
             return type("UpdateResult", (), {"modified_count": 0})()
         for key, value in query.items():
-            if key.startswith("active_turn.") and row.get("active_turn", {}).get(key.split(".", 1)[1]) != value:
-                return type("UpdateResult", (), {"modified_count": 0})()
+            if key.startswith("active_turn."):
+                actual = row.get("active_turn", {}).get(key.split(".", 1)[1])
+                if isinstance(value, dict) and "$gt" in value:
+                    if actual is None or not actual > value["$gt"]:
+                        return type("UpdateResult", (), {"modified_count": 0})()
+                elif actual != value:
+                    return type("UpdateResult", (), {"modified_count": 0})()
         if "$unset" in update:
             row.pop("active_turn", None)
+            return type("UpdateResult", (), {"modified_count": 1})()
+        if "$set" in update:
+            for key, value in update["$set"].items():
+                if key.startswith("active_turn."):
+                    row["active_turn"][key.split(".", 1)[1]] = value
             return type("UpdateResult", (), {"modified_count": 1})()
         return type("UpdateResult", (), {"modified_count": 0})()
 
@@ -443,3 +453,29 @@ async def test_expired_lease_cannot_reuse_turn_id_with_different_payload():
     collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"] -= timedelta(minutes=5)
     with pytest.raises(ValueError, match="reused"):
         await store.claim_turn_lease(**{**common, "payload_hash": "f" * 64})
+
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_renewal_extends_only_live_exact_owner_lease():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Renew lease",
+    )
+    scope = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"], "turn_id": "renew-turn-001",
+        "payload_hash": "a" * 64,
+    }
+    lease = await store.claim_turn_lease(**scope, lease_seconds=30)
+    original_expiry = collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"]
+    renew_args = {key: value for key, value in scope.items() if key != "payload_hash"}
+    assert await store.renew_turn_lease(**renew_args, lease_token="wrong-token") is False
+    assert await store.renew_turn_lease(**renew_args, lease_token=lease["lease_token"], lease_seconds=120) is True
+    extended = collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"]
+    assert extended > original_expiry
+    collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"] -= timedelta(minutes=20)
+    assert await store.renew_turn_lease(**renew_args, lease_token=lease["lease_token"]) is False
