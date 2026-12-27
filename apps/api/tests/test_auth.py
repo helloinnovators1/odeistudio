@@ -70,6 +70,22 @@ def test_verify_access_token_rejects_wrong_issuer_or_audience(issuer, audience):
         verify_access_token(token, jwks=jwks, issuer=issuer, audience=audience)
 
 
+@pytest.mark.parametrize("subject", [" user-123", "user-123 ", "x" * 257])
+def test_verify_access_token_rejects_noncanonical_subject(subject):
+    private_key, jwks, _, payload = make_signing_material()
+    payload["sub"] = subject
+    token = jwt.encode(
+        payload, private_key, algorithm="RS256",
+        headers={"kid": "key-1", "typ": "at+jwt"},
+    )
+    with pytest.raises(jwt.InvalidTokenError, match="subject is invalid"):
+        verify_access_token(
+            token, jwks=jwks,
+            issuer="https://identity.example.test/",
+            audience="odei-studio-api",
+        )
+
+
 def test_verify_access_token_rejects_expired_token():
     private_key, jwks, _, payload = make_signing_material()
     payload["exp"] = datetime.now(timezone.utc) - timedelta(minutes=1)
