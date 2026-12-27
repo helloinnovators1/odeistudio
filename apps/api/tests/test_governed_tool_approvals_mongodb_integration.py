@@ -165,6 +165,27 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             status="completed",
         ) is None
 
+        expired_invocation = await store.create_pending(**{
+            **common,
+            "tool_call_id": "call-expired",
+        })
+        await database["nexus_governed_tool_approvals"].update_one(
+            {"_id": expired_invocation["approval_id"]},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+        replacement_approval = await store.create_pending(**{
+            **common,
+            "tool_call_id": "call-expired",
+        })
+        assert replacement_approval["status"] == "pending"
+        expired_record = await store.get(
+            organization_id="org-integration",
+            project_id="project-integration",
+            approval_id=expired_invocation["approval_id"],
+        )
+        assert expired_record is not None
+        assert expired_record["status"] == "expired"
+
         abandoned = await store.create_pending(**{
             **common,
             "tool_call_id": "call-abandoned",
