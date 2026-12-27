@@ -56,7 +56,8 @@ class MongoGovernedToolApprovalStore:
              ("conversation_id", ASCENDING), ("run_id", ASCENDING),
              ("tool_call_id", ASCENDING)],
             unique=True,
-            name="nexus_tool_approval_invocation_unique",
+            partialFilterExpression={"status": "pending"},
+            name="nexus_tool_approval_one_pending_per_invocation",
         )
         await self._approvals.create_index(
             [("organization_id", ASCENDING), ("project_id", ASCENDING),
@@ -148,10 +149,45 @@ class MongoGovernedToolApprovalStore:
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session,
                 )
+                invocation = {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "conversation_id": conversation_id,
+                    "run_id": run_id,
+                    "tool_call_id": tool_call_id,
+                    "status": {"$ne": "expired"},
+                }
+                existing = await self._approvals.find_one(invocation, session=session)
+                if existing is not None:
+                    if (
+                        existing.get("status") == "pending"
+                        and existing.get("expires_at") <= now
+                    ):
+                        await self._approvals.update_one(
+                            {
+                                "_id": existing["_id"],
+                                "status": "pending",
+                                "version": existing["version"],
+                                "expires_at": {"$lte": now},
+                            },
+                            {
+                                "$set": {
+                                    "status": "expired",
+                                    "finished_at": now,
+                                    "failure_code": "APPROVAL_EXPIRED",
+                                },
+                                "$inc": {"version": 1},
+                            },
+                            session=session,
+                        )
+                    else:
+                        raise GovernedToolApprovalConflict(
+                            "This invocation already has a live or terminal approval record"
+                        )
                 await self._approvals.insert_one(document, session=session)
         except DuplicateKeyError as exc:
             raise GovernedToolApprovalConflict(
-                "An approval already exists for this tool invocation"
+                "A pending approval already exists for this tool invocation"
             ) from exc
         return document
 
