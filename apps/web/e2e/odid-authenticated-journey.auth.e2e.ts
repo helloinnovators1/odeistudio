@@ -141,4 +141,20 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(citation).toContainText("SHA-256 " + "a".repeat(64));
   await expect(citation).toContainText("Snapshot snapshot-e2e");
   await expect(citation).toContainText("Revision 7");
+
+  // Sign-out must clear the in-memory identity/project context and the PKCE
+  // transaction without persisting either access or refresh tokens.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText(
+    "Signed out. In-memory access/refresh tokens and conversation were cleared.",
+  )).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with ODID" })).toBeVisible();
+  await expect(page.locator("#nexus-org-id")).toHaveCount(0);
+  const authStorage = await page.evaluate(() => ({
+    local: Object.values(localStorage).join("\\n"),
+    session: Object.values(sessionStorage).join("\\n"),
+    pkce: sessionStorage.getItem("odei.odid.pkce.transaction.v1"),
+  }));
+  expect(authStorage.local + authStorage.session).not.toContain("e2e-access-token");
+  expect(authStorage.pkce).toBeNull();
 });
