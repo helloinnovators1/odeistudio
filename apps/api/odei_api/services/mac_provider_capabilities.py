@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import FrozenSet
 
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
@@ -41,8 +40,8 @@ class MacProviderCapabilityError(ValueError):
 class MacProviderCapabilities:
     provider: str
     adapter_version: str
-    surfaces: FrozenSet[str]
-    operations: FrozenSet[str]
+    surfaces: frozenset[str]
+    operations: frozenset[str]
     supports_idempotency: bool
     supports_dry_run: bool
     supports_verification: bool
@@ -93,8 +92,11 @@ class MacProviderCapabilities:
             raise MacProviderCapabilityError("Operation is not supported on this provider surface")
         if not isinstance(environment, str) or environment not in {"development", "staging", "production"}:
             raise MacProviderCapabilityError("Environment is not supported")
-        if operation in {"deploy", "rollback", "dns-record-delete", "secret-reference-attach"}:
-            if environment == "production" and approval_granted is not True:
-                raise MacProviderCapabilityError("Production operation requires explicit approval")
+        if (
+            operation in {"deploy", "rollback", "dns-record-delete", "secret-reference-attach"}
+            and environment == "production"
+            and approval_granted is not True
+        ):
+            raise MacProviderCapabilityError("Production operation requires explicit approval")
         if operation == "deploy" and not self.deployment_ready:
             raise MacProviderCapabilityError("Provider does not meet the safe deployment contract")
