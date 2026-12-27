@@ -46,6 +46,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Integrations and operations
 - [ODEI Studio for WordPress](WORDPRESS_INTEGRATION_SPEC.md) — WordPress connector architecture, Abilities API/MCP interoperability, security invariants, capability roadmap and release gates.
+- [ODEI WooCommerce integration](WOOCOMMERCE_INTEGRATION_SPEC.md) — optional commerce adapter architecture, phased capabilities, security boundaries and acceptance criteria.
 - [ODEI WordPress global research (2026-12-26)](WORDPRESS_GLOBAL_RESEARCH_2026-12-26.md) — platform APIs, competitive landscape, architecture, authentication, security, commerce and distribution research.
 - [MAD operations](MAD.md) — aggregate telemetry, alert evaluation, ODID-scoped operator read API and operational limitations.
 - [MAD execution worker runbook](runbooks/MAD_EXECUTION_WORKERS.md) — triage and safe recovery guidance for worker/queue/failure alerts.
