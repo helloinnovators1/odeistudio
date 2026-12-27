@@ -128,7 +128,11 @@ class MacDeploymentWorker:
             visited += 1
             if visited > 2_000 or depth > 16:
                 raise ValueError("Deployment configuration exceeds its safe complexity limit")
-            if key is not None and _SECRET_KEY.search(key):
+            if (
+                key is not None
+                and _SECRET_KEY.search(key)
+                and not isinstance(value, (Mapping, list))
+            ):
                 if not isinstance(value, str) or not value.startswith("secret://"):
                     raise ValueError("Sensitive configuration must use a secret reference")
                 remaining = deadline - asyncio.get_running_loop().time()
