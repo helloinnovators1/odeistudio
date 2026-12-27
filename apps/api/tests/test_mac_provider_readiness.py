@@ -25,7 +25,7 @@ def test_catalog_names_targets_without_claiming_adapters_are_implemented():
     assert all(item["integration_state"] == "known_target" for item in catalog.values())
 
 
-def test_known_provider_is_blocked_until_catalog_and_adapter_are_implemented():
+def test_complete_adapter_contract_is_reported_without_provider_contact():
     report = assess_provider_readiness(
         "vercel",
         ReadyAdapter(),
