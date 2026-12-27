@@ -26,6 +26,7 @@ class NetPerformanceMetrics:
     ending_equity: Decimal
     total_return: Decimal
     mean_period_return: Decimal
+    risk_free_rate_per_period: Decimal
     sample_volatility: Decimal
     sharpe_per_period: Decimal | None
     maximum_drawdown: Decimal
@@ -53,13 +54,15 @@ def evaluate_net_performance(
     period_net_returns: Sequence[Numeric],
     starting_equity: Numeric,
     trade_net_pnls: Sequence[Numeric] = (),
+    risk_free_rate_per_period: Numeric = Decimal(0),
 ) -> NetPerformanceMetrics:
     """Calculate unannualized metrics from chronological, cost-complete returns.
 
     Period returns are fractional (0.01 means +1%) and must already be net of
     all fees, spread, slippage, funding, borrow and other costs. Returns at or
     below -100% are invalid. Sample volatility and Sharpe use sample standard
-    deviation; Sharpe is per-period and must not be compared across frequencies
+    deviation; the default per-period risk-free rate is zero. Sharpe is
+    per-period and must not be compared across frequencies
     without an explicit annualization convention.
     """
     if (
@@ -75,6 +78,9 @@ def evaluate_net_performance(
         raise PerformanceMetricsError("trade_net_pnls must be a sequence")
 
     equity = _decimal(starting_equity, "starting_equity")
+    risk_free = _decimal(risk_free_rate_per_period, "risk_free_rate_per_period")
+    if risk_free <= Decimal(-1):
+        raise PerformanceMetricsError("risk_free_rate_per_period must be greater than -100%")
     if equity <= 0:
         raise PerformanceMetricsError("starting_equity must be positive")
 
@@ -87,7 +93,8 @@ def evaluate_net_performance(
     squared_deviations = sum(((value - mean) ** 2 for value in returns), Decimal(0))
     variance = squared_deviations / Decimal(len(returns) - 1)
     volatility = variance.sqrt()
-    sharpe = mean / volatility if volatility > 0 else None
+    excess_mean = mean - risk_free
+    sharpe = excess_mean / volatility if volatility > 0 else None
 
     peak = equity
     current = equity
@@ -116,6 +123,7 @@ def evaluate_net_performance(
         ending_equity=current,
         total_return=(current - equity) / equity,
         mean_period_return=mean,
+        risk_free_rate_per_period=risk_free,
         sample_volatility=volatility,
         sharpe_per_period=sharpe,
         maximum_drawdown=max_drawdown,
