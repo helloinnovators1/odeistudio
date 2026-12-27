@@ -503,7 +503,7 @@ async def test_worker_resolves_secret_uris_even_under_non_sensitive_keys_and_arr
     result = await worker.run_once()
 
     assert result["state"] == "succeeded"
-    config = provider.deployed
+    config = provider.deployed[0]
     assert config["metadata"]["annotation"] == "sensitive-runtime-value"
     assert config["metadata"]["references"] == ["sensitive-runtime-value", "public-value"]
     assert len(secrets.calls) == 2
