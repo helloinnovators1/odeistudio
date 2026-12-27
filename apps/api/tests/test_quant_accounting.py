@@ -101,3 +101,8 @@ def test_costs_cannot_be_omitted_or_passed_as_untyped_mapping():
             starting_equity="100",
             costs={"commission": "0"},
         )
+
+
+def test_cost_breakdown_requires_every_component_explicitly():
+    with pytest.raises(TypeError):
+        TradingCostBreakdown(commission="0")
