@@ -90,9 +90,8 @@ class Collection:
         if row is None or any(row.get(field) != query[field] for field in ("organization_id", "project_id", "owner_issuer", "owner_subject")):
             return type("UpdateResult", (), {"modified_count": 0})()
         for key, value in query.items():
-            if key.startswith("active_turn."):
-                if row.get("active_turn", {}).get(key.split(".", 1)[1]) != value:
-                    return type("UpdateResult", (), {"modified_count": 0})()
+            if key.startswith("active_turn.") and row.get("active_turn", {}).get(key.split(".", 1)[1]) != value:
+                return type("UpdateResult", (), {"modified_count": 0})()
         if "$unset" in update:
             row.pop("active_turn", None)
             return type("UpdateResult", (), {"modified_count": 1})()
