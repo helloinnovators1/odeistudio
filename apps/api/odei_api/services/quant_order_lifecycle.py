@@ -88,6 +88,10 @@ class OrderLifecycle:
             raise OrderTransitionError("filled_quantity is outside the order quantity")
         if not isinstance(self.state, OrderState):
             raise OrderTransitionError("order state is invalid")
+        if self.state == OrderState.FILLED and filled != total:
+            raise OrderTransitionError("filled orders must have the full order quantity")
+        if self.state == OrderState.PARTIALLY_FILLED and not Decimal(0) < filled < total:
+            raise OrderTransitionError("partially filled orders require a partial fill quantity")
         if isinstance(self.version, bool) or not isinstance(self.version, int) or self.version < 0:
             raise OrderTransitionError("order version is invalid")
         if (
@@ -158,9 +162,12 @@ def apply_order_event(order: OrderLifecycle, event: OrderEvent) -> OrderLifecycl
         if amount > remaining:
             raise OrderTransitionError("fill quantity exceeds the remaining order quantity")
         next_filled += amount
-        if state in {OrderState.CANCELLED, OrderState.EXPIRED, OrderState.REJECTED}:
-            # A fill arriving after a terminal venue event is a contradiction;
-            # preserve the fill fact but require a fresh venue reconciliation.
+        if state in {
+            OrderState.CANCELLED, OrderState.EXPIRED, OrderState.REJECTED,
+            OrderState.RECONCILIATION_REQUIRED,
+        }:
+            # A fill after a terminal event or during an unresolved discrepancy
+            # is a fact to retain, not proof that reconciliation is complete.
             next_state = OrderState.RECONCILIATION_REQUIRED
         elif next_filled == order.quantity:
             next_state = OrderState.FILLED
