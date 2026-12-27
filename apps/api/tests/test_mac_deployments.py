@@ -100,6 +100,11 @@ async def test_only_one_worker_can_claim_and_finish_attempt_and_success_requires
     assert running["state"] == "running"
     with pytest.raises(MacDeploymentConflict):
         await store.claim(attempt_id=attempt["_id"], worker_id="worker-2")
+    with pytest.raises(MacDeploymentError, match="requires a provider deployment identifier"):
+        await store.finish(
+            attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+            provider_deployment_id=None, result_summary="Unverified receipt",
+        )
     failed_verification = await store.finish(
         attempt_id=attempt["_id"], worker_id="worker-1", verified=False,
         provider_deployment_id="deploy-42", result_summary="Health check failed",
@@ -289,3 +294,32 @@ async def test_deployment_worker_mutations_reject_malformed_worker_ids(worker_id
             await call()
     assert attempt["_id"] in store.attempts.items
     assert store.attempts.items[attempt["_id"]]["state"] == "queued"
+
+
+
+@pytest.mark.asyncio
+async def test_finish_cannot_replace_recorded_provider_deployment_receipt():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="receipt-binding-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="provider-deploy-original",
+    )
+    with pytest.raises(MacDeploymentConflict, match="provider deployment identity"):
+        await store.finish(
+            attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+            provider_deployment_id="provider-deploy-replacement",
+            result_summary="Must not replace the provider receipt",
+        )
+    assert attempts.items[attempt["_id"]]["provider_deployment_id"] == "provider-deploy-original"
+    completed = await store.finish(
+        attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+        provider_deployment_id="provider-deploy-original",
+        result_summary="Verified original deployment",
+    )
+    assert completed["state"] == "succeeded"
