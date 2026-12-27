@@ -1424,3 +1424,33 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+
+def test_cli_selected_roots_enable_patch_handles_only_with_approval_configuration():
+    from odei_api.companion import _register_selected_roots
+
+    class RecordingRegistry:
+        def __init__(self):
+            self.calls = []
+
+        def register_selected_root(self, path, *, allow_patch_apply=False):
+            self.calls.append((path, allow_patch_apply))
+            return f"workspace-{len(self.calls)}"
+
+    registry = RecordingRegistry()
+    workspace_ids = _register_selected_roots(
+        registry,
+        ["project-a", "project-b"],
+        patch_approval_configured=True,
+    )
+    assert workspace_ids == ["workspace-1", "workspace-2"]
+    assert registry.calls == [("project-a", True), ("project-b", True)]
+
+    readonly_registry = RecordingRegistry()
+    _register_selected_roots(
+        readonly_registry,
+        ["project-c"],
+        patch_approval_configured=False,
+    )
+    assert readonly_registry.calls == [("project-c", False)]

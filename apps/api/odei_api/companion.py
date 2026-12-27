@@ -821,6 +821,23 @@ def diagnose_companion_environment(*, port: int, allowed_origins: Iterable[str])
     }
 
 
+
+def _register_selected_roots(
+    registry: WorkspaceHandleRegistry,
+    selected_paths: Iterable[str],
+    *,
+    patch_approval_configured: bool,
+) -> list[str]:
+    """Register selected roots with write handles only when signed approval is configured."""
+    return [
+        registry.register_selected_root(
+            selected_path,
+            allow_patch_apply=patch_approval_configured,
+        )
+        for selected_path in selected_paths
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the ODEI read-only local workspace companion")
     parser.add_argument("--port", type=int, default=int(os.getenv("ODEI_COMPANION_PORT", DEFAULT_PORT)))
@@ -905,9 +922,15 @@ def main() -> int:
     workspace_ids: list[str] = []
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
+    patch_apply_enabled = bool(approval_issuer and approval_public_keys)
     try:
-        for selected_path in selected_paths:
-            workspace_ids.append(registry.register_selected_root(selected_path))
+        workspace_ids.extend(
+            _register_selected_roots(
+                registry,
+                selected_paths,
+                patch_approval_configured=patch_apply_enabled,
+            )
+        )
         import uvicorn
 
         app = create_companion_app(
@@ -923,7 +946,7 @@ def main() -> int:
         print(f"{len(workspace_ids)} selected folder(s) are held by OS handles.")
         print(
             "Signed one-file patch application is configured; writable roots advertise approval-gated access."
-            if approval_issuer else
+            if patch_apply_enabled else
             "Access is read-only; signed patch application is not configured."
         )
         print("Enter this one-time pairing code in the ODEI Studio web app:")
