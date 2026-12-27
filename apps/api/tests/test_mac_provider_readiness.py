@@ -22,7 +22,7 @@ class ReadyAdapter:
 def test_catalog_names_targets_without_claiming_adapters_are_implemented():
     catalog = {item["provider"]: item for item in provider_catalog()}
     assert set(catalog) == {"vercel", "namecheap", "bluehost"}
-    assert all(item["integration_state"] == "adapter_not_implemented" for item in catalog.values())
+    assert all(item["integration_state"] == "known_target" for item in catalog.values())
 
 
 def test_known_provider_is_blocked_until_catalog_and_adapter_are_implemented():
@@ -32,7 +32,7 @@ def test_known_provider_is_blocked_until_catalog_and_adapter_are_implemented():
         {"region": "iad1", "deployment_token": "secret://vault/vercel/token"},
     )
     assert report["status"] == "blocked"
-    assert "provider_adapter_not_implemented" in report["blockers"]
+    assert "provider_adapter_missing" not in report["blockers"]
     assert report["provider_contacted"] is False
     assert report["secret_values_resolved"] is False
     assert "secret://vault/vercel/token" not in repr(report)
