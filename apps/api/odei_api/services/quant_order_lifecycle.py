@@ -144,11 +144,10 @@ def apply_order_event(order: OrderLifecycle, event: OrderEvent) -> OrderLifecycl
         next_state = OrderState.UNKNOWN
     elif kind == OrderEventKind.VENUE_ACKNOWLEDGED.value and state in {
         OrderState.SUBMITTING, OrderState.UNKNOWN, OrderState.REPLACE_PENDING,
-        OrderState.RECONCILIATION_REQUIRED,
     }:
         next_state = _filled_state(next_filled, order.quantity) if next_filled else OrderState.ACKNOWLEDGED
     elif kind == OrderEventKind.VENUE_REJECTED.value and state in {
-        OrderState.SUBMITTING, OrderState.UNKNOWN, OrderState.RECONCILIATION_REQUIRED,
+        OrderState.SUBMITTING, OrderState.UNKNOWN,
     }:
         next_state = OrderState.REJECTED
     elif kind in {OrderEventKind.FILL.value, OrderEventKind.RECONCILED_FILL.value} and state in {
