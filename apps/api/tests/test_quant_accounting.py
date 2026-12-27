@@ -9,6 +9,16 @@ from odei_api.services.quant_accounting import (
 )
 
 
+def _costs(**overrides):
+    values = {
+        "commission": "0", "exchange_fees": "0", "regulatory_fees": "0",
+        "spread_cost": "0", "slippage_cost": "0", "market_impact_cost": "0",
+        "funding_cost": "0", "borrow_cost": "0", "other_costs": "0",
+    }
+    values.update(overrides)
+    return TradingCostBreakdown(**values)
+
+
 def test_net_performance_deducts_every_cost_component_exactly_once():
     costs = TradingCostBreakdown(
         commission="1.0",
@@ -40,7 +50,7 @@ def test_net_performance_preserves_losses_and_negative_returns():
         gross_realized_pnl="-12",
         gross_unrealized_pnl="-3",
         starting_equity="500",
-        costs=TradingCostBreakdown(funding_cost="1"),
+        costs=_costs(funding_cost="1"),
     )
     assert result.net_pnl == Decimal("-16")
     assert result.net_return_pct == Decimal("-3.2")
@@ -57,7 +67,7 @@ def test_negative_cost_is_rejected(field):
             gross_realized_pnl="1",
             gross_unrealized_pnl="0",
             starting_equity="100",
-            costs=TradingCostBreakdown(**{field: "-0.01"}),
+            costs=_costs(**{field: "-0.01"}),
         )
 
 
@@ -68,7 +78,7 @@ def test_non_finite_or_boolean_pnl_inputs_are_rejected(value):
             gross_realized_pnl=value,
             gross_unrealized_pnl="0",
             starting_equity="100",
-            costs=TradingCostBreakdown(),
+            costs=_costs(),
         )
 
 
