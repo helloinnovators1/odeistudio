@@ -25,6 +25,7 @@ def test_scope_requires_active_server_resolved_membership():
     {"organization_id": "   ", "status": "active"},
     {"organization_id": " org-a ", "status": "active"},
     {"organization_id": 42, "status": "active"},
+    {"organization_id": "o" * 129, "status": "active"},
 ])
 def test_scope_rejects_missing_or_invalid_membership(membership):
     with pytest.raises(GrowthTenantScopeError):
@@ -81,7 +82,7 @@ def test_scope_rejects_cross_organization_resource_reference():
         scope.assert_organization(None)
 
 
-@pytest.mark.parametrize("organization_id", ["", " ", " org-a ", None, 42])
+@pytest.mark.parametrize("organization_id", ["", " ", " org-a ", None, 42, "o" * 129])
 def test_direct_scope_construction_rejects_invalid_organization_identifier(organization_id):
     with pytest.raises(GrowthTenantScopeError):
         GrowthOrganizationScope(organization_id=organization_id)
