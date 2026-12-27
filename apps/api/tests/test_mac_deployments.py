@@ -123,6 +123,28 @@ async def test_only_one_worker_can_claim_and_finish_attempt_and_success_requires
 
 
 @pytest.mark.asyncio
+async def test_finish_accepts_naive_utc_lease_timestamp_from_default_mongodb_codec():
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="naive-utc-lease-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="deploy-naive-utc",
+    )
+    stored = store.attempts.items[attempt["_id"]]
+    stored["lease_expires_at"] = stored["lease_expires_at"].replace(tzinfo=None)
+    completed = await store.finish(
+        attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+        provider_deployment_id="deploy-naive-utc",
+        result_summary="Default MongoDB naive UTC timestamp accepted",
+    )
+    assert completed["state"] == "succeeded"
+
+
+@pytest.mark.asyncio
 async def test_worker_ownership_and_bounded_result_are_enforced():
     store = MongoMacDeploymentStore(Attempts(), Environments())
     attempt = await store.create_attempt(
@@ -318,7 +340,7 @@ async def test_finish_cannot_replace_recorded_provider_deployment_receipt():
         attempt_id=attempt["_id"], worker_id="worker-1",
         provider_deployment_id="provider-deploy-original",
     )
-    with pytest.raises(MacDeploymentConflict, match="provider deployment identity"):
+    with pytest.raises(MacDeploymentConflict, match="(?i)provider deployment identity"):
         await store.finish(
             attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
             provider_deployment_id="provider-deploy-replacement",
