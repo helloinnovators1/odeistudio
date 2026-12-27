@@ -65,6 +65,38 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         )
         assert wrong_scope is None
 
+        wrong_requester = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="impostor",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert wrong_requester is None
+
+        wrong_approver = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="impostor",
+        )
+        assert wrong_approver is None
+
         wrong_arguments = await store.consume_for_dispatch(
             approval_id=approval["approval_id"],
             organization_id="org-integration",
