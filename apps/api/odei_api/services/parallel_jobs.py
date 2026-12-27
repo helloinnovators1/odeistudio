@@ -246,6 +246,7 @@ class MongoParallelJobStore:
             if dependencies and not candidate.get("cancel_requested", False):
                 rows = await self._jobs.find({
                     "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
                     "group_id": candidate["group_id"], "job_id": {"$in": dependencies},
                 }).to_list(length=len(dependencies))
                 if len(rows) != len(dependencies) or any(r["status"] != "completed" for r in rows):
