@@ -392,3 +392,42 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("malformed", [
+    None,
+    [],
+    {"workers": [], "queue": [], "executions_24h": []},
+    {"workers": {"fresh": True}, "queue": {"queued": "2", "active": 1}},
+    {"workers": {"fresh": 0}, "queue": {"queued": -1, "active": 1}},
+    {"workers": {"fresh": 0}, "queue": {"queued": 1, "active": None}},
+    {"executions_24h": {"failed": "5"}},
+    {"executions_24h": {"failed": True}},
+])
+def test_mad_alert_evaluation_ignores_malformed_metrics_without_raising(malformed):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    assert evaluate_mad_alerts(malformed) == []
+
+
+def test_worker_heartbeat_rejects_non_string_status_without_type_error():
+    import asyncio
+
+    store = MongoWorkerHeartbeatStore(HeartbeatCollection())
+    with pytest.raises(ValueError, match="worker status is invalid"):
+        asyncio.run(store.heartbeat(worker_id="worker-01", status=[], active_run_id=None))
+
+
+@pytest.mark.parametrize("malformed_counter", [
+    True, False, -1, 1.0, float("nan"), float("inf"), "5", None,
+])
+def test_mad_alerts_ignore_non_integer_and_non_finite_counters(malformed_counter):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": "2026-11-22T12:00:00+00:00",
+        "workers": {"state": "healthy", "fresh": malformed_counter},
+        "queue": {"queued": 2, "active": 0, "oldest_queued_at": None},
+        "executions_24h": {"failed": malformed_counter},
+    }
+    assert evaluate_mad_alerts(metrics) == []
