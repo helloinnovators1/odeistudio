@@ -95,10 +95,12 @@ class MongoMadIncidentStore:
                     await self.collection.insert_one(document, **session_options)
                 except Exception as exc:
                     # Inside a transaction, duplicate-key errors abort the transaction.
-                    # Propagate them so the transaction is retried or aborted safely.
+                    # Outside a transaction, another worker may have inserted the
+                    # incident; fall through to the bounded compare-and-set retry.
                     if session is not None or type(exc).__name__ != "DuplicateKeyError":
                         raise
-                continue
+                else:
+                    continue
 
             # Alert observations can race operator transitions and other workers.
             # Re-read and compare-and-set the version; never silently drop a
