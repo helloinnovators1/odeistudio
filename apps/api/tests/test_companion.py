@@ -1500,7 +1500,7 @@ def _apply_request_file(path="src/main.py", operation="update", base=None, resul
         "path": path,
         "operation": operation,
         "base_sha256": "a" * 64 if base is None and operation in {"update", "delete"} else base,
-        "result_sha256": "b" * 64 if result is None and operation in {"create", "update"} else result,
+        "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest() if result is None and operation in {"create", "update"} else result,
         "content": content,
     }
 
@@ -1557,3 +1557,42 @@ def test_apply_patch_request_accepts_exact_delete_contract():
         "base_sha256": "a" * 64, "result_sha256": None, "content": None,
     })
     assert request.files[0].operation == "delete"
+
+
+
+def test_apply_patch_request_rejects_result_hash_mismatch():
+    with pytest.raises(ValidationError, match="result hash"):
+        _valid_apply_request(_apply_request_file(result="b" * 64))
+
+
+@pytest.mark.parametrize("paths", [
+    ["src", "src/main.py"],
+    ["src/main.py", "src"],
+    ["SRC/main.py", "src/Main.py"],
+])
+def test_apply_patch_request_rejects_file_directory_conflicts(paths):
+    files = [_apply_request_file(path=path) for path in paths]
+    with pytest.raises(ValidationError, match="path conflicts|duplicate paths"):
+        ApplyPatchRequest(
+            organization_id="org-1", project_id="project-1",
+            proposal_id="proposal-1", proposal_version=1,
+            companion_challenge="C" * 43, capability="signed-capability",
+            files=files,
+        )
+
+
+def test_apply_patch_request_rejects_aggregate_content_overflow():
+    files = [
+        _apply_request_file(
+            path=f"src/module_{index}.py",
+            content="x" * 900_000,
+        )
+        for index in range(6)
+    ]
+    with pytest.raises(ValidationError, match="aggregate content"):
+        ApplyPatchRequest(
+            organization_id="org-1", project_id="project-1",
+            proposal_id="proposal-1", proposal_version=1,
+            companion_challenge="C" * 43, capability="signed-capability",
+            files=files,
+        )
