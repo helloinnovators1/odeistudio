@@ -47,6 +47,31 @@ test("Git paths are forced to literal pathspecs", () => {
 });
 
 
+test("node-gyp 13.2 upstream tar v8 compatibility is recognized without rewriting", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-upstream-"));
+  const fixture = path.join(directory, "install.js");
+  try {
+    fs.writeFileSync(fixture, [
+      "const { Transform, promises: { finished, pipeline } } = require('stream')",
+      "await pipeline(",
+      "  res.body,",
+      "  async (source) => {",
+      "    await tar.extract({ input: source.iterator({ destroyOnReturn: false }) })",
+      "    await finished(source.resume())",
+      "  }",
+      ")",
+    ].join("\\n"));
+    const original = fs.readFileSync(fixture, "utf8");
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), original);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
   const fs = require("node:fs");
   const os = require("node:os");
