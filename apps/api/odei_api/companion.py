@@ -204,7 +204,7 @@ class ApplyChallengeManager:
         """Reject invalid clocks so expiry checks can never fail open."""
         now = self._clock()
         if isinstance(now, bool) or not isinstance(now, (int, float)):
-            raise RuntimeError("Companion challenge clock must return a finite timestamp")
+            raise TypeError("Companion challenge clock must return a finite timestamp")
         try:
             timestamp = float(now)
         except (OverflowError, ValueError) as exc:
