@@ -779,10 +779,11 @@ async def nexus_project_chat_stream(
     async def event_stream():
         worker = asyncio.create_task(asyncio.to_thread(provider_worker))
         heartbeat_stop = asyncio.Event()
+        heartbeat_lost = asyncio.Event()
         heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
             lease_store, lease_turn_id, lease_token, organization_id,
             project_id, principal, payload.conversation_id, heartbeat_stop,
-            provider_finished,
+            provider_finished, heartbeat_lost,
         ))
         answer_parts: list[str] = []
         loop = asyncio.get_running_loop()
@@ -790,6 +791,10 @@ async def nexus_project_chat_stream(
         try:
             yield encode_event("status", {"status": "generating"})
             while True:
+                if heartbeat_lost.is_set():
+                    cancelled.set()
+                    yield encode_event("error", {"message": "NEXUS generation ownership was lost; the response was not saved."})
+                    return
                 try:
                     kind, value = await asyncio.to_thread(events.get, True, 0.5)
                 except queue.Empty:
@@ -813,6 +818,9 @@ async def nexus_project_chat_stream(
                 elif kind == "complete":
                     break
             await worker
+            if heartbeat_lost.is_set():
+                yield encode_event("error", {"message": "NEXUS generation ownership was lost; the response was not saved."})
+                return
             answer = "".join(answer_parts)
             try:
                 saved = await conversation_store.append(
@@ -990,11 +998,13 @@ async def nexus_project_chat(
             request, payload, persisted_user_message, organization_id, project_id, principal,
         )
     heartbeat_stop = asyncio.Event()
+    heartbeat_lost = asyncio.Event()
     heartbeat_task = None
     if lease_store is not None and lease_turn_id is not None and lease_token is not None:
         heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
             lease_store, lease_turn_id, lease_token, organization_id,
             project_id, principal, payload.conversation_id, heartbeat_stop,
+            lease_lost=heartbeat_lost,
         ))
     try:
         try:
@@ -1038,6 +1048,12 @@ async def nexus_project_chat(
                 status_code=502,
                 detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
             ) from exc
+
+        if heartbeat_lost.is_set():
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "CONVERSATION_TURN_LEASE_LOST", "message": "NEXUS no longer owns this generation; its response was not saved."},
+            )
 
         if payload.conversation_id is not None and persisted_user_message is not None:
             try:
