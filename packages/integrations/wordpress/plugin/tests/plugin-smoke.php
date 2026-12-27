@@ -115,6 +115,22 @@ odei_assert( $response instanceof WP_REST_Response, 'route returns REST response
 odei_assert( 200 === $response->status, 'route success status' );
 odei_assert( 'ODEI Test Site' === $response->data['site_name'], 'site name returned' );
 odei_assert( 2 === $response->data['active_plugin_count'], 'only plugin count returned' );
+
+odei_assert(
+    array( 'site_name', 'wordpress_version', 'php_version', 'is_multisite', 'active_plugin_count', 'woocommerce' ) === array_keys( $response->data ),
+    'site summary exposes only the documented bounded diagnostic fields'
+);
+odei_assert(
+    array( 'active', 'version', 'hpos_configured' ) === array_keys( $response->data['woocommerce'] ),
+    'commerce summary exposes readiness metadata only'
+);
+odei_assert(
+    ! isset( $response->data['site_url'] )
+        && ! isset( $response->data['users'] )
+        && ! isset( $response->data['orders'] )
+        && ! isset( $response->data['customer_data'] ),
+    'site summary never exposes site URLs, users, orders or customer records'
+);
 odei_assert( false === $response->data['is_multisite'], 'multisite flag returned' );
 odei_assert( false === $response->data['woocommerce']['active'], 'WooCommerce is optional and absent by default' );
 odei_assert( '' === $response->data['woocommerce']['version'], 'inactive WooCommerce version is not disclosed' );
