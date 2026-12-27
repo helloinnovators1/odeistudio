@@ -64,6 +64,8 @@ class MongoGovernedToolApprovalStore:
             or actor_issuer != actor_issuer.strip()
             or any(character.isspace() or ord(character) < 32 for character in actor_issuer)
             or "\\" in actor_issuer
+            or "?" in actor_issuer
+            or "#" in actor_issuer
         ):
             raise ValueError("actor_issuer is invalid")
         try:
