@@ -136,8 +136,16 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                     for enum_value in candidate:
                         matches_type = (
                             (item["type"] == "string" and isinstance(enum_value, str))
-                            or (item["type"] == "integer" and isinstance(enum_value, int) and not isinstance(enum_value, bool))
-                            or (item["type"] == "number" and isinstance(enum_value, (int, float)) and not isinstance(enum_value, bool))
+                            or (
+                                item["type"] == "integer"
+                                and isinstance(enum_value, int)
+                                and not isinstance(enum_value, bool)
+                            )
+                            or (
+                                item["type"] == "number"
+                                and isinstance(enum_value, (int, float))
+                                and not isinstance(enum_value, bool)
+                            )
                             or (item["type"] == "boolean" and isinstance(enum_value, bool))
                         )
                         if (
