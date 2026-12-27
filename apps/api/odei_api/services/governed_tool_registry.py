@@ -251,7 +251,14 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            if (
+                actual != expected
+                or type(approval.expires_at) is not float
+                or not math.isfinite(approval.expires_at)
+                or approval.expires_at <= time.time()
+                or not isinstance(approval.approval_id, str)
+                or not re.fullmatch(r"[0-9a-f]{32}", approval.approval_id)
+            ):
                 raise GovernedToolError("approval does not match this action or has expired")
             # This callback must atomically consume the approval in durable storage.
             # A local cache is unsafe across workers/restarts and can poison retries
