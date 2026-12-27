@@ -36,20 +36,33 @@ class Principal:
 
 def _is_canonical_https_url(value: Any) -> bool:
     """Accept an HTTPS URL without ambiguous authority or suffix components."""
-    if not isinstance(value, str) or not value or value != value.strip():
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or any(character.isspace() or ord(character) < 32 for character in value)
+        or "\\" in value
+        or "?" in value
+        or "#" in value
+    ):
         return False
     try:
         parsed = urlsplit(value)
         # Accessing hostname and port forces urllib to validate authority syntax.
         hostname = parsed.hostname
-        _ = parsed.port
-    except ValueError:
+        port = parsed.port
+        if hostname is not None:
+            hostname.encode("idna")
+    except (UnicodeError, ValueError):
         return False
     return (
         parsed.scheme == "https"
+        and bool(parsed.netloc)
         and bool(hostname)
         and parsed.username is None
         and parsed.password is None
+        and "%" not in parsed.netloc
+        and (port is None or 1 <= port <= 65535)
         and parsed.query == ""
         and parsed.fragment == ""
     )
