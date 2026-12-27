@@ -240,6 +240,9 @@ async def test_worker_cancels_inflight_provider_operation_on_transient_heartbeat
             raise
 
     async def operation_wait(tasks, *, timeout):
+        # Let the created operation enter its cancellable await before the
+        # simulated heartbeat failure is delivered.
+        await asyncio.sleep(0)
         return set(), set(tasks)
 
     monkeypatch.setattr(asyncio, "wait", operation_wait)
