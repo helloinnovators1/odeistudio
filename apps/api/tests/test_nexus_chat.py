@@ -156,3 +156,80 @@ def test_chat_runtime_rejects_agent_mode():
             messages=[{"role": "user", "content": "Inspect files"}],
             mode="agent",
         )
+
+
+class TransientProviderError(Exception):
+    status_code = 503
+
+
+class FailingStream:
+    def __init__(self, error):
+        self.error = error
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def __iter__(self):
+        raise self.error
+
+
+class RetryStreamingResponses:
+    def __init__(self, streams):
+        self.streams = streams
+        self.calls = []
+
+    def stream(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.streams.pop(0)
+
+
+class RetryStreamingClient:
+    def __init__(self, streams):
+        self.responses = RetryStreamingResponses(streams)
+
+
+def test_chat_stream_retries_transient_failure_before_any_output(monkeypatch):
+    monkeypatch.setattr("odei_api.services.nexus_chat.time.sleep", lambda _seconds: None)
+    successful = FakeStream([
+        SimpleNamespace(type="response.output_text.delta", delta="Recovered answer."),
+        SimpleNamespace(type="response.completed"),
+    ])
+    client = RetryStreamingClient([FailingStream(TransientProviderError()), successful])
+
+    assert "".join(stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Continue safely."}],
+    )) == "Recovered answer."
+    assert len(client.responses.calls) == 2
+    assert all(call["store"] is False for call in client.responses.calls)
+
+
+def test_chat_stream_does_not_retry_after_partial_output(monkeypatch):
+    monkeypatch.setattr("odei_api.services.nexus_chat.time.sleep", lambda _seconds: None)
+
+    class PartialThenFailingStream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def __iter__(self):
+            yield SimpleNamespace(type="response.output_text.delta", delta="Partial output")
+            raise TransientProviderError()
+
+    client = RetryStreamingClient([PartialThenFailingStream(), FakeStream([
+        SimpleNamespace(type="response.output_text.delta", delta="must not duplicate"),
+        SimpleNamespace(type="response.completed"),
+    ])])
+    iterator = stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Do not replay output."}],
+    )
+    assert next(iterator) == "Partial output"
+    with pytest.raises(NexusChatError, match="streaming request failed"):
+        list(iterator)
+    assert len(client.responses.calls) == 1
