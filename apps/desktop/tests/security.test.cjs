@@ -4,17 +4,17 @@ const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 const { isTrustedAppFrame, literalGitPath } = require("../security.cjs");
 
-const APP = "http://127.0.0.1:3002/?window=ide";
+const APP = "http://127.0.0.1:3002/odeistudio/?window=ide";
 
 test("trusts ODEI base route and nested routes", () => {
-  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/", APP), true);
-  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/nexus?tab=chat", APP), true);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/odeistudio/", APP), true);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/odeistudio/nexus?tab=chat", APP), true);
 });
 
 test("rejects same-origin sibling apps and path-prefix tricks", () => {
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/", APP), false);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/odeistudio-evil", APP), false);
   assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/other-app", APP), false);
-  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/nexus-evil", APP), false);
-  assert.equal(isTrustedAppFrame("http://localhost:3002/", APP), false);
 });
 
 test("local development is allowed only when it is the configured app origin", () => {
