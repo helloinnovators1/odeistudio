@@ -83,9 +83,21 @@ def default_journal_path() -> Path:
 
 def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> str:
     """Hash a canonical selected-root locator and native identity; never persist its path."""
-    if not isinstance(identity, str) or not identity or len(identity) > 512:
-        raise ValueError("A bounded native workspace identity is required")
-    canonical = os.path.normcase(os.path.abspath(os.path.expanduser(os.fspath(selected_path))))
+    if (
+        not isinstance(identity, str)
+        or not identity
+        or identity != identity.strip()
+        or "\\x00" in identity
+        or len(identity) > 512
+    ):
+        raise ValueError("A bounded canonical native workspace identity is required")
+    try:
+        selected = os.fspath(selected_path)
+    except TypeError as exc:
+        raise ValueError("A canonical workspace path is required") from exc
+    if not isinstance(selected, str) or not selected or "\\x00" in selected:
+        raise ValueError("A canonical workspace path is required")
+    canonical = os.path.normcase(os.path.abspath(os.path.expanduser(selected)))
     material = (os.name + "\\0" + canonical + "\\0" + identity).encode("utf-8", "strict")
     return hashlib.sha256(material).hexdigest()
 
