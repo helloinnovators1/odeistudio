@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -373,7 +373,7 @@ def test_governed_tool_authorization_failure_stops_agent_run(tmp_path):
         actor_issuer="https://identity.example", actor_subject="user-1",
         audit_sink=lambda _event: None,
     )
-    schema = tools.schemas()[0]
+    schema = tools.schemas()[1]
     governed.register(ToolDefinition(
         name=schema["name"],
         capability="workspace.read",
@@ -444,7 +444,7 @@ def test_governed_audit_uncertainty_stops_agent_without_model_retry(tmp_path):
     ])
     lifecycle = []
 
-    with pytest.raises(AgentRuntimeError, match="Governed tool dispatch failed"):
+    with pytest.raises(AgentAuditError, match="NEXUS governed tool audit failed"):
         run_nexus_agent(
             client, model="test-model", task="Inspect the file",
             workspace_tools=tools, cloud_model_consent=True,
