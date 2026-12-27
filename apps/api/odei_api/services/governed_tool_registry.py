@@ -5,7 +5,6 @@ import hashlib
 import json
 import math
 import re
-import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -123,9 +122,10 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
 class GovernedToolRegistry:
     """Allow-listed tool dispatcher; model arguments never select scope or authority.
 
-    Approval issuance is owned by the trusted API/UI. This registry only consumes
-    opaque approval records supplied by that trusted layer and makes each one-use.
-    Audit delivery is fail-closed before and after every side-effecting handler.
+    Approval issuance is owned by the trusted API/UI. The approval consumer is the
+    authoritative durable, atomic one-use gate; this process-local registry never
+    caches consumption decisions. Audit delivery is fail-closed before and after
+    every side-effecting handler.
     """
 
     def __init__(
@@ -156,8 +156,6 @@ class GovernedToolRegistry:
         self._approval_consumer = approval_consumer
         self._audit = audit_sink
         self._tools: dict[str, ToolDefinition] = {}
-        self._consumed: set[str] = set()
-        self._lock = threading.Lock()
 
     def register(self, definition: ToolDefinition) -> None:
         if not isinstance(definition, ToolDefinition) or not _NAME.fullmatch(definition.name):
@@ -226,12 +224,11 @@ class GovernedToolRegistry:
             )
             if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
                 raise GovernedToolError("approval does not match this action or has expired")
-            with self._lock:
-                if approval.approval_id in self._consumed:
-                    raise GovernedToolError("approval has already been consumed")
-                self._consumed.add(approval.approval_id)
+            # This callback must atomically consume the approval in durable storage.
+            # A local cache is unsafe across workers/restarts and can poison retries
+            # when the durable consumer rejects a transient or already-used token.
             if not self._approval_consumer(approval):
-                raise GovernedToolError("approval could not be verified or consumed")
+                raise GovernedToolError("approval has already been consumed or could not be verified")
 
         event = {
             "organization_id": self._organization_id,
