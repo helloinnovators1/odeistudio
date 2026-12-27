@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -87,6 +87,42 @@ class ConversationStore:
         if item is None:
             return False
         del self.documents[conversation_id]
+        return True
+
+    async def claim_turn_lease(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, turn_id, payload_hash, lease_seconds=120):
+        item = await self.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            conversation_id=conversation_id,
+        )
+        if item is None:
+            return None
+        now = datetime.now(timezone.utc)
+        active = item.get("active_turn")
+        if active and active["lease_expires_at"] > now:
+            if active["turn_id"] == turn_id and active["payload_hash"] != payload_hash:
+                raise ConversationStoreError("Conversation turn ID was reused with different content")
+            return None
+        token = uuid4().hex
+        item["active_turn"] = {
+            "turn_id": turn_id, "payload_hash": payload_hash,
+            "lease_token": token,
+            "lease_expires_at": now + timedelta(seconds=lease_seconds),
+        }
+        return {"lease_token": token, "lease_expires_at": item["active_turn"]["lease_expires_at"]}
+
+    async def release_turn_lease(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, turn_id, lease_token):
+        item = await self.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            conversation_id=conversation_id,
+        )
+        if item is None:
+            return False
+        active = item.get("active_turn")
+        if not active or active["turn_id"] != turn_id or active["lease_token"] != lease_token:
+            return False
+        del item["active_turn"]
         return True
 
     async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None, message_id=None, model=None):
@@ -1037,3 +1073,32 @@ def test_nexus_chat_maps_conversation_validation_errors_to_422(route_state):
         assert response.status_code == 422
         assert response.json()["detail"]["code"] == "INVALID_CONVERSATION_MESSAGE"
 
+
+
+
+def test_nexus_chat_does_not_call_provider_when_conversation_turn_is_leased(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Turn lease contention"},
+    ).json()
+    conversations.documents[item["conversation_id"]]["active_turn"] = {
+        "turn_id": "another-turn", "payload_hash": "a" * 64,
+        "lease_token": "worker-token",
+        "lease_expires_at": datetime.now(timezone.utc) + timedelta(minutes=5),
+    }
+    def unexpected_provider(*_args, **_kwargs):
+        raise AssertionError("provider must not be called while another turn owns the lease")
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", unexpected_provider)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat",
+        json={
+            "messages": [{"role": "user", "content": "Do not duplicate this generation"}],
+            "cloud_model_consent": True, "conversation_id": item["conversation_id"],
+            "message_id": "client-turn-1",
+        },
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "CONVERSATION_TURN_IN_PROGRESS"
+    assert conversations.documents[item["conversation_id"]]["active_turn"]["lease_token"] == "worker-token"
