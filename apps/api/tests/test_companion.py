@@ -677,7 +677,63 @@ def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
             headers=headers,
             json=request,
         )
-        assert replay.status_code == 401
+        assert replay.status_code == 409
+    finally:
+        registry.close()
+
+
+def test_companion_invalid_capability_does_not_consume_apply_challenge(tmp_path):
+    client, registry, _pairing, code, workspace_id, settings, original = _build_apply_client(tmp_path)
+    try:
+        headers = _paired_headers(client, code)
+        challenge = client.post(
+            f"/v1/workspaces/{workspace_id}/apply-challenge", headers=headers,
+        ).json()["challenge"]
+        replacement = "print('NEXUS')"
+        file_item = {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(original.encode("utf-8")).hexdigest(),
+            "result_sha256": hashlib.sha256(replacement.encode("utf-8")).hexdigest(),
+            "content": replacement,
+        }
+        request = {
+            "organization_id": "org-1",
+            "project_id": "project-1",
+            "proposal_id": "proposal-invalid-first",
+            "proposal_version": 1,
+            "companion_challenge": challenge,
+            "capability": "invalid-signature",
+            "files": [file_item],
+        }
+        rejected = client.post(
+            f"/v1/workspaces/{workspace_id}/apply-patch",
+            headers=headers,
+            json=request,
+        )
+        assert rejected.status_code == 403
+        assert registry.read_text(workspace_id, "main.py") == original
+
+        token, _, _ = issue_patch_apply_capability(
+            settings=settings,
+            principal_issuer="https://identity.odei.example",
+            principal_subject="owner-1",
+            organization_id="org-1",
+            project_id="project-1",
+            workspace_id=workspace_id,
+            proposal_id="proposal-invalid-first",
+            proposal_version=1,
+            files=[file_item],
+            challenge=challenge,
+        )
+        request["capability"] = token
+        accepted = client.post(
+            f"/v1/workspaces/{workspace_id}/apply-patch",
+            headers=headers,
+            json=request,
+        )
+        assert accepted.status_code == 200, accepted.text
+        assert registry.read_text(workspace_id, "main.py") == replacement
     finally:
         registry.close()
 
