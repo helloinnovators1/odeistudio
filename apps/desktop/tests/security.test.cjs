@@ -4,17 +4,17 @@ const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 const { isTrustedAppFrame, literalGitPath } = require("../security.cjs");
 
-const APP = "https://zurios.vercel.app/odeistudio?window=ide";
+const APP = "http://127.0.0.1:3002/?window=ide";
 
 test("trusts ODEI base route and nested routes", () => {
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio", APP), true);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio/nexus?tab=chat", APP), true);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/", APP), true);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/nexus?tab=chat", APP), true);
 });
 
 test("rejects same-origin sibling apps and path-prefix tricks", () => {
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/", APP), false);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/zurios", APP), false);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio-evil", APP), false);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/other-app", APP), false);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/nexus-evil", APP), false);
+  assert.equal(isTrustedAppFrame("http://localhost:3002/", APP), false);
 });
 
 test("local development is allowed only when it is the configured app origin", () => {
@@ -79,6 +79,37 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     assert.match(patched, /input: tarballStream/);
     assert.match(patched, /Promise\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("node-gyp native tar v8 support is detected without patching", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              new ShaSum((_, checksum) => checksum),
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                  cwd: tarExtractDir",
+    "                })",
+    "                await finished(source.resume())",
+    "              }",
+    "            )"
+  ].join("\\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
