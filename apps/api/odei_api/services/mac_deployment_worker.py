@@ -113,7 +113,10 @@ class MacDeploymentWorker:
                         attempt_id=attempt_id, worker_id=self.worker_id,
                         lease_seconds=self.lease_seconds,
                     )
-                except MacDeploymentConflict:
+                except Exception:
+                    # Any heartbeat failure makes lease ownership uncertain.
+                    # Stop the in-flight provider/secret operation before
+                    # propagating the failure; do not leave it running unobserved.
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
                     raise
