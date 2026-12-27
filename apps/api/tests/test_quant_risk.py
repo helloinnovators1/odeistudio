@@ -126,6 +126,18 @@ def test_pretrade_risk_rejects_malformed_non_finite_and_boolean_inputs():
     assert bad_kill_switch.reasons == ("invalid_kill_switch_state",)
 
 
+def test_pretrade_risk_rejects_unhashable_side_and_extreme_numeric_values():
+    bad_side = evaluate_pretrade_risk(**_inputs(
+        order=PreTradeOrder(side=["buy"], quantity="2", limit_price="100"),
+    ))
+    extreme = evaluate_pretrade_risk(**_inputs(
+        order=PreTradeOrder(side="buy", quantity="1e999999", limit_price="100"),
+    ))
+    assert bad_side.approved is False
+    assert "invalid_order_side" in bad_side.reasons
+    assert "invalid_or_non_finite_risk_input" in extreme.reasons
+
+
 def test_pretrade_risk_rejects_inconsistent_portfolio_snapshot():
     decision = evaluate_pretrade_risk(**_inputs(
         portfolio=PortfolioSnapshot(
