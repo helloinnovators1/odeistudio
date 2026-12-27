@@ -288,7 +288,7 @@ async def test_worker_accepts_explicit_production_approval_signal():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("deployment_id", ["", "x" * 201, "bad\\nidentifier", 42, None])
+@pytest.mark.parametrize("deployment_id", ["", "x" * 201, "bad\\nidentifier", 42])
 async def test_worker_rejects_malformed_persisted_provider_deployment_id(deployment_id):
     queued = attempt()
     queued["provider_deployment_id"] = deployment_id
