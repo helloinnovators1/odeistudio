@@ -169,4 +169,29 @@ $GLOBALS['odei_test_site_name'] = 'ODEI Test Site';
 $GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php', 'other/other.php' );
 $GLOBALS['odei_test_multisite'] = false;
 
+// HPOS readiness accepts only the documented affirmative option values.
+$GLOBALS['odei_test_active_plugins'] = array( 'woocommerce/woocommerce.php' );
+$GLOBALS['odei_test_multisite'] = false;
+foreach ( array( true, 1, '1', 'yes' ) as $enabled_value ) {
+    $GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = $enabled_value;
+    $hpos_summary = ODEI_Site_Intelligence::get_woocommerce_readiness();
+    odei_assert( true === $hpos_summary['active'], 'WooCommerce is detected for an active plugin' );
+    odei_assert( true === $hpos_summary['hpos_configured'], 'supported affirmative HPOS option is recognized' );
+}
+foreach ( array( false, 0, '0', 'no', 'true', 'on', 'YES', array( 'yes' ) ) as $disabled_value ) {
+    $GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = $disabled_value;
+    $hpos_summary = ODEI_Site_Intelligence::get_woocommerce_readiness();
+    odei_assert( false === $hpos_summary['hpos_configured'], 'unknown or negative HPOS option is not treated as enabled' );
+}
+// Malformed multisite network activation metadata must not produce a false positive.
+$GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php' );
+$GLOBALS['odei_test_multisite'] = true;
+$GLOBALS['odei_test_site_options']['active_sitewide_plugins'] = 'invalid-option-shape';
+$malformed_network = ODEI_Site_Intelligence::get_woocommerce_readiness();
+odei_assert( false === $malformed_network['active'], 'malformed network activation metadata fails closed' );
+$GLOBALS['odei_test_site_options']['active_sitewide_plugins'] = array();
+$GLOBALS['odei_test_multisite'] = false;
+$GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php', 'other/other.php' );
+$GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = 'no';
+
 echo "ODEI WordPress connector smoke tests passed." . PHP_EOL;
