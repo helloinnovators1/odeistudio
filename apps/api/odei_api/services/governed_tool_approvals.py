@@ -7,7 +7,9 @@ restart/concurrency tests are integrated and reviewed.
 """
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -22,6 +24,7 @@ _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _APPROVAL_ID = re.compile(r"^[0-9a-f]{32}$")
+_DISPATCH_TOKEN = re.compile(r"^[0-9a-f]{64}$")
 _MAX_SUMMARY_CHARS = 1000
 
 
@@ -236,12 +239,13 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("dispatch lease must be between 30 and 900 seconds")
 
         now = datetime.now(timezone.utc)
+        dispatch_token = secrets.token_hex(32)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
-            return await self._approvals.find_one_and_update(
+            consumed = await self._approvals.find_one_and_update(
                 {
                     "_id": approval_id,
                     "organization_id": organization_id,
@@ -261,7 +265,7 @@ class MongoGovernedToolApprovalStore:
                 {
                     "$set": {
                         "status": "dispatching",
-                        "dispatch_token": uuid4().hex,
+                        "dispatch_token_sha256": hashlib.sha256(dispatch_token.encode("ascii")).hexdigest(),
                         "consumed_at": now,
                         "dispatch_lease_expires_at": now + timedelta(
                             seconds=dispatch_lease_seconds
@@ -272,6 +276,9 @@ class MongoGovernedToolApprovalStore:
                 return_document=ReturnDocument.AFTER,
                 session=session,
             )
+        if consumed is not None:
+            consumed["dispatch_token"] = dispatch_token
+        return consumed
 
     async def finish_dispatch(
         self, *, approval_id: str, organization_id: str, project_id: str,
@@ -293,7 +300,7 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("failure_code is invalid")
         if not isinstance(approval_id, str) or not _APPROVAL_ID.fullmatch(approval_id):
             return None
-        if not isinstance(dispatch_token, str) or not _APPROVAL_ID.fullmatch(dispatch_token):
+        if not isinstance(dispatch_token, str) or not _DISPATCH_TOKEN.fullmatch(dispatch_token):
             return None
 
         now = datetime.now(timezone.utc)
@@ -308,12 +315,13 @@ class MongoGovernedToolApprovalStore:
                     "organization_id": organization_id,
                     "project_id": project_id,
                     "status": "dispatching",
-                    "dispatch_token": dispatch_token,
+                    "dispatch_token_sha256": hashlib.sha256(dispatch_token.encode("ascii")).hexdigest(),
+                    "dispatch_lease_expires_at": {"$gt": now},
                 },
                 {
                     "$set": {
                         "status": status,
-                        "dispatch_token": None,
+                        "dispatch_token_sha256": None,
                         "finished_at": now,
                         "dispatch_lease_expires_at": None,
                         "result_summary": result_summary,
