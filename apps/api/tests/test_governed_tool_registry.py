@@ -14,10 +14,18 @@ from odei_api.services.governed_tool_registry import (
 
 def _registry(handler, *, audit=None, consume=None):
     events = []
+    consumed = set()
+
+    def consume_once(approval):
+        if approval.approval_id in consumed:
+            return False
+        consumed.add(approval.approval_id)
+        return True
+
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org-1", project_id="project-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
-        approval_consumer=consume or (lambda _: True),
+        approval_consumer=consume or consume_once,
         audit_sink=audit or events.append,
     )
     registry.register(ToolDefinition(
@@ -165,3 +173,27 @@ def test_canonical_tool_argument_digest_rejects_non_finite_values():
     registry, _ = _registry(lambda _: "ok")
     with pytest.raises(GovernedToolError, match="canonical JSON"):
         registry._digest({"value": float("nan")})
+
+
+
+def test_durable_consumer_is_authoritative_and_rejection_does_not_poison_local_state():
+    attempts = []
+    allowed = False
+
+    def consume(approval):
+        attempts.append(approval.approval_id)
+        return allowed
+
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok", consume=consume)
+    args = {"profile": "python"}
+    approval = _approval(args)
+    with pytest.raises(GovernedToolError, match="consumed or could not be verified"):
+        registry.execute("run_diagnostics", args, approval=approval)
+    assert calls == []
+
+    # A later durable decision can succeed; no process-local cache may veto it.
+    allowed = True
+    assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
+    assert calls == [args]
+    assert attempts == ["approval-1", "approval-1"]
