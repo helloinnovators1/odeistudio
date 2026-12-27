@@ -288,6 +288,10 @@ class MongoMacDeploymentStore:
             "worker_id": worker_id,
         })
         lease_expires_at = ownership.get("lease_expires_at") if ownership else None
+        # PyMongo decodes BSON datetimes as naive UTC by default. Normalize
+        # that representation before comparing with the aware UTC clock.
+        if isinstance(lease_expires_at, datetime) and lease_expires_at.tzinfo is None:
+            lease_expires_at = lease_expires_at.replace(tzinfo=timezone.utc)
         if (
             not isinstance(lease_expires_at, datetime)
             or lease_expires_at <= now
