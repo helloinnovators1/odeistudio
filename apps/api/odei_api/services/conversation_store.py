@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -110,6 +110,82 @@ class MongoConversationStore:
                 "owner_subject": owner_subject,
             }, session=session)
         return result.deleted_count == 1
+
+    async def claim_turn_lease(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, conversation_id: str,
+        turn_id: str, payload_hash: str, lease_seconds: int = 120,
+    ) -> dict | None:
+        """Atomically claim a conversation turn; expired leases may be recovered.
+
+        A live lease is never stolen. The caller must treat a missing result as
+        another worker owning the turn and must not invoke the model provider.
+        """
+        if not isinstance(turn_id, str) or not _MESSAGE_ID.fullmatch(turn_id):
+            raise ConversationStoreError("Conversation turn ID is invalid")
+        if not isinstance(payload_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", payload_hash):
+            raise ConversationStoreError("Conversation turn payload hash is invalid")
+        if not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
+            raise ConversationStoreError("Conversation turn lease duration is invalid")
+        now = datetime.now(timezone.utc)
+        lease_token = uuid4().hex
+        lease = {
+            "turn_id": turn_id, "payload_hash": payload_hash,
+            "lease_token": lease_token,
+            "lease_expires_at": now + timedelta(seconds=lease_seconds),
+            "started_at": now,
+        }
+        scope = {
+            "conversation_id": conversation_id,
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+        }
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            claimed = await self._collection.find_one_and_update(
+                {
+                    **scope,
+                    "$or": [
+                        {"active_turn": {"$exists": False}},
+                        {"active_turn.lease_expires_at": {"$lte": now}},
+                    ],
+                },
+                {"$set": {"active_turn": lease}},
+                return_document=ReturnDocument.AFTER, session=session,
+            )
+        if claimed is not None:
+            return {"lease_token": lease_token, "lease_expires_at": lease["lease_expires_at"]}
+        current = await self._collection.find_one(scope, {"_id": 0, "active_turn": 1})
+        active = current.get("active_turn") if current else None
+        if active and active.get("turn_id") == turn_id and active.get("payload_hash") != payload_hash:
+            raise ConversationStoreError("Conversation turn ID was reused with different content")
+        return None
+
+    async def release_turn_lease(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, conversation_id: str,
+        turn_id: str, lease_token: str,
+    ) -> bool:
+        """Release only the exact lease token held by this worker."""
+        scope = {
+            "conversation_id": conversation_id,
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "active_turn.turn_id": turn_id,
+            "active_turn.lease_token": lease_token,
+        }
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            result = await self._collection.update_one(
+                scope, {"$unset": {"active_turn": ""}}, session=session,
+            )
+        return result.modified_count == 1
 
     async def append(
         self, *, organization_id: str, project_id: str,

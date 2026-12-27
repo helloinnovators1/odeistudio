@@ -85,6 +85,18 @@ class Collection:
             return type("DeleteResult", (), {"deleted_count": 0})()
         del self.documents[key]
         return type("DeleteResult", (), {"deleted_count": 1})()
+    async def update_one(self, query, update, **_kwargs):
+        row = self.documents.get(query["conversation_id"])
+        if row is None or any(row.get(field) != query[field] for field in ("organization_id", "project_id", "owner_issuer", "owner_subject")):
+            return type("UpdateResult", (), {"modified_count": 0})()
+        for key, value in query.items():
+            if key.startswith("active_turn.") and row.get("active_turn", {}).get(key.split(".", 1)[1]) != value:
+                return type("UpdateResult", (), {"modified_count": 0})()
+        if "$unset" in update:
+            row.pop("active_turn", None)
+            return type("UpdateResult", (), {"modified_count": 1})()
+        return type("UpdateResult", (), {"modified_count": 0})()
+
     async def find_one_and_update(self, query, update, return_document=None, **_kwargs):
         row = self.documents.get(query["conversation_id"])
         if row is None:
@@ -94,6 +106,14 @@ class Collection:
                 return None
         if "version" in query and row["version"] != query["version"]:
             return None
+        if "$or" in query:
+            now = query["$or"][1]["active_turn.lease_expires_at"]["$lte"]
+            active = row.get("active_turn")
+            if active is not None and active.get("lease_expires_at") > now:
+                return None
+        if "$set" in update and "active_turn" in update["$set"]:
+            row["active_turn"] = deepcopy(update["$set"]["active_turn"])
+            return deepcopy(row)
         if "messages.message_id" in query and any(
             item.get("message_id") == query["messages.message_id"].get("$ne")
             for item in row.get("messages", [])
@@ -252,6 +272,73 @@ async def test_conversation_store_redacts_secret_like_titles_and_messages():
     )
     assert "super_secret_token_12345" not in saved["title"]
     assert "super_secret_token_12345" not in saved["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_is_exclusive_and_releasable_by_exact_token():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Lease",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-001", "payload_hash": "a" * 64,
+    }
+    first = await store.claim_turn_lease(**common)
+    assert first and first["lease_token"]
+    assert await store.claim_turn_lease(**common) is None
+    release_scope = {key: common[key] for key in (
+        "organization_id", "project_id", "owner_issuer", "owner_subject", "conversation_id", "turn_id"
+    )}
+    assert await store.release_turn_lease(**release_scope, lease_token="not-the-owner-token") is False
+    assert await store.release_turn_lease(**release_scope, lease_token=first["lease_token"]) is True
+    second = await store.claim_turn_lease(**common)
+    assert second and second["lease_token"] != first["lease_token"]
+
+
+@pytest.mark.asyncio
+async def test_expired_turn_lease_can_be_reclaimed():
+    from datetime import timedelta
+
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Expired lease",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-003", "payload_hash": "d" * 64,
+    }
+    first = await store.claim_turn_lease(**common)
+    collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"] -= timedelta(minutes=5)
+    recovered = await store.claim_turn_lease(**common)
+    assert recovered and recovered["lease_token"] != first["lease_token"]
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_rejects_reused_turn_id_with_different_payload():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Lease conflict",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-002", "payload_hash": "b" * 64,
+    }
+    await store.claim_turn_lease(**common)
+    with pytest.raises(ValueError, match="reused"):
+        await store.claim_turn_lease(**{**common, "payload_hash": "c" * 64})
 
 
 @pytest.mark.asyncio
