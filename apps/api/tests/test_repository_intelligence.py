@@ -175,6 +175,7 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     [float("nan"), 0.0],
     [float("inf"), 0.0],
     [1_000_001.0, 0.0],
+    [10**1000, 0.0],
 ])
 async def test_semantic_search_rejects_invalid_query_vector_coordinates(query_embedding):
     store = MongoRepositoryIndexStore(Database({}))
