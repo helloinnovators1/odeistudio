@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
+from odei_api.services.nexus_tasks import _maintain_nexus_turn_lease
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
@@ -1143,3 +1145,57 @@ def test_stream_startup_audit_failure_releases_turn_lease(route_state, monkeypat
     )
     assert response.status_code == 503
     assert "active_turn" not in conversations.documents[item["conversation_id"]]
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_heartbeat_retries_transient_store_failure(monkeypatch):
+    stop = asyncio.Event()
+    calls = []
+
+    class FlakyStore:
+        async def renew_turn_lease(self, **_kwargs):
+            calls.append("renew")
+            if len(calls) == 1:
+                raise OSError("temporary database outage")
+            stop.set()
+            return True
+
+    async def immediate_timeout(awaitable, *, timeout):
+        if hasattr(awaitable, "close"):
+            awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", immediate_timeout)
+    await _maintain_nexus_turn_lease(
+        FlakyStore(), "turn-1", "lease-token",
+        "org-1", "project-1",
+        SimpleNamespace(issuer="https://identity.example/", subject="user-1"),
+        "conversation-1", stop,
+    )
+
+    assert calls == ["renew", "renew"]
+
+
+@pytest.mark.asyncio
+async def test_turn_lease_heartbeat_reports_confirmed_ownership_loss(monkeypatch):
+    stop = asyncio.Event()
+    lease_lost = asyncio.Event()
+
+    class LostLeaseStore:
+        async def renew_turn_lease(self, **_kwargs):
+            return False
+
+    async def immediate_timeout(awaitable, *, timeout):
+        if hasattr(awaitable, "close"):
+            awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", immediate_timeout)
+    await _maintain_nexus_turn_lease(
+        LostLeaseStore(), "turn-1", "stale-token",
+        "org-1", "project-1",
+        SimpleNamespace(issuer="https://identity.example/", subject="user-1"),
+        "conversation-1", stop, lease_lost=lease_lost,
+    )
+
+    assert lease_lost.is_set()
