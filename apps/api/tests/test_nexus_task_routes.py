@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from odei_api.main import app
@@ -1102,3 +1103,31 @@ def test_nexus_chat_does_not_call_provider_when_conversation_turn_is_leased(rout
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "CONVERSATION_TURN_IN_PROGRESS"
     assert conversations.documents[item["conversation_id"]]["active_turn"]["lease_token"] == "worker-token"
+
+
+
+def test_stream_startup_audit_failure_releases_turn_lease(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Stream audit failure"},
+    ).json()
+
+    async def fail_start_audit(*_args, **_kwargs):
+        raise HTTPException(status_code=503, detail="audit unavailable")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks._append_nexus_chat_audit",
+        fail_start_audit,
+    )
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Test startup audit failure"}],
+            "cloud_model_consent": True, "conversation_id": item["conversation_id"],
+            "message_id": "stream-audit-turn-1",
+        },
+    )
+    assert response.status_code == 503
+    assert "active_turn" not in conversations.documents[item["conversation_id"]]
