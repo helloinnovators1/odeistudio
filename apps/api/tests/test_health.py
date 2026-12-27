@@ -314,3 +314,26 @@ def test_organization_membership_fails_closed_when_audit_append_fails() -> None:
         app.state.audit_event_store = previous_audit
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "AUDIT_STORE_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    "topology",
+    [
+        {"setName": True},
+        {"setName": 1},
+        {"setName": []},
+        {"setName": {}},
+        {"setName": ""},
+        {"setName": "   "},
+        {"msg": "isdbgrid "},
+        [],
+        "replica-set",
+    ],
+)
+def test_readiness_rejects_malformed_mongodb_topology_metadata(topology):
+    response = _readiness_with_client(FakeMongoClient(topology))
+    assert response.status_code == 503
+    assert response.json()["detail"] == {
+        "status": "not_ready",
+        "checks": {"mongodb": "ok", "transactions": "unsupported"},
+    }
