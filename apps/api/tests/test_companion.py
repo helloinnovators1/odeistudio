@@ -11,7 +11,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
-from odei_api.companion import ApplyChallengeManager, ApplyPatchRequest, PairingManager, create_companion_app
+from odei_api.companion import (
+    ApplyChallengeManager,
+    ApplyPatchRequest,
+    PairingManager,
+    create_companion_app,
+)
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
@@ -1495,12 +1500,20 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
 
 
 
-def _apply_request_file(path="src/main.py", operation="update", base=None, result=None, content="updated"):
+def _apply_request_file(
+    path="src/main.py", operation="update", base=None, result=None, content="updated",
+):
     return {
         "path": path,
         "operation": operation,
-        "base_sha256": "a" * 64 if base is None and operation in {"update", "delete"} else base,
-        "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest() if result is None and operation in {"create", "update"} else result,
+        "base_sha256": (
+            "a" * 64 if base is None and operation in {"update", "delete"} else base
+        ),
+        "result_sha256": (
+            hashlib.sha256(content.encode("utf-8")).hexdigest()
+            if result is None and operation in {"create", "update"}
+            else result
+        ),
         "content": content,
     }
 
@@ -1517,7 +1530,10 @@ def _valid_apply_request(file):
     )
 
 
-@pytest.mark.parametrize("path", ["../.env", ".env", "src\\\\..\\\\secret.txt", "/etc/passwd", "src/.ssh/id_ed25519"])
+@pytest.mark.parametrize(
+    "path",
+    ["../.env", ".env", "src\\\\..\\\\secret.txt", "/etc/passwd", "src/.ssh/id_ed25519"],
+)
 def test_apply_patch_request_rejects_traversal_absolute_and_sensitive_paths(path):
     with pytest.raises(ValidationError):
         _valid_apply_request(_apply_request_file(path=path))
