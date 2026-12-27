@@ -48,7 +48,7 @@ def _approval(arguments, **overrides):
             json.dumps(arguments, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest(),
         "expires_at": time.time() + 30,
-        "approval_id": "approval-1",
+        "approval_id": "a" * 32,
     }
     values.update(overrides)
     return ToolApproval(**values)
@@ -196,7 +196,7 @@ def test_durable_consumer_is_authoritative_and_rejection_does_not_poison_local_s
     allowed = True
     assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
     assert calls == [args]
-    assert attempts == ["approval-1", "approval-1"]
+    assert attempts == ["a" * 32, "a" * 32]
 
 
 def test_stateless_runtime_exposes_and_dispatches_only_non_approval_tools():
@@ -256,3 +256,23 @@ def test_durable_approval_consumer_requires_exact_boolean_true(consumer_result):
         registry.execute("run_diagnostics", args, approval=_approval(args))
     assert calls == []
     assert events == []
+
+@pytest.mark.parametrize("expires_at", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_approval_expiration_is_rejected_before_consumption(expires_at):
+    attempts = []
+    registry, _ = _registry(lambda _: "must not execute", consume=lambda _: attempts.append(True) or True)
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval does not match"):
+        registry.execute("run_diagnostics", args, approval=_approval(args, expires_at=expires_at))
+    assert attempts == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "approval-1", "a" * 31, "g" * 32, None])
+def test_malformed_approval_identifier_is_rejected_before_consumption(approval_id):
+    attempts = []
+    registry, _ = _registry(lambda _: "must not execute", consume=lambda _: attempts.append(True) or True)
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval does not match"):
+        registry.execute("run_diagnostics", args, approval=_approval(args, approval_id=approval_id))
+    assert attempts == []
+
