@@ -399,8 +399,9 @@ def test_governed_tool_authorization_failure_stops_agent_run(tmp_path):
             governed_registry=governed, event_sink=lifecycle.append,
         )
 
-    # The runtime must not ask the model to continue after an authorization
-    # boundary failure or expose a potentially ambiguous tool result.
+    # Approval-gated tools are not advertised by the stateless runtime, and
+    # a forged/unexpected model call is rejected again at dispatch.
+    assert client.responses.calls[0]["tools"] == []
     assert len(client.responses.calls) == 1
     assert lifecycle[-1]["event"] == "agent.tool.failed"
     assert lifecycle[-1]["error_type"] == "GovernedToolError"

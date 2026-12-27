@@ -167,6 +167,10 @@ class GovernedToolRegistry:
         _validate_schema(definition.schema)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
+        if type(definition.approval_required) is not bool:
+            raise ValueError("tool approval_required must be boolean")
+        if definition.capability == "execution.run" and not definition.approval_required:
+            raise ValueError("execution.run tools must require explicit approval")
         try:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
@@ -184,6 +188,31 @@ class GovernedToolRegistry:
             }
             for item in self._tools.values()
         ]
+
+    def read_only_schemas(self) -> list[dict[str, Any]]:
+        """Expose only tools that cannot perform approval-gated side effects."""
+        return [
+            {
+                "type": "function",
+                "name": item.name,
+                "description": item.description,
+                "strict": True,
+                "parameters": dict(item.schema),
+            }
+            for item in self._tools.values()
+            if not item.approval_required
+        ]
+
+    def execute_read_only(self, name: str, arguments: dict[str, Any]) -> str:
+        """Dispatch only definitions explicitly registered without approval."""
+        definition = self._tools.get(name)
+        if definition is None:
+            raise GovernedToolError("tool is not registered")
+        if definition.approval_required:
+            raise GovernedToolError(
+                "approval-gated tools are disabled in the stateless agent runtime"
+            )
+        return self.execute(name, arguments)
 
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
@@ -222,12 +251,20 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            if (
+                actual != expected
+                or type(approval.expires_at) is not float
+                or not math.isfinite(approval.expires_at)
+                or approval.expires_at <= time.time()
+                or not isinstance(approval.approval_id, str)
+                or not re.fullmatch(r"[0-9a-f]{32}", approval.approval_id)
+            ):
                 raise GovernedToolError("approval does not match this action or has expired")
             # This callback must atomically consume the approval in durable storage.
             # A local cache is unsafe across workers/restarts and can poison retries
             # when the durable consumer rejects a transient or already-used token.
-            if not self._approval_consumer(approval):
+            consumed = self._approval_consumer(approval)
+            if consumed is not True:
                 raise GovernedToolError("approval has already been consumed or could not be verified")
 
         event = {

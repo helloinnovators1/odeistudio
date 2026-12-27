@@ -48,7 +48,7 @@ def _approval(arguments, **overrides):
             json.dumps(arguments, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest(),
         "expires_at": time.time() + 30,
-        "approval_id": "approval-1",
+        "approval_id": "a" * 32,
     }
     values.update(overrides)
     return ToolApproval(**values)
@@ -196,4 +196,86 @@ def test_durable_consumer_is_authoritative_and_rejection_does_not_poison_local_s
     allowed = True
     assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
     assert calls == [args]
-    assert attempts == ["approval-1", "approval-1"]
+    assert attempts == ["a" * 32, "a" * 32]
+
+
+def test_stateless_runtime_exposes_and_dispatches_only_non_approval_tools():
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    read_schema = {
+        "type": "object",
+        "properties": {"path": {"type": "string"}},
+        "required": ["path"],
+        "additionalProperties": False,
+    }
+    registry.register(ToolDefinition(
+        name="read_project", capability="workspace.read",
+        schema=read_schema, handler=lambda args: calls.append(args) or "read",
+        approval_required=False,
+    ))
+
+    exposed = registry.read_only_schemas()
+    assert [item["name"] for item in exposed] == ["read_project"]
+    assert registry.execute_read_only("read_project", {"path": "README.md"}) == "read"
+    with pytest.raises(GovernedToolError, match="disabled in the stateless agent runtime"):
+        registry.execute_read_only("run_diagnostics", {"profile": "python"})
+    assert calls == [{"path": "README.md"}]
+
+
+def test_execution_tools_cannot_bypass_approval_or_use_non_boolean_policy():
+    registry, _ = _registry(lambda _: "should not run")
+    schema = {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="must require explicit approval"):
+        registry.register(ToolDefinition(
+            name="unsafe_execution", capability="execution.run",
+            schema=schema, handler=lambda _: "unsafe",
+            approval_required=False,
+        ))
+    with pytest.raises(ValueError, match="must be boolean"):
+        registry.register(ToolDefinition(
+            name="invalid_policy", capability="workspace.read",
+            schema=schema, handler=lambda _: "unsafe",
+            approval_required=0,
+        ))
+
+
+@pytest.mark.parametrize("consumer_result", [False, None, 1, "consumed", [], {}])
+def test_durable_approval_consumer_requires_exact_boolean_true(consumer_result):
+    calls = []
+    registry, events = _registry(
+        lambda args: calls.append(args) or "should not execute",
+        consume=lambda _approval: consumer_result,
+    )
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="consumed or could not be verified"):
+        registry.execute("run_diagnostics", args, approval=_approval(args))
+    assert calls == []
+    assert events == []
+
+@pytest.mark.parametrize("expires_at", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_approval_expiration_is_rejected_before_consumption(expires_at):
+    attempts = []
+    registry, _ = _registry(
+        lambda _: "must not execute",
+        consume=lambda _: attempts.append(True) or True,
+    )
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval does not match"):
+        registry.execute("run_diagnostics", args, approval=_approval(args, expires_at=expires_at))
+    assert attempts == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "approval-1", "a" * 31, "g" * 32, None])
+def test_malformed_approval_identifier_is_rejected_before_consumption(approval_id):
+    attempts = []
+    registry, _ = _registry(lambda _: "must not execute", consume=lambda _: attempts.append(True) or True)
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval does not match"):
+        registry.execute("run_diagnostics", args, approval=_approval(args, approval_id=approval_id))
+    assert attempts == []
+
