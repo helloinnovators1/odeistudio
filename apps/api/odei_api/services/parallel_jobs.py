@@ -339,7 +339,10 @@ class MongoParallelJobStore:
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
+                {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
+                 "worker_id": worker_id, "lease_token": lease_token,
+                 "version": expected_version, "status": "leased",
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"checkpoint": safe, "checkpoint_sha256": digest, "updated_at": now},
                  "$inc": {"version": 1}},
                 return_document=ReturnDocument.AFTER, session=session,
@@ -456,7 +459,10 @@ class MongoParallelJobStore:
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
+                {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
+                 "worker_id": worker_id, "lease_token": lease_token,
+                 "version": expected_version, "status": "leased",
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"status": outcome, "worker_id": None, "lease_token": None,
                           "lease_expires_at": None, "updated_at": now},
                  "$inc": {"version": 1}},
