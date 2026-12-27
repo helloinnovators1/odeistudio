@@ -137,6 +137,27 @@ async def test_parallel_jobs_claim_checkpoint_and_resume_with_lease():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 2**80])
+def test_checkpoint_rejects_nonfinite_and_out_of_range_numbers(value):
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="non-finite|integer"):
+        _checkpoint({"value": value})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_nonfinite_numbers(value):
+    store = MongoParallelJobStore(
+        Collection(), Collection(), Collection(), FakeClient(), FakeProjects()
+    )
+    with pytest.raises(ValueError, match="finite canonical JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="nonfinite-payload",
+            jobs=[{"job_id": "job", "payload": {"value": value}}],
+        )
+
+
 async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
@@ -611,6 +632,67 @@ async def test_group_cancellation_makes_dependency_blocked_jobs_claimable_for_cl
     )
 
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["checkpoint", "finish", "heartbeat", "retry"])
+async def test_lease_expiry_between_read_and_write_fences_mutation(operation):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id=f"expiry-race-{operation}",
+        jobs=[{"job_id": f"job-{operation}"}],
+    )
+    claimed = await store.claim_next(worker_id="worker-a")
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+
+    def expire_lease():
+        row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+    with pytest.raises(ParallelJobConflict, match="expired|changed|missing"):
+        if operation == "heartbeat":
+            original_update = jobs.update_one
+            async def expire_before_update(query, update, **kwargs):
+                expire_lease()
+                return await original_update(query, update, **kwargs)
+            jobs.update_one = expire_before_update
+            await store.heartbeat(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token)
+        else:
+            original_update = jobs.find_one_and_update
+            async def expire_before_atomic_update(query, update, **kwargs):
+                expire_lease()
+                return await original_update(query, update, **kwargs)
+            jobs.find_one_and_update = expire_before_atomic_update
+            if operation == "checkpoint":
+                await store.checkpoint(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version, checkpoint={"step": 1})
+            elif operation == "retry":
+                await store.retry(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version)
+            else:
+                await store.finish(organization_id="org", job_id=claimed.id, worker_id="worker-a", lease_token=claimed.lease_token, expected_version=claimed.version, outcome="completed")
+    assert row["status"] == "leased"
+    assert row["version"] == claimed.version
+    assert row.get("checkpoint") is None
+    assert not any(event.get("event") in {"job.checkpointed", "job.completed", "job.retry_scheduled"} for event in events.rows.values())
+
+
+@pytest.mark.asyncio
+async def test_expired_worker_cannot_read_cancellation_state_before_reclaim():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="expired-cancel",
+        jobs=[{"job_id": "expired-job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker-a")
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+    with pytest.raises(ParallelJobConflict, match="expired"):
+        await store.cancellation_requested(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+
+
 @pytest.mark.asyncio
 async def test_project_deletion_drains_completed_job_without_unblocking_dependents():
     jobs, groups, events = Collection(), Collection(), Collection()
@@ -647,3 +729,27 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+@pytest.mark.parametrize("lease_seconds", [True, 4, 601, 5.5, "30", None])
+@pytest.mark.asyncio
+async def test_parallel_job_claim_rejects_non_integer_or_out_of_range_lease(lease_seconds):
+    store = MongoParallelJobStore(None, None, None)
+    with pytest.raises(ValueError, match="integer between 5 and 600"):
+        await store.claim_next(worker_id="worker-a", lease_seconds=lease_seconds)
+
+
+@pytest.mark.parametrize("lease_seconds", [True, 4, 601, 5.5, "30", None])
+@pytest.mark.asyncio
+async def test_parallel_job_heartbeat_rejects_non_integer_or_out_of_range_lease(
+    lease_seconds,
+):
+    store = MongoParallelJobStore(None, None, None)
+    with pytest.raises(ValueError, match="integer between 5 and 600"):
+        await store.heartbeat(
+            organization_id="org-a",
+            job_id="job-a",
+            worker_id="worker-a",
+            lease_token="a" * 32,
+            lease_seconds=lease_seconds,
+        )

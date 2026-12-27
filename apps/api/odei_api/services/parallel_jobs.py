@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -73,12 +74,19 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
                 raise ValueError("checkpoint array exceeds the item limit")
             for nested in item:
                 validate(nested, depth=depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("checkpoint contains a non-finite number")
+        elif isinstance(item, int) and not isinstance(item, bool) and not -(2**63) <= item < 2**63:
+            raise ValueError("checkpoint integer exceeds the supported range")
         elif item is not None and not isinstance(item, (str, int, float, bool)):
             raise ValueError("checkpoint contains a non-JSON value")
     validate(value)
     try:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        encoded = json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode()
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ValueError("checkpoint must contain canonical JSON values") from exc
     if len(encoded) > _MAX_CHECKPOINT_BYTES:
         raise ValueError("checkpoint exceeds the size limit")
@@ -125,7 +133,13 @@ class MongoParallelJobStore:
             payload = item.get("payload", {})
             if not isinstance(payload, dict):
                 raise TypeError("job payload must be an object")
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            try:
+                encoded = json.dumps(
+                    payload, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                ).encode()
+            except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+                raise ValueError("job payload must contain finite canonical JSON values") from exc
             if len(encoded) > 32_768:
                 raise ValueError("job payload exceeds the size limit")
             dependencies = item.get("depends_on", [])
@@ -196,8 +210,8 @@ class MongoParallelJobStore:
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> ParallelJob | None:
         worker_id = _identifier(worker_id, "worker_id")
-        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
-            raise ValueError("lease_seconds must be between 5 and 600")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be an integer between 5 and 600")
         now = datetime.now(timezone.utc)
         # Expired leases are requeued or terminally failed before a fresh claim.
         expired = await self._jobs.find({
@@ -290,8 +304,8 @@ class MongoParallelJobStore:
         self, *, organization_id: str, job_id: str, worker_id: str,
         lease_token: str, lease_seconds: int = 60,
     ) -> None:
-        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
-            raise ValueError("lease_seconds must be between 5 and 600")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be an integer between 5 and 600")
         now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
@@ -339,7 +353,10 @@ class MongoParallelJobStore:
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
+                {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
+                 "worker_id": worker_id, "lease_token": lease_token,
+                 "version": expected_version, "status": "leased",
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"checkpoint": safe, "checkpoint_sha256": digest, "updated_at": now},
                  "$inc": {"version": 1}},
                 return_document=ReturnDocument.AFTER, session=session,
@@ -456,7 +473,10 @@ class MongoParallelJobStore:
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
+                {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
+                 "worker_id": worker_id, "lease_token": lease_token,
+                 "version": expected_version, "status": "leased",
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"status": outcome, "worker_id": None, "lease_token": None,
                           "lease_expires_at": None, "updated_at": now},
                  "$inc": {"version": 1}},
@@ -512,12 +532,16 @@ class MongoParallelJobStore:
     async def cancellation_requested(
         self, *, organization_id: str, job_id: str, worker_id: str, lease_token: str,
     ) -> bool:
+        # A worker whose lease has expired must stop, even if another worker
+        # has not yet reclaimed the job and replaced its lease token.
+        now = datetime.now(timezone.utc)
         row = await self._jobs.find_one({
             "organization_id": organization_id, "job_id": job_id,
-            "worker_id": worker_id, "lease_token": lease_token, "status": "leased",
+            "worker_id": worker_id, "lease_token": lease_token,
+            "status": "leased", "lease_expires_at": {"$gt": now},
         })
         if row is None:
-            raise ParallelJobConflict("worker no longer owns this job lease")
+            raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
         return bool(row.get("cancel_requested", False))
 
     async def get(self, *, organization_id: str, project_id: str, job_id: str) -> ParallelJob | None:
