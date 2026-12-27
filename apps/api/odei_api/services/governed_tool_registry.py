@@ -256,7 +256,8 @@ class GovernedToolRegistry:
             # This callback must atomically consume the approval in durable storage.
             # A local cache is unsafe across workers/restarts and can poison retries
             # when the durable consumer rejects a transient or already-used token.
-            if not self._approval_consumer(approval):
+            consumed = self._approval_consumer(approval)
+            if consumed is not True:
                 raise GovernedToolError("approval has already been consumed or could not be verified")
 
         event = {
