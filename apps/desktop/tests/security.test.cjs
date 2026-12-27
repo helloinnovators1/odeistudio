@@ -105,7 +105,7 @@ test("node-gyp native tar v8 support is detected without patching", () => {
     "                await finished(source.resume())",
     "              }",
     "            )"
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), false);
