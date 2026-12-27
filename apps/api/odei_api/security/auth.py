@@ -212,7 +212,7 @@ async def require_organization_membership(
 ) -> dict[str, Any]:
     """Resolve membership from server-side storage; never trust client role claims."""
     if not isinstance(principal, Principal):
-        raise ValueError("principal must be a verified Principal")
+        raise TypeError("principal must be a verified Principal")
     issuer_parts = urlsplit(principal.issuer) if isinstance(principal.issuer, str) else None
     if (
         not isinstance(principal.subject, str)
