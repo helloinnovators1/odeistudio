@@ -45,22 +45,25 @@ def _validated_symbol_query(name: str) -> str:
 
 
 def _validated_embedding_vector(value: Any, *, field: str) -> list[float]:
-    """Require a bounded vector of finite, non-Boolean numeric values."""
-    if (
-        not isinstance(value, list)
-        or not value
-        or len(value) > 8_192
-        or any(
-            isinstance(item, bool)
-            or not isinstance(item, (int, float))
-            or not math.isfinite(item)
-            for item in value
-        )
-    ):
+    """Require a bounded vector of finite, representable, non-Boolean numbers."""
+    if not isinstance(value, list):
+        raise TypeError(f"{field} must be a list of numeric values")
+    if not value or len(value) > 8_192:
         raise ValueError(f"{field} must contain 1 to 8192 finite numeric values")
-    if not any(item != 0 for item in value):
+    normalized: list[float] = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            raise TypeError(f"{field} must contain numeric values")
+        try:
+            number = float(item)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError(f"{field} must contain representable finite numeric values") from exc
+        if not math.isfinite(number):
+            raise ValueError(f"{field} must contain representable finite numeric values")
+        normalized.append(number)
+    if not any(item != 0.0 for item in normalized):
         raise ValueError(f"{field} must not be a zero vector")
-    return value
+    return normalized
 
 def _cosine_similarity(left: list[float], right: list[float]) -> float:
     """Compute cosine similarity without overflowing on finite large values."""
