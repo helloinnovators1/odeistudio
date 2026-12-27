@@ -15,7 +15,7 @@ from odei_api.services.secret_redaction import redact_secrets
 
 _INCIDENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
-_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\\.md$")
+_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
 
 
