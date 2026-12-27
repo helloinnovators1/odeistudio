@@ -9,9 +9,9 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
-from odei_api.companion import ApplyChallengeManager, PairingManager, create_companion_app
+from odei_api.companion import ApplyChallengeManager, ApplyPatchRequest, PairingManager, create_companion_app
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
@@ -1492,3 +1492,68 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+
+def _apply_request_file(path="src/main.py", operation="update", base=None, result=None, content="updated"):
+    return {
+        "path": path,
+        "operation": operation,
+        "base_sha256": "a" * 64 if base is None and operation in {"update", "delete"} else base,
+        "result_sha256": "b" * 64 if result is None and operation in {"create", "update"} else result,
+        "content": content,
+    }
+
+
+def _valid_apply_request(file):
+    return ApplyPatchRequest(
+        organization_id="org-1",
+        project_id="project-1",
+        proposal_id="proposal-1",
+        proposal_version=1,
+        companion_challenge="C" * 43,
+        capability="signed-capability",
+        files=[file],
+    )
+
+
+@pytest.mark.parametrize("path", ["../.env", ".env", "src\\\\..\\\\secret.txt", "/etc/passwd", "src/.ssh/id_ed25519"])
+def test_apply_patch_request_rejects_traversal_absolute_and_sensitive_paths(path):
+    with pytest.raises(ValidationError):
+        _valid_apply_request(_apply_request_file(path=path))
+
+
+def test_apply_patch_request_requires_operation_hash_and_content_consistency():
+    valid_update = _apply_request_file()
+    assert _valid_apply_request(valid_update).files[0].operation == "update"
+
+    with pytest.raises(ValidationError):
+        _valid_apply_request({
+            "path": "new.py", "operation": "create",
+            "base_sha256": "a" * 64, "result_sha256": "b" * 64, "content": "new",
+        })
+    with pytest.raises(ValidationError):
+        _valid_apply_request({
+            "path": "main.py", "operation": "update",
+            "base_sha256": "a" * 64, "result_sha256": None, "content": "new",
+        })
+    with pytest.raises(ValidationError):
+        _valid_apply_request({
+            "path": "main.py", "operation": "delete",
+            "base_sha256": "a" * 64, "result_sha256": None, "content": "unexpected",
+        })
+
+
+def test_apply_patch_request_rejects_nul_and_per_file_oversize_content():
+    with pytest.raises(ValidationError):
+        _valid_apply_request(_apply_request_file(content="bad\\x00content"))
+    with pytest.raises(ValidationError):
+        _valid_apply_request(_apply_request_file(content="x" * 1_000_001))
+
+
+def test_apply_patch_request_accepts_exact_delete_contract():
+    request = _valid_apply_request({
+        "path": "old.py", "operation": "delete",
+        "base_sha256": "a" * 64, "result_sha256": None, "content": None,
+    })
+    assert request.files[0].operation == "delete"
