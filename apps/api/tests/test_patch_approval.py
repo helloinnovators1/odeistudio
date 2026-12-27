@@ -9,10 +9,12 @@ from pydantic import SecretStr
 from odei_api.config import Settings
 from odei_api.services.patch_approval import (
     CapabilityReplayCache,
+    DurableCapabilityReplayStore,
     InvalidPatchCapability,
     PatchApprovalError,
     PatchApprovalNotConfigured,
     PatchCapabilityReplay,
+    PatchReplayStoreUnavailable,
     canonical_patch_digest,
     issue_patch_apply_capability,
     validate_patch_approval_public_keys,
@@ -229,3 +231,42 @@ def test_capability_digest_rejects_file_directory_path_collisions(paths):
             proposal_version=1,
             files=items,
         )
+
+
+def test_durable_replay_store_survives_recreation_and_is_atomic(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    database = tmp_path / "state" / "capability-replays.sqlite3"
+    first = DurableCapabilityReplayStore(database, clock=lambda: 1_000)
+    assert first.consume("capability-one", 1_100) is True
+
+    restarted = DurableCapabilityReplayStore(database, clock=lambda: 1_000)
+    assert restarted.consume("capability-one", 1_100) is False
+
+    competing = [
+        DurableCapabilityReplayStore(database, clock=lambda: 1_000)
+        for _ in range(8)
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            lambda store: store.consume("capability-race", 1_100), competing
+        ))
+    assert results.count(True) == 1
+    assert results.count(False) == 7
+
+
+def test_durable_replay_store_rejects_invalid_identifiers_and_expiry(tmp_path):
+    store = DurableCapabilityReplayStore(
+        tmp_path / "capability-replays.sqlite3", clock=lambda: 1_000
+    )
+    assert store.consume("", 1_100) is False
+    assert store.consume("invalid id", 1_100) is False
+    assert store.consume("valid-id", True) is False
+    assert store.consume("expired-id", 1_000) is False
+
+
+def test_durable_replay_store_fails_closed_when_database_is_unavailable(tmp_path):
+    blocked_path = tmp_path / "is-a-directory"
+    blocked_path.mkdir()
+    with pytest.raises(PatchReplayStoreUnavailable):
+        DurableCapabilityReplayStore(blocked_path)

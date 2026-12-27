@@ -566,6 +566,7 @@ def _build_apply_client(tmp_path):
         port=8765,
         patch_approval_issuer="https://api.odei.example",
         patch_approval_public_keys={"companion-test": public_encoded},
+        capability_replay_path=tmp_path / "companion-state" / "capability-replays.sqlite3",
     )
     return TestClient(app, base_url=BASE_URL), registry, pairing, code, workspace_id, settings, original
 

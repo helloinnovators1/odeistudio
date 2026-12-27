@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_v
 from starlette.concurrency import run_in_threadpool
 
 from odei_api.services.patch_approval import (
-    CapabilityReplayCache,
+    DurableCapabilityReplayStore,
     PatchApprovalError,
     PatchApprovalNotConfigured,
     PatchCapabilityReplay,
@@ -304,6 +304,7 @@ def create_companion_app(
     port: int = DEFAULT_PORT,
     patch_approval_issuer: str | None = None,
     patch_approval_public_keys: Mapping[str, str] | None = None,
+    capability_replay_path: str | os.PathLike[str] | None = None,
 ) -> FastAPI:
     """Create a loopback-only companion API with exact Origin and Host checks."""
     if not 1 <= port <= 65535:
@@ -340,7 +341,14 @@ def create_companion_app(
         except PatchApprovalError as exc:
             raise ValueError("Patch approval public keys are invalid") from exc
     apply_challenges = ApplyChallengeManager()
-    capability_replays = CapabilityReplayCache()
+    capability_replays = (
+        DurableCapabilityReplayStore(
+            capability_replay_path
+            if capability_replay_path is not None
+            else default_journal_path().parent / "capability-replays.sqlite3"
+        )
+        if patch_approval_issuer is not None else None
+    )
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     app = FastAPI(
