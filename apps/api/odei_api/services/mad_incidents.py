@@ -114,7 +114,7 @@ class MongoMadIncidentStore:
                     },
                     **session_options,
                 )
-                if result.modified_count != 1:
+                if result.matched_count != 1:
                     raise MadIncidentConflict("Incident changed while an alert was reopening it")
             else:
                 result = await self.collection.update_one(
@@ -125,7 +125,7 @@ class MongoMadIncidentStore:
                     }},
                     **session_options,
                 )
-                if result.modified_count != 1:
+                if result.matched_count != 1:
                     raise MadIncidentConflict("Incident changed while an alert was updating it")
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
@@ -187,7 +187,7 @@ class MongoMadIncidentStore:
             },
             session=session,
         )
-        if result.modified_count != 1:
+        if result.matched_count != 1:
             raise MadIncidentConflict("Incident changed; refresh before retrying")
         updated = await self.collection.find_one({"_id": incident_id}, session=session)
         if updated is None:
