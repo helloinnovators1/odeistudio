@@ -148,11 +148,27 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         )
         assert replay is None
 
+        assert len(consumed["dispatch_token"]) == 64
+        assert "dispatch_token_sha256" in consumed
+        assert "dispatch_token" not in await database[
+            "nexus_governed_tool_approvals"
+        ].find_one({"_id": approval["approval_id"]})
+
+        wrong_dispatch_token = await store.finish_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            status="completed",
+            dispatch_token="0" * 64,
+        )
+        assert wrong_dispatch_token is None
+
         finished = await store.finish_dispatch(
             approval_id=approval["approval_id"],
             organization_id="org-integration",
             project_id="project-integration",
             status="completed",
+            dispatch_token=consumed["dispatch_token"],
             result_summary="Completed with token ghp_abcdefghijklmnopqrstuvwxyz123456",
         )
         assert finished is not None
