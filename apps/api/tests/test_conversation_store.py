@@ -281,6 +281,32 @@ async def test_conversation_append_is_idempotent_for_retried_client_message_id()
 
 
 @pytest.mark.asyncio
+async def test_assistant_message_persists_model_and_replays_by_deterministic_id():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Assistant replay",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+    }
+    first = await store.append(
+        **common, role="assistant", content="Saved response", mode="ask",
+        message_id="assistant:turn-hash", model="provider/model-v1", expected_version=0,
+    )
+    replay = await store.append(
+        **common, role="assistant", content="Saved response", mode="ask",
+        message_id="assistant:turn-hash", model="provider/model-v1", expected_version=0,
+    )
+    assert first["version"] == replay["version"] == 1
+    assert replay["messages"][0]["model"] == "provider/model-v1"
+    assert len(replay["messages"]) == 1
+
+
+@pytest.mark.asyncio
 async def test_conversation_append_rejects_message_id_reuse_with_different_payload():
     collection = Collection()
     store = make_store(collection)
