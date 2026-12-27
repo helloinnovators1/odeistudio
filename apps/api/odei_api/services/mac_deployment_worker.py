@@ -180,7 +180,7 @@ class MacDeploymentWorker:
             if deployment_id is not None and (
                 not isinstance(deployment_id, str)
                 or not 1 <= len(deployment_id) <= 200
-                or any(ord(character) < 32 or ord(character) == 127 for character in deployment_id)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", deployment_id)
             ):
                 raise ValueError("Persisted provider deployment identifier is invalid")
             if deployment_id is None:
@@ -188,7 +188,7 @@ class MacDeploymentWorker:
                 if (
                     not isinstance(idempotency_key, str)
                     or not 1 <= len(idempotency_key) <= 200
-                    or any(ord(character) < 32 or ord(character) == 127 for character in idempotency_key)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", idempotency_key)
                 ):
                     raise ValueError("Deployment idempotency key is invalid")
                 capabilities.authorize(
@@ -233,7 +233,10 @@ class MacDeploymentWorker:
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                if (
+                    not isinstance(deployment_id, str)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", deployment_id)
+                ):
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,
