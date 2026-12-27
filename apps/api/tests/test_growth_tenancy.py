@@ -78,3 +78,9 @@ def test_scope_rejects_cross_organization_resource_reference():
         scope.assert_organization("org-b")
     with pytest.raises(GrowthTenantScopeError):
         scope.assert_organization(None)
+
+
+@pytest.mark.parametrize("organization_id", ["", " ", " org-a ", None, 42])
+def test_direct_scope_construction_rejects_invalid_organization_identifier(organization_id):
+    with pytest.raises(GrowthTenantScopeError):
+        GrowthOrganizationScope(organization_id=organization_id)
