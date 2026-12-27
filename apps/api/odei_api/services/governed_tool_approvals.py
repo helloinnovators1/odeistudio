@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 from urllib.parse import urlsplit
-from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
