@@ -14,7 +14,7 @@ const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
   ? (fs.existsSync(PACKAGED_RENDERER)
     ? `${pathToFileURL(PACKAGED_RENDERER).toString()}?window=ide`
     : (() => { throw new Error("Packaged ODEI renderer is missing from resources/web"); })())
-  : "https://zurios.vercel.app/odeistudio?window=ide");
+  : "http://127.0.0.1:3002/?window=ide");
 const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
