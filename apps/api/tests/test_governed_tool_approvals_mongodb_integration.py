@@ -58,6 +58,8 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             tool_name="execution_run",
             tool_call_id="call-1",
             arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
             actor_issuer="https://identity.example.test/",
             actor_subject="approver",
         )
@@ -72,6 +74,8 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             tool_name="execution_run",
             tool_call_id="call-1",
             arguments_sha256="b" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
             actor_issuer="https://identity.example.test/",
             actor_subject="approver",
         )
@@ -86,6 +90,8 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             tool_name="execution_run",
             tool_call_id="call-1",
             arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
             actor_issuer="https://identity.example.test/",
             actor_subject="approver",
         )
@@ -103,6 +109,8 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
             tool_name="execution_run",
             tool_call_id="call-1",
             arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
             actor_issuer="https://identity.example.test/",
             actor_subject="approver",
         )
