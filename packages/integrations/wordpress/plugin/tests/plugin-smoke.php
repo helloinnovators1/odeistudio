@@ -27,6 +27,9 @@ $GLOBALS['odei_test_routes']      = array();
 $GLOBALS['odei_test_abilities']   = array();
 $GLOBALS['odei_test_categories']  = array();
 $GLOBALS['odei_test_admin']       = false;
+$GLOBALS['odei_test_site_name']   = 'ODEI Test Site';
+$GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php', 'other/other.php' );
+$GLOBALS['odei_test_multisite']   = false;
 
 function add_action( $hook, $callback ) {
 	$GLOBALS['odei_test_hooks'][ $hook ][] = $callback;
@@ -47,13 +50,13 @@ function sanitize_text_field( $value ) {
 	return trim( strip_tags( (string) $value ) );
 }
 function get_bloginfo( $field ) {
-	return 'name' === $field ? 'ODEI Test Site' : '6.9';
+	return 'name' === $field ? $GLOBALS['odei_test_site_name'] : '6.9';
 }
 function get_option( $key, $default = false ) {
-	return 'active_plugins' === $key ? array( 'sample/sample.php', 'other/other.php' ) : $default;
+	return 'active_plugins' === $key ? $GLOBALS['odei_test_active_plugins'] : $default;
 }
 function is_multisite() {
-	return false;
+	return $GLOBALS['odei_test_multisite'];
 }
 function current_user_can( $capability ) {
 	return 'manage_options' === $capability && $GLOBALS['odei_test_admin'];
@@ -123,5 +126,17 @@ odei_assert( true === call_user_func( $ability['permission_callback'] ), 'abilit
 odei_assert( is_array( call_user_func( $ability['execute_callback'] ) ), 'ability returns a structured summary' );
 odei_assert( false === $ability['meta']['public'], 'ability explicitly disables general public exposure' );
 odei_assert( false === $ability['meta']['mcp']['public'], 'ability explicitly disables MCP exposure' );
+
+
+$GLOBALS['odei_test_site_name'] = '<script>alert(1)</script> ODEI Site ';
+$GLOBALS['odei_test_active_plugins'] = 'invalid-option-shape';
+$GLOBALS['odei_test_multisite'] = true;
+$defensive_summary = ODEI_Site_Intelligence::get_site_summary();
+odei_assert( 'ODEI Site' === $defensive_summary['site_name'], 'site name is sanitized before returning diagnostics' );
+odei_assert( 0 === $defensive_summary['active_plugin_count'], 'malformed active plugin option returns a safe zero count' );
+odei_assert( true === $defensive_summary['is_multisite'], 'multisite state is reported as a boolean' );
+$GLOBALS['odei_test_site_name'] = 'ODEI Test Site';
+$GLOBALS['odei_test_active_plugins'] = array( 'sample/sample.php', 'other/other.php' );
+$GLOBALS['odei_test_multisite'] = false;
 
 echo "ODEI WordPress connector smoke tests passed." . PHP_EOL;
