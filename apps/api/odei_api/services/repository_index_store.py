@@ -376,8 +376,8 @@ class MongoRepositoryIndexStore:
             # corrupt persisted vectors cannot overflow scoring calculations.
             return isinstance(vector, list) and bool(vector) and all(
                 type(value) in (int, float)
-                and math.isfinite(value)
                 and abs(value) <= 1_000_000
+                and math.isfinite(value)
                 for value in vector
             )
 
