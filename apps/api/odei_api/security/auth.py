@@ -211,8 +211,12 @@ async def require_organization_membership(
     organization_id: str,
 ) -> dict[str, Any]:
     """Resolve membership from server-side storage; never trust client role claims."""
-    if not organization_id.strip():
-        raise ValueError("organization_id is required")
+    if (
+        not isinstance(organization_id, str)
+        or not organization_id.strip()
+        or organization_id != organization_id.strip()
+    ):
+        raise ValueError("organization_id must be a non-empty canonical string")
     membership = await memberships.find_one(
         {
             "organization_id": organization_id,
