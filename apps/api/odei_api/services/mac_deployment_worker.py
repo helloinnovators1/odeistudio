@@ -14,6 +14,7 @@ from odei_api.services.mac_deployments import (
     MacDeploymentConflict,
     MongoMacDeploymentStore,
 )
+from odei_api.services.mac_provider_capabilities import MacProviderCapabilities
 
 _SECRET_KEY = re.compile(
     r"(?:secret|password|passwd|token|api[_-]?key|access[_-]?key|private[_-]?key|"
@@ -31,12 +32,18 @@ class MacSecretResolver(Protocol):
 class MacProviderAdapter(Protocol):
     """Trusted provider adapter.
 
+    Each adapter must expose an immutable, validated capability manifest and
+    the exact surface it implements. The worker checks both before provider I/O.
+
     Implementations MUST pass the supplied stable idempotency_key to the
     provider's native idempotency mechanism. A worker can lose its lease after
     the provider succeeds but before the deployment receipt is persisted; a
     reclaimed attempt therefore invokes deploy again with the same key.
     Adapters that cannot guarantee idempotent retries must not be registered.
     """
+
+    capabilities: MacProviderCapabilities
+    surface: str
 
     async def deploy(
         self, config: Mapping[str, Any], *, environment: str,
@@ -147,7 +154,24 @@ class MacDeploymentWorker:
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
+            capabilities = getattr(adapter, "capabilities", None)
+            surface = getattr(adapter, "surface", None)
+            if not isinstance(capabilities, MacProviderCapabilities):
+                raise ValueError("Provider adapter has no validated capability manifest")
+            if capabilities.provider != provider_name:
+                raise ValueError("Provider adapter identity does not match its registry key")
+            if not isinstance(surface, str) or surface not in capabilities.surfaces:
+                raise ValueError("Provider adapter surface is not declared by its manifest")
+
             deployment_id = attempt.get("provider_deployment_id")
+            if deployment_id is None:
+                capabilities.authorize(
+                    surface=surface, operation="deploy", environment=environment,
+                    approval_granted=attempt.get("production_approval_granted") is True,
+                )
+            capabilities.authorize(
+                surface=surface, operation="verify", environment=environment,
+            )
             if deployment_id is None:
                 record = await self.environment_store.get(environment)
                 revision = next(
