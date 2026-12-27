@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import timedelta
 
 import pytest
 
@@ -107,9 +108,15 @@ class Collection:
         if "version" in query and row["version"] != query["version"]:
             return None
         if "$or" in query:
-            now = query["$or"][1]["active_turn.lease_expires_at"]["$lte"]
+            expired = query["$or"][1]
+            now = expired["active_turn.lease_expires_at"]["$lte"]
             active = row.get("active_turn")
-            if active is not None and active.get("lease_expires_at") > now:
+            recovery = expired["$or"]
+            recoverable = active is not None and active.get("lease_expires_at") <= now and (
+                active.get("turn_id") != recovery[0]["active_turn.turn_id"]["$ne"]
+                or active.get("payload_hash") == recovery[1]["active_turn.payload_hash"]
+            )
+            if active is not None and not recoverable:
                 return None
         if "$set" in update and "active_turn" in update["$set"]:
             row["active_turn"] = deepcopy(update["$set"]["active_turn"])
@@ -415,3 +422,24 @@ async def test_conversation_append_rejects_message_id_reuse_with_different_paylo
             **common, role="user", content="Changed", message_id="client-turn-002",
             expected_version=1,
         )
+
+
+
+@pytest.mark.asyncio
+async def test_expired_lease_cannot_reuse_turn_id_with_different_payload():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Expired lease conflict",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-expired-conflict", "payload_hash": "e" * 64,
+    }
+    await store.claim_turn_lease(**common)
+    collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"] -= timedelta(minutes=5)
+    with pytest.raises(ValueError, match="reused"):
+        await store.claim_turn_lease(**{**common, "payload_hash": "f" * 64})

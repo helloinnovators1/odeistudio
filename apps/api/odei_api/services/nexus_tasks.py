@@ -521,6 +521,65 @@ async def list_project_nexus_models(
     }
 
 
+
+async def _claim_nexus_turn_lease(
+    request: Request, payload: NexusChatRequest, persisted_user: dict,
+    organization_id: str, project_id: str, principal: Principal,
+):
+    """Claim one durable provider-generation slot for this exact persisted turn."""
+    store = getattr(request.app.state, "conversation_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
+    user_message = next(
+        (item for item in reversed(persisted_user.get("messages", []))
+         if item.get("role") == "user" and (
+             payload.message_id is None or item.get("message_id") == payload.message_id
+         )),
+        None,
+    )
+    if user_message is None:
+        raise HTTPException(status_code=409, detail={"code": "CONVERSATION_TURN_NOT_FOUND", "message": "The persisted user turn could not be identified."})
+    turn_id = user_message["message_id"]
+    fingerprint = {
+        "content": user_message["content"], "mode": payload.mode,
+        "model_id": payload.model_id,
+        "workspace_files": payload.workspace_files,
+    }
+    payload_hash = hashlib.sha256(json.dumps(
+        fingerprint, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    ).encode("utf-8")).hexdigest()
+    try:
+        lease = await store.claim_turn_lease(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=payload.conversation_id, turn_id=turn_id,
+            payload_hash=payload_hash, lease_seconds=900,
+        )
+    except ConversationStoreError as exc:
+        raise HTTPException(status_code=409, detail={"code": "CONVERSATION_TURN_CONFLICT", "message": str(exc)}) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS turn coordination is temporarily unavailable."}) from exc
+    if lease is None:
+        raise HTTPException(status_code=409, detail={"code": "CONVERSATION_TURN_IN_PROGRESS", "message": "This conversation already has an active generation. Retry after it completes."})
+    return store, turn_id, lease["lease_token"]
+
+
+async def _release_nexus_turn_lease(
+    store, turn_id: str, lease_token: str,
+    organization_id: str, project_id: str, principal: Principal,
+    conversation_id: str,
+) -> None:
+    try:
+        await store.release_turn_lease(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id, turn_id=turn_id,
+            lease_token=lease_token,
+        )
+    except Exception as exc:  # noqa: BLE001 - lease expiry remains the recovery path
+        logger.warning("NEXUS turn lease release failed: %s", type(exc).__name__)
+
+
 @router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
@@ -608,27 +667,41 @@ async def nexus_project_chat_stream(
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
         )
 
+    lease_store, lease_turn_id, lease_token = await _claim_nexus_turn_lease(
+        request, payload, persisted_user, organization_id, project_id, principal,
+    )
     model_messages = [
         {"role": item["role"], "content": item["content"]}
         for item in persisted_user["messages"][-19:]
     ]
-    await _append_nexus_chat_audit(
-        request, principal, organization_id, project_id,
-        outcome="started", message_count=len(model_messages),
-        file_count=len(payload.workspace_files), mode=payload.mode,
-    )
     try:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="started", message_count=len(model_messages),
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
         client, model = get_openai_client(payload.model_id)
     except ModelConfigurationError as exc:
+        await _release_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id,
+        )
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=len(model_messages),
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
+    except HTTPException:
+        await _release_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id,
+        )
+        raise
 
     events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=16)
     cancelled = threading.Event()
+    provider_finished = threading.Event()
 
     def publish(kind: str, value: str | None = None) -> bool:
         while not cancelled.is_set():
@@ -650,6 +723,8 @@ async def nexus_project_chat_stream(
             publish("complete")
         except Exception:  # noqa: BLE001 - provider SDK failures must become safe SSE errors
             publish("error", "NEXUS could not complete the streamed response.")
+        finally:
+            provider_finished.set()
 
     def encode_event(name: str, data: dict) -> bytes:
         return (
@@ -735,6 +810,13 @@ async def nexus_project_chat_stream(
             cancelled.set()
             if not worker.done():
                 worker.cancel()
+            # A cancelled asyncio.to_thread task does not stop its underlying thread.
+            # Keep the lease until expiry if the provider worker may still be running.
+            if provider_finished.is_set():
+                await _release_nexus_turn_lease(
+                    lease_store, lease_turn_id, lease_token, organization_id,
+                    project_id, principal, payload.conversation_id,
+                )
 
     return StreamingResponse(
         event_stream(),
@@ -850,77 +932,90 @@ async def nexus_project_chat(
             ) from exc
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
-    try:
-        client, model = get_openai_client(payload.model_id)
-        result = await run_in_threadpool(
-            run_nexus_chat,
-            client,
-            model=model,
-            messages=model_messages,
-            workspace_files=payload.workspace_files,
-            mode=payload.mode,
-        )
-    except ModelConfigurationError as exc:
-        await _append_nexus_chat_audit(
-            request, principal, organization_id, project_id,
-            outcome="failure", message_count=len(payload.messages),
-            file_count=len(payload.workspace_files), mode=payload.mode,
-        )
-        raise HTTPException(
-            status_code=503,
-            detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."},
-        ) from exc
-    except NexusChatError as exc:
-        await _append_nexus_chat_audit(
-            request, principal, organization_id, project_id,
-            outcome="failure", message_count=len(payload.messages),
-            file_count=len(payload.workspace_files), mode=payload.mode,
-        )
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "INVALID_CHAT_REQUEST", "message": str(exc)},
-        ) from exc
-    except Exception as exc:
-        logger.warning("NEXUS chat provider failed: %s", type(exc).__name__)
-        await _append_nexus_chat_audit(
-            request, principal, organization_id, project_id,
-            outcome="failure", message_count=len(payload.messages),
-            file_count=len(payload.workspace_files), mode=payload.mode,
-        )
-        raise HTTPException(
-            status_code=502,
-            detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
-        ) from exc
-
+    lease_store = lease_turn_id = lease_token = None
     if payload.conversation_id is not None and persisted_user_message is not None:
+        lease_store, lease_turn_id, lease_token = await _claim_nexus_turn_lease(
+            request, payload, persisted_user_message, organization_id, project_id, principal,
+        )
+    try:
         try:
-            saved = await conversation_store.append(
-                organization_id=organization_id, project_id=project_id,
-                owner_issuer=principal.issuer, owner_subject=principal.subject,
-                conversation_id=payload.conversation_id, role="assistant",
-                content=result.answer, mode=payload.mode,
-                message_id=_assistant_message_id(payload.message_id) if payload.message_id else None,
-                model=result.model, expected_version=persisted_user_message["version"],
+            client, model = get_openai_client(payload.model_id)
+            result = await run_in_threadpool(
+                run_nexus_chat,
+                client,
+                model=model,
+                messages=model_messages,
+                workspace_files=payload.workspace_files,
+                mode=payload.mode,
             )
-            if saved is None:
-                raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was responding. Reload history before continuing."})
-        except ConversationStoreError as exc:
+        except ModelConfigurationError as exc:
+            await _append_nexus_chat_audit(
+                request, principal, organization_id, project_id,
+                outcome="failure", message_count=len(payload.messages),
+                file_count=len(payload.workspace_files), mode=payload.mode,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."},
+            ) from exc
+        except NexusChatError as exc:
+            await _append_nexus_chat_audit(
+                request, principal, organization_id, project_id,
+                outcome="failure", message_count=len(payload.messages),
+                file_count=len(payload.workspace_files), mode=payload.mode,
+            )
             raise HTTPException(
                 status_code=422,
-                detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)},
+                detail={"code": "INVALID_CHAT_REQUEST", "message": str(exc)},
             ) from exc
-        except PyMongoError as exc:
-            raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS could not persist its response."}) from exc
-    await _append_nexus_chat_audit(
-        request, principal, organization_id, project_id,
-        outcome="success", message_count=len(model_messages),
-        file_count=len(payload.workspace_files), mode=payload.mode, model=result.model,
-    )
-    return {
-        "answer": result.answer,
-        "model": result.model,
-        "read_only": True,
-        "tools_executed": 0,
-        "conversation_persisted": payload.conversation_id is not None,
-        **({"conversation_id": payload.conversation_id} if payload.conversation_id is not None else {}),
-    }
+        except Exception as exc:
+            logger.warning("NEXUS chat provider failed: %s", type(exc).__name__)
+            await _append_nexus_chat_audit(
+                request, principal, organization_id, project_id,
+                outcome="failure", message_count=len(payload.messages),
+                file_count=len(payload.workspace_files), mode=payload.mode,
+            )
+            raise HTTPException(
+                status_code=502,
+                detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
+            ) from exc
+
+        if payload.conversation_id is not None and persisted_user_message is not None:
+            try:
+                saved = await conversation_store.append(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    conversation_id=payload.conversation_id, role="assistant",
+                    content=result.answer, mode=payload.mode,
+                    message_id=_assistant_message_id(payload.message_id) if payload.message_id else None,
+                    model=result.model, expected_version=persisted_user_message["version"],
+                )
+                if saved is None:
+                    raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was responding. Reload history before continuing."})
+            except ConversationStoreError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)},
+                ) from exc
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS could not persist its response."}) from exc
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="success", message_count=len(model_messages),
+            file_count=len(payload.workspace_files), mode=payload.mode, model=result.model,
+        )
+        return {
+            "answer": result.answer,
+            "model": result.model,
+            "read_only": True,
+            "tools_executed": 0,
+            "conversation_persisted": payload.conversation_id is not None,
+            **({"conversation_id": payload.conversation_id} if payload.conversation_id is not None else {}),
+        }
+
+    finally:
+        if lease_store is not None and lease_turn_id is not None and lease_token is not None:
+            await _release_nexus_turn_lease(
+                lease_store, lease_turn_id, lease_token, organization_id,
+                project_id, principal, payload.conversation_id,
+            )

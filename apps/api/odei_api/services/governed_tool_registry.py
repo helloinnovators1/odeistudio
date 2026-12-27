@@ -5,7 +5,6 @@ import hashlib
 import json
 import math
 import re
-import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -156,8 +155,6 @@ class GovernedToolRegistry:
         self._approval_consumer = approval_consumer
         self._audit = audit_sink
         self._tools: dict[str, ToolDefinition] = {}
-        self._consumed: set[str] = set()
-        self._lock = threading.Lock()
 
     def register(self, definition: ToolDefinition) -> None:
         if not isinstance(definition, ToolDefinition) or not _NAME.fullmatch(definition.name):
@@ -226,10 +223,8 @@ class GovernedToolRegistry:
             )
             if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
                 raise GovernedToolError("approval does not match this action or has expired")
-            with self._lock:
-                if approval.approval_id in self._consumed:
-                    raise GovernedToolError("approval has already been consumed")
-                self._consumed.add(approval.approval_id)
+            # The trusted consumer is the sole one-use authority. It must
+            # atomically consume the approval in durable storage at dispatch.
             if not self._approval_consumer(approval):
                 raise GovernedToolError("approval could not be verified or consumed")
 
