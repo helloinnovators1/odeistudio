@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
@@ -55,6 +56,45 @@ class ToolDefinition:
     approval_required: bool = True
 
 
+def _json_enum_key(value: Any) -> tuple[Any, ...]:
+    """Build JSON-semantic enum keys; JSON numbers compare equal across int/float."""
+    if isinstance(value, Decimal):
+        return ("number", value.normalize())
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if value is None:
+        return ("null",)
+    if isinstance(value, str):
+        return ("string", value)
+    if isinstance(value, list):
+        return ("array", tuple(_json_enum_key(item) for item in value))
+    if isinstance(value, dict):
+        return (
+            "object",
+            tuple(sorted((key, _json_enum_key(item)) for key, item in value.items())),
+        )
+    raise ValueError("tool enum value is not valid JSON")
+
+
+def _canonical_enum_keys(choices: list[Any]) -> list[tuple[Any, ...]]:
+    """Canonicalize choices using JSON parsing with exact decimal number semantics."""
+    try:
+        normalized = [
+            json.loads(
+                json.dumps(
+                    choice, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=False, allow_nan=False,
+                ),
+                parse_int=Decimal,
+                parse_float=Decimal,
+            )
+            for choice in choices
+        ]
+        return [_json_enum_key(choice) for choice in normalized]
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise ValueError("tool enum schema is not canonical JSON") from exc
+
+
 def _validate_schema(schema: Mapping[str, Any]) -> None:
     """Accept only strict object schemas supported by the governed dispatcher."""
     properties = schema.get("properties")
@@ -71,6 +111,55 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     for specification in properties.values():
         if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
             raise ValueError("tool property schema is unsupported")
+        expected = specification["type"]
+        if "enum" in specification:
+            choices = specification["enum"]
+            if not isinstance(choices, list) or not choices or len(choices) > 100:
+                raise ValueError("tool enum schema is invalid")
+            for choice in choices:
+                choice_valid = (
+                    (expected == "string" and isinstance(choice, str))
+                    or (expected == "integer" and type(choice) is int)
+                    or (
+                        expected == "number"
+                        and type(choice) in {int, float}
+                        and math.isfinite(choice)
+                    )
+                    or (expected == "boolean" and isinstance(choice, bool))
+                    or (expected == "object" and isinstance(choice, dict))
+                    or (expected == "array" and isinstance(choice, list))
+                    or (expected == "null" and choice is None)
+                )
+                if not choice_valid:
+                    raise ValueError("tool enum value does not match its declared type")
+            canonical_choices = _canonical_enum_keys(choices)
+            if len(set(canonical_choices)) != len(canonical_choices):
+                raise ValueError("tool enum schema contains duplicate values")
+        for bound in ("minimum", "maximum"):
+            if bound not in specification:
+                continue
+            value = specification[bound]
+            if expected == "integer":
+                valid_bound = type(value) is int
+            elif expected == "number":
+                valid_bound = type(value) in {int, float} and math.isfinite(value)
+            else:
+                valid_bound = False
+            if not valid_bound:
+                raise ValueError("tool numeric schema bound is invalid")
+        if (
+            "minimum" in specification and "maximum" in specification
+            and specification["minimum"] > specification["maximum"]
+        ):
+            raise ValueError("tool numeric schema range is invalid")
+        for bound in ("minLength", "maxLength", "minItems", "maxItems"):
+            if bound in specification and (
+                type(specification[bound]) is not int or specification[bound] < 0
+            ):
+                raise ValueError("tool size schema bound is invalid")
+        for lower, upper in (("minLength", "maxLength"), ("minItems", "maxItems")):
+            if lower in specification and upper in specification and specification[lower] > specification[upper]:
+                raise ValueError("tool size schema range is invalid")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
@@ -107,6 +196,8 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         if "enum" in specification and value not in specification["enum"]:
             raise GovernedToolInputError("tool argument is not an allowed value")
         if expected in {"integer", "number"}:
+            if expected == "number" and isinstance(value, float) and not math.isfinite(value):
+                raise GovernedToolInputError("tool argument must be a finite number")
             if "minimum" in specification and value < specification["minimum"]:
                 raise GovernedToolInputError("tool argument is below the allowed minimum")
             if "maximum" in specification and value > specification["maximum"]:
@@ -158,10 +249,16 @@ class GovernedToolRegistry:
         self._lock = threading.Lock()
 
     def register(self, definition: ToolDefinition) -> None:
-        if not isinstance(definition, ToolDefinition) or not _NAME.fullmatch(definition.name):
+        if (
+            not isinstance(definition, ToolDefinition)
+            or not isinstance(definition.name, str)
+            or not _NAME.fullmatch(definition.name)
+        ):
             raise ValueError("tool definition is invalid")
         if definition.name in self._tools or not callable(definition.handler):
             raise ValueError("tool name is duplicated or handler is invalid")
+        if type(definition.approval_required) is not bool:
+            raise ValueError("tool approval_required must be a boolean")
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
         _validate_schema(definition.schema)
@@ -189,9 +286,10 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise GovernedToolError("tool arguments exceed the size limit")

@@ -171,3 +171,318 @@ def test_approval_rejects_malformed_approval_identifier(approval_id):
             approval=_approval(args, approval_id=approval_id),
         )
     assert calls == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_numeric_tool_arguments_reject_non_finite_values_before_dispatch(value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="set_threshold", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"threshold": {"type": "number"}},
+            "required": ["threshold"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    approval = ToolApproval(
+        organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        tool_name="set_threshold", arguments_sha256="0" * 64,
+        expires_at=time.time() + 30, approval_id="numeric-approval",
+    )
+
+    with pytest.raises(GovernedToolError, match="finite number"):
+        registry.execute("set_threshold", {"threshold": value}, approval=approval)
+
+    assert calls == []
+    assert events == []
+
+
+@pytest.mark.parametrize("specification", [
+    {"type": "number", "minimum": float("nan")},
+    {"type": "number", "maximum": float("inf")},
+    {"type": "number", "minimum": True},
+    {"type": "integer", "minimum": 1.5},
+    {"type": "number", "minimum": 5, "maximum": 2},
+    {"type": "string", "minLength": -1},
+    {"type": "array", "minItems": True},
+    {"type": "string", "minLength": 8, "maxLength": 2},
+])
+def test_registration_rejects_malformed_schema_bounds(specification):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="schema"):
+        registry.register(ToolDefinition(
+            name="validate_input", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": specification},
+                "required": ["value"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("value", [
+    {"nested": float("nan")},
+    {"nested": [float("inf")]},
+    [float("-inf")],
+])
+def test_nested_non_finite_values_never_reach_tool_dispatch(value):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON|invalid type"):
+        registry.execute("store_payload", {"payload": value})
+
+    assert calls == []
+    assert events == []
+
+
+def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    nested = {}
+    cursor = nested
+    for _ in range(2_000):
+        child = {}
+        cursor["child"] = child
+        cursor = child
+
+    # Deeply nested input must fail closed regardless of which serialization
+    # guard rejects it (recursion or the encoded argument-size limit).
+    with pytest.raises(GovernedToolError):
+        registry.execute("store_payload", {"payload": nested})
+
+    assert calls == []
+    assert events == []
+
+
+@pytest.mark.parametrize("approval_required", [0, 1, "false", "true", None])
+def test_tool_registration_rejects_non_boolean_approval_policy(approval_required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="approval_required"):
+        registry.register(ToolDefinition(
+            name="read_workspace", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=approval_required,
+        ))
+
+
+@pytest.mark.parametrize("approval_required", [True, False])
+def test_tool_registration_accepts_explicit_boolean_approval_policy(approval_required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_workspace", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+        handler=lambda _: "ok",
+        approval_required=approval_required,
+    ))
+
+
+@pytest.mark.parametrize("name", [None, 1, [], {}, "UpperCase", "not-valid"])
+def test_tool_registration_rejects_malformed_names_without_type_errors(name):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="tool definition"):
+        registry.register(ToolDefinition(
+            name=name,
+            capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("enum", [
+    [],
+    "read",
+    [1, True],
+    [float("nan")],
+    ["read", 1],
+    ["read", "read"],
+    list(range(101)),
+])
+def test_tool_registration_rejects_malformed_enum_schema(enum):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum"):
+        registry.register(ToolDefinition(
+            name="read_mode", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"mode": {"type": "string", "enum": enum}},
+                "required": ["mode"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+def test_tool_registration_accepts_unique_type_correct_enum_schema():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_mode", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"mode": {"type": "string", "enum": ["ask", "plan"]}},
+            "required": ["mode"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: args["mode"],
+        approval_required=False,
+    ))
+    assert registry.execute("read_mode", {"mode": "ask"}) == "ask"
+
+
+@pytest.mark.parametrize(
+    ("expected_type", "choices"),
+    [
+        ("number", [1, 1.0]),
+        ("object", [{"amount": 1}, {"amount": 1.0}]),
+        ("array", [[1], [1.0]]),
+    ],
+)
+def test_tool_registration_rejects_json_semantically_duplicate_enum_values(
+    expected_type, choices
+):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+
+    with pytest.raises(ValueError, match="duplicate values"):
+        registry.register(ToolDefinition(
+            name="validate_value", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": {"type": expected_type, "enum": choices}},
+                "required": ["value"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok",
+            approval_required=False,
+        ))
+
+
+def test_tool_registration_keeps_json_boolean_and_number_enum_values_distinct():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_flag", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "boolean", "enum": [True, False]}},
+            "required": ["value"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: str(args["value"]),
+        approval_required=False,
+    ))
+    assert registry.execute("read_flag", {"value": True}) == "True"
+
+
+
+def test_oversized_tool_arguments_fail_before_approval_audit_or_dispatch():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="store_payload", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+    ))
+    with pytest.raises(GovernedToolError, match="size limit"):
+        registry.execute("store_payload", {"payload": {"blob": "x" * 20_000}})
+    assert calls == []
+    assert events == []
