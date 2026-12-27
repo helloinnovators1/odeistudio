@@ -29,6 +29,27 @@ class MadIncidentValidationError(ValueError):
     """An incident or transition contains invalid input."""
 
 
+def _validate_persisted_incident(document: Any, incident_id: str) -> None:
+    """Fail closed when persisted state cannot support safe CAS transitions."""
+    if not isinstance(document, dict):
+        raise MadIncidentConflict(
+            "Persisted incident record is invalid; operator review is required"
+        )
+    version = document.get("version")
+    status = document.get("status")
+    if (
+        document.get("_id") != incident_id
+        or not isinstance(version, int)
+        or isinstance(version, bool)
+        or not 1 <= version < 2**63 - 1
+        or not isinstance(status, str)
+        or status not in {"firing", "acknowledged", "resolved"}
+    ):
+        raise MadIncidentConflict(
+            "Persisted incident state is invalid; operator review is required"
+        )
+
+
 class MongoMadIncidentStore:
     """Persist deduplicated alert incidents with compare-and-set transitions."""
 
@@ -73,6 +94,33 @@ class MongoMadIncidentStore:
             ):
                 raise MadIncidentValidationError("Alert runbook is invalid")
 
+        # Validate the complete batch before the first database operation. This
+        # prevents non-transactional callers from persisting a valid prefix when
+        # a later alert is malformed.
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert record must be an object")
+            incident_id = alert.get("deduplication_key")
+            if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
+                raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
+            severity = alert.get("severity")
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
+                raise MadIncidentValidationError("Alert severity is invalid")
+            summary = alert.get("summary")
+            runbook = alert.get("runbook")
+            if not isinstance(summary, str) or not 1 <= len(summary.strip()) <= 500:
+                raise MadIncidentValidationError("Alert summary is invalid")
+            if (
+                not isinstance(runbook, str)
+                or not _RUNBOOK.fullmatch(runbook)
+                or any(part in {".", ".."} for part in runbook.split("/"))
+                or chr(92) in runbook
+            ):
+                raise MadIncidentValidationError("Alert runbook is invalid")
+
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
@@ -108,9 +156,10 @@ class MongoMadIncidentStore:
                         raise
                 continue
 
+            _validate_persisted_incident(existing, incident_id)
             if existing.get("status") == "resolved":
-                await self.collection.update_one(
-                    {"_id": incident_id, "version": existing.get("version"), "status": "resolved"},
+                result = await self.collection.update_one(
+                    {"_id": incident_id, "version": existing["version"], "status": "resolved"},
                     {
                         "$set": {
                             "severity": severity, "summary": summary, "runbook": runbook,
@@ -125,15 +174,19 @@ class MongoMadIncidentStore:
                     },
                     **session_options,
                 )
+                if result.modified_count != 1:
+                    raise MadIncidentConflict("Incident changed during alert observation; retry safely")
             else:
-                await self.collection.update_one(
-                    {"_id": incident_id, "status": {"$ne": "resolved"}},
+                result = await self.collection.update_one(
+                    {"_id": incident_id, "version": existing["version"], "status": existing["status"]},
                     {"$set": {
                         "severity": severity, "summary": summary, "runbook": runbook,
                         "last_seen_at": now,
                     }},
                     **session_options,
                 )
+                if result.modified_count != 1:
+                    raise MadIncidentConflict("Incident changed during alert observation; retry safely")
 
     async def list_incidents(self, *, include_resolved: bool = False, limit: int = 100) -> list[dict[str, Any]]:
         if not isinstance(include_resolved, bool):
@@ -142,7 +195,19 @@ class MongoMadIncidentStore:
             raise MadIncidentValidationError("Incident page size is invalid")
         query = {} if include_resolved else {"status": {"$ne": "resolved"}}
         cursor = self.collection.find(query).sort("updated_at", DESCENDING).limit(limit)
-        return await cursor.to_list(length=limit)
+        incidents = await cursor.to_list(length=limit)
+        for incident in incidents:
+            if not isinstance(incident, dict):
+                raise MadIncidentConflict(
+                    "Persisted incident record is invalid; operator review is required"
+                )
+            incident_id = incident.get("_id")
+            if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
+                raise MadIncidentConflict(
+                    "Persisted incident identity is invalid; operator review is required"
+                )
+            _validate_persisted_incident(incident, incident_id)
+        return incidents
 
     async def transition(
         self, *, incident_id: str, action: str, actor: str,
@@ -155,7 +220,7 @@ class MongoMadIncidentStore:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
-        if not isinstance(expected_version, int) or isinstance(expected_version, bool) or expected_version < 1:
+        if not isinstance(expected_version, int) or isinstance(expected_version, bool) or not 1 <= expected_version < 2**63 - 1:
             raise MadIncidentValidationError("Expected incident version is invalid")
         if action == "assign":
             if not isinstance(assignee, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", assignee):
@@ -166,6 +231,7 @@ class MongoMadIncidentStore:
         current = await self.collection.find_one({"_id": incident_id}, session=session)
         if current is None:
             raise MadIncidentNotFound("Incident does not exist")
+        _validate_persisted_incident(current, incident_id)
         status = current.get("status")
         next_status = status
         updates: dict[str, Any] = {}
