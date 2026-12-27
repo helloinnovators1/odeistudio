@@ -119,13 +119,16 @@ class MacDeploymentWorker:
         self, config: Mapping[str, Any], *, environment: str, provider: str,
         attempt_id: str,
     ) -> dict[str, Any]:
-        resolved: dict[str, Any] = {}
-        # A single deadline bounds the entire secret-resolution phase, not
-        # merely each individual adapter call. Heartbeats keep the lease alive
-        # only while the bounded operation remains within that deadline.
+        # One deadline bounds all nested secret lookups collectively.
         deadline = asyncio.get_running_loop().time() + self.operation_timeout_seconds
-        for key, value in config.items():
-            if _SECRET_KEY.search(key):
+        visited = 0
+
+        async def resolve_value(value: Any, *, key: str | None = None, depth: int = 0) -> Any:
+            nonlocal visited
+            visited += 1
+            if visited > 2_000 or depth > 16:
+                raise ValueError("Deployment configuration exceeds its safe complexity limit")
+            if key is not None and _SECRET_KEY.search(key):
                 if not isinstance(value, str) or not value.startswith("secret://"):
                     raise ValueError("Sensitive configuration must use a secret reference")
                 remaining = deadline - asyncio.get_running_loop().time()
@@ -142,10 +145,27 @@ class MacDeploymentWorker:
                 )
                 if not isinstance(secret, str) or not secret or len(secret) > 16_384:
                     raise ValueError("Secret manager returned an invalid value")
-                resolved[key] = secret
-            else:
-                resolved[key] = value
-        return resolved
+                return secret
+            if isinstance(value, Mapping):
+                resolved: dict[str, Any] = {}
+                for child_key, child_value in value.items():
+                    if not isinstance(child_key, str):
+                        raise ValueError("Deployment configuration keys must be strings")
+                    resolved[child_key] = await resolve_value(
+                        child_value, key=child_key, depth=depth + 1,
+                    )
+                return resolved
+            if isinstance(value, list):
+                return [
+                    await resolve_value(item, depth=depth + 1)
+                    for item in value
+                ]
+            return value
+
+        result = await resolve_value(config)
+        if not isinstance(result, dict):
+            raise ValueError("Deployment configuration must be an object")
+        return result
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
         attempt_id = attempt.get("_id")
