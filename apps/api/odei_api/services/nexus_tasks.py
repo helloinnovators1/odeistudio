@@ -674,12 +674,12 @@ async def nexus_project_chat_stream(
         {"role": item["role"], "content": item["content"]}
         for item in persisted_user["messages"][-19:]
     ]
-    await _append_nexus_chat_audit(
-        request, principal, organization_id, project_id,
-        outcome="started", message_count=len(model_messages),
-        file_count=len(payload.workspace_files), mode=payload.mode,
-    )
     try:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="started", message_count=len(model_messages),
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
         client, model = get_openai_client(payload.model_id)
     except ModelConfigurationError as exc:
         await _release_nexus_turn_lease(
@@ -692,6 +692,12 @@ async def nexus_project_chat_stream(
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
+    except HTTPException:
+        await _release_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id,
+        )
+        raise
 
     events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=16)
     cancelled = threading.Event()
