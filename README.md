@@ -12,6 +12,8 @@ An African-built AI-native development operating system (AI-DOS).
 - Master Admin Dashboard (MAD) for operational and executive visibility
 - Enterprise identity, permissions, auditability and usage controls
 
+**Product scope:** ODEI Studio is a developer platform and AI-native development operating system, not a trading platform. Trading, brokerage, order execution and investment-strategy features are outside the ODEI Studio roadmap unless separately and explicitly established as an independent product.
+
 ## MAC authority
 The Master Admin Console is the overall management and configuration authority for ODEI Studio. It must manage application environment configuration, secrets references, hosting-provider integrations other than Vercel, domains/DNS, databases, AI providers, GitHub, agent policies, deployment targets, users, tenants, security and platform-wide settings. Vercel is intentionally a separate hosting/deployment integration boundary.
 
@@ -77,3 +79,4 @@ npm run dev
 ```
 
 It binds to `127.0.0.1:3002`. Configure the local companion's `ODEI_COMPANION_ALLOWED_ORIGINS` to the exact origin `http://127.0.0.1:3002` (or the exact `localhost` origin if you open it that way). The browser pairing request must be initiated by the Connect button. The client keeps the bearer token in memory only and supports read-only file preview; it is not yet the full IDE.
+```
