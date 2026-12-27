@@ -1546,7 +1546,7 @@ def test_apply_patch_request_requires_operation_hash_and_content_consistency():
 
 def test_apply_patch_request_rejects_nul_and_per_file_oversize_content():
     with pytest.raises(ValidationError):
-        _valid_apply_request(_apply_request_file(content="bad\\x00content"))
+        _valid_apply_request(_apply_request_file(content="bad\x00content"))
     with pytest.raises(ValidationError):
         _valid_apply_request(_apply_request_file(content="x" * 1_000_001))
 
