@@ -91,6 +91,15 @@ async def test_conversation_store_enforces_owner_scope_versions_and_limits_on_mo
             winners = [claim for claim in claims if claim is not None]
             assert len(winners) == 1
             winning_token = winners[0]["lease_token"]
+            lease_owner = second_store if claims[0] is not None else store
+            assert await lease_owner.renew_turn_lease(
+                **{key: value for key, value in lease_scope.items() if key not in {"payload_hash", "lease_seconds"}},
+                lease_token="not-the-owner-token",
+            ) is False
+            assert await lease_owner.renew_turn_lease(
+                **{key: value for key, value in lease_scope.items() if key not in {"payload_hash", "lease_seconds"}},
+                lease_token=winning_token, lease_seconds=180,
+            ) is True
             assert await second_store.release_turn_lease(
                 **{key: value for key, value in lease_scope.items() if key not in {"payload_hash", "lease_seconds"}},
                 lease_token="not-the-owner-token",

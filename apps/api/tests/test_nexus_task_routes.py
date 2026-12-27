@@ -112,6 +112,18 @@ class ConversationStore:
         }
         return {"lease_token": token, "lease_expires_at": item["active_turn"]["lease_expires_at"]}
 
+    async def renew_turn_lease(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, turn_id, lease_token, lease_seconds=900):
+        item = await self.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            conversation_id=conversation_id,
+        )
+        active = item.get("active_turn") if item else None
+        if not active or active["turn_id"] != turn_id or active["lease_token"] != lease_token or active["lease_expires_at"] <= datetime.now(timezone.utc):
+            return False
+        active["lease_expires_at"] = datetime.now(timezone.utc) + timedelta(seconds=lease_seconds)
+        return True
+
     async def release_turn_lease(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, turn_id, lease_token):
         item = await self.get_for_owner(
             organization_id=organization_id, project_id=project_id,

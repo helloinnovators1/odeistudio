@@ -564,6 +564,36 @@ async def _claim_nexus_turn_lease(
     return store, turn_id, lease["lease_token"]
 
 
+async def _maintain_nexus_turn_lease(
+    store, turn_id: str, lease_token: str,
+    organization_id: str, project_id: str, principal: Principal,
+    conversation_id: str, stop: asyncio.Event,
+    provider_finished: threading.Event | None = None,
+) -> None:
+    """Renew a live generation lease while its provider worker may still run."""
+    while not stop.is_set() and not (provider_finished and provider_finished.is_set()):
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=60)
+            return
+        except TimeoutError:
+            pass
+        if provider_finished and provider_finished.is_set():
+            return
+        try:
+            renewed = await store.renew_turn_lease(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id, turn_id=turn_id,
+                lease_token=lease_token, lease_seconds=900,
+            )
+        except Exception as exc:  # noqa: BLE001 - expiry remains bounded recovery
+            logger.warning("NEXUS turn lease heartbeat failed: %s", type(exc).__name__)
+            return
+        if not renewed:
+            logger.warning("NEXUS turn lease heartbeat lost ownership")
+            return
+
+
 async def _release_nexus_turn_lease(
     store, turn_id: str, lease_token: str,
     organization_id: str, project_id: str, principal: Principal,
@@ -734,6 +764,12 @@ async def nexus_project_chat_stream(
 
     async def event_stream():
         worker = asyncio.create_task(asyncio.to_thread(provider_worker))
+        heartbeat_stop = asyncio.Event()
+        heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id, heartbeat_stop,
+            provider_finished,
+        ))
         answer_parts: list[str] = []
         loop = asyncio.get_running_loop()
         last_heartbeat = loop.time()
@@ -811,8 +847,10 @@ async def nexus_project_chat_stream(
             if not worker.done():
                 worker.cancel()
             # A cancelled asyncio.to_thread task does not stop its underlying thread.
-            # Keep the lease until expiry if the provider worker may still be running.
+            # Keep renewing its lease until the provider thread actually exits.
             if provider_finished.is_set():
+                heartbeat_stop.set()
+                await heartbeat_task
                 await _release_nexus_turn_lease(
                     lease_store, lease_turn_id, lease_token, organization_id,
                     project_id, principal, payload.conversation_id,
@@ -937,6 +975,13 @@ async def nexus_project_chat(
         lease_store, lease_turn_id, lease_token = await _claim_nexus_turn_lease(
             request, payload, persisted_user_message, organization_id, project_id, principal,
         )
+    heartbeat_stop = asyncio.Event()
+    heartbeat_task = None
+    if lease_store is not None and lease_turn_id is not None and lease_token is not None:
+        heartbeat_task = asyncio.create_task(_maintain_nexus_turn_lease(
+            lease_store, lease_turn_id, lease_token, organization_id,
+            project_id, principal, payload.conversation_id, heartbeat_stop,
+        ))
     try:
         try:
             client, model = get_openai_client(payload.model_id)
@@ -1014,6 +1059,9 @@ async def nexus_project_chat(
         }
 
     finally:
+        if heartbeat_task is not None:
+            heartbeat_stop.set()
+            await heartbeat_task
         if lease_store is not None and lease_turn_id is not None and lease_token is not None:
             await _release_nexus_turn_lease(
                 lease_store, lease_turn_id, lease_token, organization_id,

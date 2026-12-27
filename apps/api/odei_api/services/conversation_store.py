@@ -140,12 +140,12 @@ class MongoConversationStore:
             "organization_id": organization_id, "project_id": project_id,
             "owner_issuer": owner_issuer, "owner_subject": owner_subject,
         }
-        async with self._client.start_session() as session, await session.start_transaction():
+        async def claim_in_transaction(session):
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
-            claimed = await self._collection.find_one_and_update(
+            return await self._collection.find_one_and_update(
                 {
                     **scope,
                     "$or": [
@@ -162,6 +162,9 @@ class MongoConversationStore:
                 {"$set": {"active_turn": lease}},
                 return_document=ReturnDocument.AFTER, session=session,
             )
+
+        async with self._client.start_session() as session:
+            claimed = await session.with_transaction(claim_in_transaction)
         if claimed is not None:
             return {"lease_token": lease_token, "lease_expires_at": lease["lease_expires_at"]}
         current = await self._collection.find_one(scope, {"_id": 0, "active_turn": 1})
@@ -169,6 +172,38 @@ class MongoConversationStore:
         if active and active.get("turn_id") == turn_id and active.get("payload_hash") != payload_hash:
             raise ConversationStoreError("Conversation turn ID was reused with different content")
         return None
+
+    async def renew_turn_lease(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, conversation_id: str,
+        turn_id: str, lease_token: str, lease_seconds: int = 900,
+    ) -> bool:
+        """Extend a live lease only while its exact owner token remains current."""
+        if not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
+            raise ConversationStoreError("Conversation turn lease duration is invalid")
+        now = datetime.now(timezone.utc)
+        scope = {
+            "conversation_id": conversation_id,
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "active_turn.turn_id": turn_id,
+            "active_turn.lease_token": lease_token,
+            "active_turn.lease_expires_at": {"$gt": now},
+        }
+        async def renew_in_transaction(session):
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            return await self._collection.update_one(
+                scope,
+                {"$set": {"active_turn.lease_expires_at": now + timedelta(seconds=lease_seconds)}},
+                session=session,
+            )
+
+        async with self._client.start_session() as session:
+            result = await session.with_transaction(renew_in_transaction)
+        return result.modified_count == 1
 
     async def release_turn_lease(
         self, *, organization_id: str, project_id: str,
@@ -183,14 +218,17 @@ class MongoConversationStore:
             "active_turn.turn_id": turn_id,
             "active_turn.lease_token": lease_token,
         }
-        async with self._client.start_session() as session, await session.start_transaction():
+        async def release_in_transaction(session):
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
-            result = await self._collection.update_one(
+            return await self._collection.update_one(
                 scope, {"$unset": {"active_turn": ""}}, session=session,
             )
+
+        async with self._client.start_session() as session:
+            result = await session.with_transaction(release_in_transaction)
         return result.modified_count == 1
 
     async def append(
