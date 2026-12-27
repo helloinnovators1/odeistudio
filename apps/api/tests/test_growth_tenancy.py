@@ -61,6 +61,23 @@ def test_scope_cannot_be_overridden_by_conflicting_tenant_predicate():
     assert query["$and"][1]["$or"][0]["organization_id"] == "org-b"
 
 
+def test_scope_cannot_be_overridden_by_top_level_tenant_criteria():
+    scope = GrowthOrganizationScope.from_membership({
+        "organization_id": "org-a",
+        "status": "active",
+    })
+    query = scope.mongo_filter({
+        "organization_id": "org-b",
+        "connection_id": "connection-1",
+    })
+    assert query == {
+        "$and": [
+            {"organization_id": "org-a"},
+            {"organization_id": "org-b", "connection_id": "connection-1"},
+        ]
+    }
+
+
 def test_scope_rejects_non_mapping_query_criteria():
     scope = GrowthOrganizationScope.from_membership({
         "organization_id": "org-a",
