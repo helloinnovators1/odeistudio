@@ -67,7 +67,8 @@ class MongoMadIncidentStore:
                 raise MadIncidentValidationError("Alert summary is invalid")
             # Summaries can cross an operator/model-facing boundary. Redact secrets
             # and collapse control characters before persisting or rendering them.
-            summary = " ".join(redact_secrets(raw_summary).split())
+            redacted_summary = redact_secrets(raw_summary)
+            summary = " ".join(re.sub(r"[\\x00-\\x1f\\x7f]+", " ", redacted_summary).split())
             if not 1 <= len(summary) <= 500:
                 raise MadIncidentValidationError("Alert summary is invalid")
             if not isinstance(runbook, str) or not _RUNBOOK.fullmatch(runbook) or ".." in runbook:
