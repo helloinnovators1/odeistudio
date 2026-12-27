@@ -261,6 +261,7 @@ class MongoGovernedToolApprovalStore:
                 {
                     "$set": {
                         "status": "dispatching",
+                        "dispatch_token": uuid4().hex,
                         "consumed_at": now,
                         "dispatch_lease_expires_at": now + timedelta(
                             seconds=dispatch_lease_seconds
@@ -274,7 +275,8 @@ class MongoGovernedToolApprovalStore:
 
     async def finish_dispatch(
         self, *, approval_id: str, organization_id: str, project_id: str,
-        status: str, result_summary: str | None = None,
+        status: str, dispatch_token: str,
+        result_summary: str | None = None,
         failure_code: str | None = None,
     ) -> dict[str, Any] | None:
         """Close a dispatch; uncertain is terminal and is never auto-replayed."""
@@ -291,6 +293,8 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("failure_code is invalid")
         if not isinstance(approval_id, str) or not _APPROVAL_ID.fullmatch(approval_id):
             return None
+        if not isinstance(dispatch_token, str) or not _APPROVAL_ID.fullmatch(dispatch_token):
+            return None
 
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
@@ -304,10 +308,12 @@ class MongoGovernedToolApprovalStore:
                     "organization_id": organization_id,
                     "project_id": project_id,
                     "status": "dispatching",
+                    "dispatch_token": dispatch_token,
                 },
                 {
                     "$set": {
                         "status": status,
+                        "dispatch_token": None,
                         "finished_at": now,
                         "dispatch_lease_expires_at": None,
                         "result_summary": result_summary,
@@ -353,6 +359,7 @@ class MongoGovernedToolApprovalStore:
                             "status": "uncertain",
                             "finished_at": now,
                             "dispatch_lease_expires_at": None,
+                            "dispatch_token": None,
                             "failure_code": "DISPATCH_LEASE_EXPIRED",
                             "result_summary": (
                                 "Dispatch lease expired; external side-effect outcome requires reconciliation"
