@@ -167,6 +167,10 @@ class GovernedToolRegistry:
         _validate_schema(definition.schema)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
+        if type(definition.approval_required) is not bool:
+            raise ValueError("tool approval_required must be boolean")
+        if definition.capability == "execution.run" and not definition.approval_required:
+            raise ValueError("execution.run tools must require explicit approval")
         try:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
