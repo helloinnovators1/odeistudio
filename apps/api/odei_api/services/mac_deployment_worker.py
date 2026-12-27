@@ -131,7 +131,12 @@ class MacDeploymentWorker:
             if (
                 key is not None
                 and _SECRET_KEY.search(key)
-                and not isinstance(value, (Mapping, list))
+                and not (
+                    isinstance(value, (Mapping, list))
+                    and key.lower() in {
+                        "credentials", "provider_credentials", "database_credentials",
+                    }
+                )
             ):
                 if not isinstance(value, str) or not value.startswith("secret://"):
                     raise ValueError("Sensitive configuration must use a secret reference")
