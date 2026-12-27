@@ -89,7 +89,7 @@ class ConversationStore:
         del self.documents[conversation_id]
         return True
 
-    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
+    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None, message_id=None):
         if self.reject_append:
             raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         item = await self.get_for_owner(
@@ -97,10 +97,27 @@ class ConversationStore:
             owner_issuer=owner_issuer, owner_subject=owner_subject,
             conversation_id=conversation_id,
         )
-        if item is None or (expected_version is not None and item["version"] != expected_version):
+        if item is None:
+            return None
+        if message_id is not None:
+            prior = next(
+                (message for message in item["messages"] if message["message_id"] == message_id),
+                None,
+            )
+            if prior is not None:
+                if (
+                    prior["role"] != role or prior["content"] != content
+                    or prior.get("mode") != mode
+                ):
+                    raise ConversationStoreError(
+                        "Conversation message ID was reused with different content"
+                    )
+                return item
+        if expected_version is not None and item["version"] != expected_version:
             return None
         message = {
-            "message_id": uuid4().hex, "role": role, "content": content,
+            "message_id": message_id or uuid4().hex,
+            "role": role, "content": content,
             **({"mode": mode} if mode is not None else {}),
             "created_at": datetime.now(timezone.utc),
         }

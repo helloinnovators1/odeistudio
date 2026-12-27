@@ -66,7 +66,15 @@ class Collection:
 
     async def find_one(self, query, _projection=None):
         for row in self.documents.values():
-            if all(row.get(key) == value for key, value in query.items()):
+            matched = True
+            for key, value in query.items():
+                if key == "messages.message_id":
+                    matched = any(item.get("message_id") == value for item in row.get("messages", []))
+                else:
+                    matched = row.get(key) == value
+                if not matched:
+                    break
+            if matched:
                 return deepcopy(row)
         return None
 
@@ -85,6 +93,11 @@ class Collection:
             if row.get(key) != query[key]:
                 return None
         if "version" in query and row["version"] != query["version"]:
+            return None
+        if "messages.message_id" in query and any(
+            item.get("message_id") == query["messages.message_id"].get("$ne")
+            for item in row.get("messages", [])
+        ):
             return None
         if len(row["messages"]) >= MAX_CONVERSATION_MESSAGES:
             return None
@@ -239,3 +252,53 @@ async def test_conversation_store_redacts_secret_like_titles_and_messages():
     )
     assert "super_secret_token_12345" not in saved["title"]
     assert "super_secret_token_12345" not in saved["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_conversation_append_is_idempotent_for_retried_client_message_id():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Retry safe",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+    }
+    first = await store.append(
+        **common, role="user", content="Review this change", mode="ask",
+        message_id="client-turn-001", expected_version=0,
+    )
+    replay = await store.append(
+        **common, role="user", content="Review this change", mode="ask",
+        message_id="client-turn-001", expected_version=0,
+    )
+    assert replay["version"] == first["version"] == 1
+    assert len(replay["messages"]) == 1
+    assert replay["messages"][0]["message_id"] == "client-turn-001"
+
+
+@pytest.mark.asyncio
+async def test_conversation_append_rejects_message_id_reuse_with_different_payload():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="ID conflict",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+    }
+    await store.append(
+        **common, role="user", content="Original", message_id="client-turn-002",
+        expected_version=0,
+    )
+    with pytest.raises(ValueError, match="reused"):
+        await store.append(
+            **common, role="user", content="Changed", message_id="client-turn-002",
+            expected_version=1,
+        )

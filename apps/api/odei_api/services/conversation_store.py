@@ -1,6 +1,7 @@
 """Tenant- and owner-scoped durable NEXUS conversation storage."""
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -14,6 +15,7 @@ MAX_CONVERSATIONS_PAGE = 50
 MAX_CONVERSATION_MESSAGES = 200
 MAX_CONVERSATION_MESSAGE_CHARS = 16_000
 MAX_CONVERSATION_TOTAL_BYTES = 1_000_000
+_MESSAGE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
 
 class ConversationStoreError(ValueError):
@@ -113,7 +115,7 @@ class MongoConversationStore:
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,
         role: str, content: str, expected_version: int | None = None,
-        mode: str | None = None,
+        mode: str | None = None, message_id: str | None = None,
     ) -> dict | None:
         if role not in {"user", "assistant"}:
             raise ConversationStoreError("Conversation message role is invalid")
@@ -126,12 +128,35 @@ class MongoConversationStore:
             raise ConversationStoreError("Conversation message is empty after secret redaction")
         if expected_version is not None and expected_version < 0:
             raise ConversationStoreError("Conversation version is invalid")
-        query: dict[str, Any] = {
+        if message_id is not None and (
+            not isinstance(message_id, str) or not _MESSAGE_ID.fullmatch(message_id)
+        ):
+            raise ConversationStoreError("Conversation message ID is invalid")
+        message_id = message_id or uuid4().hex
+        scope = {
             "conversation_id": conversation_id,
             "organization_id": organization_id,
             "project_id": project_id,
             "owner_issuer": owner_issuer,
             "owner_subject": owner_subject,
+        }
+        existing = await self._collection.find_one(
+            {**scope, "messages.message_id": message_id}
+        )
+        if existing is not None:
+            prior = next(
+                (item for item in existing.get("messages", []) if item.get("message_id") == message_id),
+                None,
+            )
+            if prior is None or (
+                prior.get("role") != role or prior.get("content") != content
+                or prior.get("mode") != mode
+            ):
+                raise ConversationStoreError("Conversation message ID was reused with different content")
+            return existing
+        query: dict[str, Any] = {
+            **scope,
+            "messages.message_id": {"$ne": message_id},
             "$expr": {"$and": [
                 {"$lt": [{"$size": {"$ifNull": ["$messages", []]}}, MAX_CONVERSATION_MESSAGES]},
                 {"$lte": [
@@ -151,7 +176,7 @@ class MongoConversationStore:
             query["version"] = expected_version
         now = datetime.now(timezone.utc)
         message = {
-            "message_id": uuid4().hex,
+            "message_id": message_id,
             "role": role,
             "content": content,
             **({"mode": mode} if mode is not None else {}),
