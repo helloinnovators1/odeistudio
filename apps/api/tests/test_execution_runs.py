@@ -142,11 +142,21 @@ class _GateCollection:
     async def find_one_and_update(self, query, update, **_kwargs):
         for row in self.rows:
             if self._matches(row, query):
-                row.update(update.get("$set", {}))
+                for key, value in update.get("$set", {}).items():
+                    target = row
+                    parts = key.split(".")
+                    for part in parts[:-1]:
+                        target = target.setdefault(part, {})
+                    target[parts[-1]] = value
                 for key in update.get("$inc", {}):
                     row[key] = row.get(key, 0) + update["$inc"][key]
                 for key in update.get("$unset", {}):
-                    row.pop(key, None)
+                    parts = key.split(".")
+                    target = row
+                    for part in parts[:-1]:
+                        target = target.get(part, {})
+                    if isinstance(target, dict):
+                        target.pop(parts[-1], None)
                 return dict(row)
         return None
 
