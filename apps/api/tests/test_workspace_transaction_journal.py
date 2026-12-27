@@ -633,3 +633,21 @@ def test_receipt_rejects_tampered_duplicate_json_object_keys(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt("f" * 64, transaction_id)
+
+def test_receipt_rejects_oversized_tampered_persisted_json(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    transaction_id = journal.prepare(
+        "1" * 64, [_patch("main.py", "old", "new")], ["old"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"applied": []})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (" " * (64 * 1024 + 1), transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt("1" * 64, transaction_id)
+
