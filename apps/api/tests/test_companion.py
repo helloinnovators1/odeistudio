@@ -28,11 +28,13 @@ def _build_client(tmp_path):
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
+    apply_challenges = ApplyChallengeManager(path=tmp_path / "apply-challenges.sqlite3")
     app = create_companion_app(
         registry,
         workspace_id,
         allowed_origins=[ORIGIN],
         pairing_manager=pairing,
+        apply_challenge_manager=apply_challenges,
         port=8765,
     )
     return TestClient(app, base_url=BASE_URL), registry, pairing, code
@@ -595,16 +597,81 @@ def test_companion_apply_request_rejects_boolean_proposal_version():
         ApplyPatchRequest.model_validate(payload)
 
 
-def test_companion_apply_challenge_is_short_lived_session_bound_and_one_use():
+def test_companion_apply_challenge_is_short_lived_session_bound_and_one_use(tmp_path):
     now = [100.0]
-    manager = ApplyChallengeManager(ttl_seconds=60, clock=lambda: now[0])
+    path = tmp_path / "apply-challenges.sqlite3"
+    manager = ApplyChallengeManager(ttl_seconds=60, clock=lambda: now[0], path=path)
     challenge = manager.issue("workspace_1234567890123456", "session-one")
-    assert manager.consume(challenge, "workspace_1234567890123456", "session-two") is False
-    assert manager.consume(challenge, "workspace_1234567890123456", "session-one") is True
+    restarted = ApplyChallengeManager(ttl_seconds=60, clock=lambda: now[0], path=path)
+    assert restarted.consume(challenge, "workspace_1234567890123456", "session-two") is False
+    assert restarted.consume(challenge, "workspace_1234567890123456", "session-one") is True
     assert manager.consume(challenge, "workspace_1234567890123456", "session-one") is False
     expired = manager.issue("workspace_1234567890123456", "session-one")
     now[0] += 61
-    assert manager.consume(expired, "workspace_1234567890123456", "session-one") is False
+    assert restarted.consume(expired, "workspace_1234567890123456", "session-one") is False
+
+
+def test_companion_apply_challenge_rejects_nonfinite_clock_on_issue(tmp_path):
+    for invalid_now in (float("nan"), float("inf"), float("-inf"), True, 10**400):
+        manager = ApplyChallengeManager(
+            clock=lambda value=invalid_now: value,
+            path=tmp_path / "apply-challenges.sqlite3",
+        )
+        with pytest.raises((RuntimeError, TypeError), match="finite timestamp"):
+            manager.issue("workspace_1234567890123456", "session-one")
+
+
+def test_companion_apply_challenge_fails_closed_on_invalid_clock_during_consume(tmp_path):
+    path = tmp_path / "apply-challenges.sqlite3"
+    manager = ApplyChallengeManager(path=path)
+    challenge = manager.issue("workspace_1234567890123456", "session-one")
+    invalid_clock = ApplyChallengeManager(
+        clock=lambda: float("nan"),
+        path=path,
+    )
+    assert invalid_clock.consume(
+        challenge, "workspace_1234567890123456", "session-one"
+    ) is False
+    assert manager.consume(
+        challenge, "workspace_1234567890123456", "session-one"
+    ) is True
+
+
+def test_companion_apply_challenge_is_consumed_once_across_manager_instances(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "apply-challenges.sqlite3"
+    first = ApplyChallengeManager(path=path)
+    second = ApplyChallengeManager(path=path)
+    challenge = first.issue("workspace_1234567890123456", "session-one")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda manager: manager.consume(
+                challenge, "workspace_1234567890123456", "session-one"
+            ),
+            (first, second),
+        ))
+    assert sorted(results) == [False, True]
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX private file mode")
+def test_companion_apply_challenge_store_uses_private_directory_and_file_modes(tmp_path):
+    path = tmp_path / "private" / "apply-challenges.sqlite3"
+    manager = ApplyChallengeManager(path=path)
+    manager.issue("workspace_1234567890123456", "session-one")
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symbolic-link protection")
+def test_companion_apply_challenge_store_rejects_database_symlink(tmp_path):
+    target = tmp_path / "target.sqlite3"
+    target.write_bytes(b"not a challenge database")
+    alias = tmp_path / "apply-challenges.sqlite3"
+    alias.symlink_to(target)
+    with pytest.raises(RuntimeError, match="symbolic link"):
+        ApplyChallengeManager(path=alias)
+    assert target.read_bytes() == b"not a challenge database"
+
 
 
 def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
@@ -1425,3 +1492,12 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("ttl_seconds", [True, False, 0, -1, 3601, 10**100])
+def test_companion_apply_challenge_rejects_unbounded_ttl(tmp_path, ttl_seconds):
+    with pytest.raises(ValueError, match="between 1 and 3600 seconds"):
+        ApplyChallengeManager(
+            ttl_seconds=ttl_seconds,
+            path=tmp_path / "apply-challenges.sqlite3",
+        )
