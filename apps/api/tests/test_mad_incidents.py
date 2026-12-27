@@ -292,3 +292,28 @@ async def test_incident_list_rejects_non_boolean_resolved_filter_and_unhashable_
             incident_id="missing-incident", action=[], actor="operator-1",
             expected_version=1,
         )
+
+
+@pytest.mark.asyncio
+async def test_record_alerts_validates_entire_batch_before_persisting_any_alert():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid_alert = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    invalid_alert = {
+        "id": "mad.execution.bad_runbook",
+        "deduplication_key": "execution-bad-runbook",
+        "severity": "critical",
+        "summary": "Malformed runbook.",
+        "runbook": "docs/runbooks/../../secrets.txt",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="runbook"):
+        await store.record_alerts([valid_alert, invalid_alert])
+
+    assert collection.documents == {}
