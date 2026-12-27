@@ -11,7 +11,11 @@ from typing import Any
 
 from pymongo import ASCENDING, DESCENDING
 
+from odei_api.services.secret_redaction import redact_secrets
+
 _INCIDENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
+_ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
+_RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
 
 
@@ -46,17 +50,28 @@ class MongoMadIncidentStore:
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert entry is invalid")
             incident_id = alert.get("deduplication_key")
             if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
                 raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
             severity = alert.get("severity")
-            if severity not in {"info", "warning", "critical"}:
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
                 raise MadIncidentValidationError("Alert severity is invalid")
-            summary = alert.get("summary")
+            raw_summary = alert.get("summary")
             runbook = alert.get("runbook")
-            if not isinstance(summary, str) or not 1 <= len(summary) <= 500:
+            if not isinstance(raw_summary, str):
                 raise MadIncidentValidationError("Alert summary is invalid")
-            if not isinstance(runbook, str) or not runbook.startswith("docs/runbooks/") or len(runbook) > 256:
+            # Summaries can cross an operator/model-facing boundary. Redact secrets
+            # and collapse control characters before persisting or rendering them.
+            redacted_summary = redact_secrets(raw_summary)
+            summary = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", redacted_summary).split())
+            if not 1 <= len(summary) <= 500:
+                raise MadIncidentValidationError("Alert summary is invalid")
+            if not isinstance(runbook, str) or not _RUNBOOK.fullmatch(runbook) or ".." in runbook:
                 raise MadIncidentValidationError("Alert runbook is invalid")
 
             existing = await self.collection.find_one({"_id": incident_id}, **session_options)
@@ -64,7 +79,7 @@ class MongoMadIncidentStore:
                 document = {
                     "_id": incident_id,
                     "incident_id": incident_id,
-                    "alert_id": alert.get("id", incident_id),
+                    "alert_id": alert_id,
                     "severity": severity,
                     "summary": summary,
                     "runbook": runbook,
