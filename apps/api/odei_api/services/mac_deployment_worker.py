@@ -157,7 +157,7 @@ class MacDeploymentWorker:
             capabilities = getattr(adapter, "capabilities", None)
             surface = getattr(adapter, "surface", None)
             if not isinstance(capabilities, MacProviderCapabilities):
-                raise ValueError("Provider adapter has no validated capability manifest")
+                raise TypeError("Provider adapter has no validated capability manifest")
             if capabilities.provider != provider_name:
                 raise ValueError("Provider adapter identity does not match its registry key")
             if not isinstance(surface, str) or surface not in capabilities.surfaces:
