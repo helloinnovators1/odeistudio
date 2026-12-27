@@ -386,9 +386,12 @@ class DurableWorkspaceJournal:
         try:
             if row["state"] not in {"committed", "recovered", "conflict"}:
                 raise ValueError("invalid terminal state")
+            receipt_json = row["receipt_json"]
+            if not isinstance(receipt_json, str) or len(receipt_json.encode("utf-8")) > 64 * 1024:
+                raise ValueError("receipt size or encoding is invalid")
             receipt = (
                 json.loads(
-                    row["receipt_json"],
+                    receipt_json,
                     parse_constant=_reject_json_constant,
                     object_pairs_hook=_reject_duplicate_json_keys,
                 )
