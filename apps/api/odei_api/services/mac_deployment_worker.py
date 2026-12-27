@@ -45,6 +45,10 @@ class MacProviderAdapter(Protocol):
     capabilities: MacProviderCapabilities
     surface: str
 
+    async def dry_run(
+        self, config: Mapping[str, Any], *, environment: str,
+    ) -> bool: ...
+
     async def deploy(
         self, config: Mapping[str, Any], *, environment: str,
         idempotency_key: str,
@@ -207,6 +211,18 @@ class MacDeploymentWorker:
                     revision.get("config", {}), environment=environment,
                     provider=provider_name, attempt_id=attempt_id,
                 )
+                capabilities.authorize(
+                    surface=surface, operation="plan", environment=environment,
+                )
+                dry_run_succeeded = await asyncio.wait_for(
+                    self._with_heartbeat(
+                        adapter.dry_run(config, environment=environment),
+                        attempt_id=attempt_id,
+                    ),
+                    timeout=self.operation_timeout_seconds,
+                )
+                if dry_run_succeeded is not True:
+                    raise ValueError("Provider dry-run did not explicitly succeed")
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
                         adapter.deploy(
