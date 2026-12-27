@@ -46,7 +46,9 @@ def _validated_symbol_query(name: str) -> str:
 
 def _validated_embedding_vector(value: Any, *, field: str) -> list[float]:
     """Require a bounded vector of finite, representable, non-Boolean numbers."""
-    if not isinstance(value, list) or not value or len(value) > 8_192:
+    if not isinstance(value, list):
+        raise TypeError(f"{field} must be a list of numeric values")
+    if not value or len(value) > 8_192:
         raise ValueError(f"{field} must contain 1 to 8192 finite numeric values")
     normalized: list[float] = []
     for item in value:
