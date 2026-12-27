@@ -105,6 +105,10 @@ async def test_only_one_worker_can_claim_and_finish_attempt_and_success_requires
             attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
             provider_deployment_id=None, result_summary="Unverified receipt",
         )
+    await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="deploy-42",
+    )
     failed_verification = await store.finish(
         attempt_id=attempt["_id"], worker_id="worker-1", verified=False,
         provider_deployment_id="deploy-42", result_summary="Health check failed",
@@ -169,6 +173,10 @@ async def test_worker_lease_heartbeat_expiry_reclaim_and_fencing():
             attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
             provider_deployment_id="stale-worker", result_summary="Stale completion",
         )
+    await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-2",
+        provider_deployment_id="deployment-2",
+    )
     completed = await store.finish(
         attempt_id=attempt["_id"], worker_id="worker-2", verified=True,
         provider_deployment_id="deployment-2", result_summary="Verified",
@@ -323,3 +331,23 @@ async def test_finish_cannot_replace_recorded_provider_deployment_receipt():
         result_summary="Verified original deployment",
     )
     assert completed["state"] == "succeeded"
+
+
+
+@pytest.mark.asyncio
+async def test_success_cannot_be_finalized_without_prior_provider_receipt_recording():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="receipt-required-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    with pytest.raises(MacDeploymentConflict):
+        await store.finish(
+            attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+            provider_deployment_id="invented-deployment-id",
+            result_summary="Must have a recorded provider receipt",
+        )
+    assert attempts.items[attempt["_id"]]["state"] == "running"
+    assert attempts.items[attempt["_id"]]["provider_deployment_id"] is None
