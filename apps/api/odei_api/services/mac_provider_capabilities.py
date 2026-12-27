@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import FrozenSet
 
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
-_VERSION = re.compile(r"^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
+_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
 _SURFACES = frozenset({
     "frontend", "edge", "dns", "registrar", "shared-hosting",
     "vps", "container", "kubernetes", "database", "object-storage",
