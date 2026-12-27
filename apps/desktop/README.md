@@ -34,7 +34,7 @@ npm run rebuild
 npm start
 ```
 
-An unpackaged development run still loads `https://zurios.vercel.app/odeistudio?window=ide` by default. Set `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` to use the local Vite development server.
+Packaged builds load the renderer bundled at `resources/web/index.html`. Unpackaged development runs load the local Vite renderer at `http://127.0.0.1:3002/?window=ide` by default. Set `ODEI_DESKTOP_URL` only when you intentionally need to override that origin. The desktop host does not depend on a Zuri OS route or a remote hosted IDE to render the packaged interface.
 
 ## Native capabilities
 
@@ -42,6 +42,8 @@ An unpackaged development run still loads `https://zurios.vercel.app/odeistudio?
 - Repository status, staged/unstaged diff, stage, unstage and commit.
 - Up to four interactive PTY sessions rooted in the selected workspace.
 - Isolated browser view restricted to HTTP(S).
+
+The native host currently provides its own bounded workspace, Git and terminal IPC. The separate ODEI Desktop Companion service is not yet bundled or launched by this package, and its governed patch-application workflow is not exposed through the desktop UI. Do not interpret local file browsing or Git operations as Companion integration or as approval-governed file writes.
 
 ## Downloads and releases
 
