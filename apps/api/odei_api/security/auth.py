@@ -34,6 +34,27 @@ class Principal:
     scopes: frozenset[str] = frozenset()
 
 
+def _is_canonical_https_url(value: Any) -> bool:
+    """Accept an HTTPS URL without ambiguous authority or suffix components."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return False
+    try:
+        parsed = urlsplit(value)
+        # Accessing hostname and port forces urllib to validate authority syntax.
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and bool(hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.query == ""
+        and parsed.fragment == ""
+    )
+
+
 async def load_jwks(request: Request, jwks_url: str) -> dict[str, Any]:
     """Fetch and cache a bounded JWKS document for the current API process."""
     state = request.app.state
@@ -83,8 +104,8 @@ def verify_access_token(
     audience: str,
 ) -> Principal:
     """Verify signature and mandatory OIDC claims; only RS256 is accepted."""
-    if urlsplit(issuer).scheme != "https" or not urlsplit(issuer).netloc:
-        raise ValueError("Identity issuer must be an HTTPS origin")
+    if not _is_canonical_https_url(issuer):
+        raise ValueError("Identity issuer must be a canonical HTTPS URL")
     if not audience.strip():
         raise ValueError("Identity audience is required")
     header = jwt.get_unverified_header(token)
@@ -213,15 +234,11 @@ async def require_organization_membership(
     """Resolve membership from server-side storage; never trust client role claims."""
     if not isinstance(principal, Principal):
         raise TypeError("principal must be a verified Principal")
-    issuer_parts = urlsplit(principal.issuer) if isinstance(principal.issuer, str) else None
     if (
         not isinstance(principal.subject, str)
         or not principal.subject.strip()
         or principal.subject != principal.subject.strip()
-        or issuer_parts is None
-        or issuer_parts.scheme != "https"
-        or not issuer_parts.netloc
-        or principal.issuer != principal.issuer.strip()
+        or not _is_canonical_https_url(principal.issuer)
     ):
         raise ValueError("principal identity must be canonical and verified")
     if (
