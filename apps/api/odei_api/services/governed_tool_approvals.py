@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -56,7 +57,34 @@ class MongoGovernedToolApprovalStore:
         ):
             if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
                 raise ValueError(f"{field} is invalid")
-        if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://") or len(actor_issuer) > 512:
+        if (
+            not isinstance(actor_issuer, str)
+            or not actor_issuer
+            or len(actor_issuer) > 512
+            or actor_issuer != actor_issuer.strip()
+            or any(character.isspace() or ord(character) < 32 for character in actor_issuer)
+            or "\\" in actor_issuer
+        ):
+            raise ValueError("actor_issuer is invalid")
+        try:
+            issuer = urlsplit(actor_issuer)
+            hostname = issuer.hostname
+            port = issuer.port
+            if hostname is not None:
+                hostname.encode("idna")
+        except (UnicodeError, ValueError):
+            raise ValueError("actor_issuer is invalid") from None
+        if (
+            issuer.scheme != "https"
+            or not issuer.netloc
+            or not hostname
+            or issuer.username is not None
+            or issuer.password is not None
+            or issuer.query
+            or issuer.fragment
+            or "%" in issuer.netloc
+            or (port is not None and not 1 <= port <= 65535)
+        ):
             raise ValueError("actor_issuer is invalid")
         if not isinstance(tool_name, str) or not _TOOL_NAME.fullmatch(tool_name):
             raise ValueError("tool_name is invalid")
