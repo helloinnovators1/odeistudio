@@ -367,3 +367,16 @@ async def test_membership_lookup_rejects_unverified_principal_identity_before_da
             organization_id="org-1",
         )
     assert collection.query is None
+
+
+
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_non_principal_argument_type():
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(TypeError, match="verified Principal"):
+        await require_organization_membership(
+            collection,
+            principal={"subject": "user-123", "issuer": "https://identity.example.test/"},
+            organization_id="org-1",
+        )
+    assert collection.query is None
