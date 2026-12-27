@@ -185,6 +185,31 @@ class GovernedToolRegistry:
             for item in self._tools.values()
         ]
 
+    def read_only_schemas(self) -> list[dict[str, Any]]:
+        """Expose only tools that cannot perform approval-gated side effects."""
+        return [
+            {
+                "type": "function",
+                "name": item.name,
+                "description": item.description,
+                "strict": True,
+                "parameters": dict(item.schema),
+            }
+            for item in self._tools.values()
+            if not item.approval_required
+        ]
+
+    def execute_read_only(self, name: str, arguments: dict[str, Any]) -> str:
+        """Dispatch only definitions explicitly registered without approval."""
+        definition = self._tools.get(name)
+        if definition is None:
+            raise GovernedToolError("tool is not registered")
+        if definition.approval_required:
+            raise GovernedToolError(
+                "approval-gated tools are disabled in the stateless agent runtime"
+            )
+        return self.execute(name, arguments)
+
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
         try:
