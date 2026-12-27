@@ -165,3 +165,18 @@ def test_canonical_tool_argument_digest_rejects_non_finite_values():
     registry, _ = _registry(lambda _: "ok")
     with pytest.raises(GovernedToolError, match="canonical JSON"):
         registry._digest({"value": float("nan")})
+
+def test_execution_capability_cannot_be_registered_without_approval():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="execution.run tools must require explicit one-use approval"):
+        registry.register(ToolDefinition(
+            name="run_unapproved", capability="execution.run",
+            schema={"type": "object", "properties": {}, "required": [],
+                    "additionalProperties": False},
+            handler=lambda _: "should never run",
+            approval_required=False,
+        ))
