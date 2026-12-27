@@ -291,7 +291,7 @@ def test_deeply_nested_tool_arguments_fail_closed_before_audit_or_dispatch():
         cursor["child"] = child
         cursor = child
 
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    with pytest.raises(GovernedToolError, match="size limit"):
         registry.execute("store_payload", {"payload": nested})
 
     assert calls == []
