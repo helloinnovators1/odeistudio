@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from odei_api.services.mac_deployment_worker import MacDeploymentWorker
+from odei_api.services.mac_deployment_worker import MacDeploymentConflict, MacDeploymentWorker
 from odei_api.services.mac_provider_capabilities import MacProviderCapabilities
 
 
@@ -320,3 +320,33 @@ async def test_worker_rejects_malformed_idempotency_key_before_provider_deploy(i
     result = await worker.run_once()
     assert result["state"] == "failed"
     assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("_id", None),
+        ("_id", "bad\\nidentity"),
+        ("environment", []),
+        ("environment", "production\\n"),
+        ("provider", 42),
+        ("provider", "AWS"),
+    ],
+)
+async def test_worker_rejects_malformed_claim_identity_before_provider_io(field, value):
+    queued = attempt()
+    queued[field] = value
+    queued["state"] = "running"
+    queued["worker_id"] = "worker-invalid-identity"
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-identity",
+    )
+    with pytest.raises(MacDeploymentConflict, match="identity is invalid"):
+        await worker.execute_claimed(queued)
+    assert provider.deployed is None
+    assert provider.verified_id is None
