@@ -695,6 +695,7 @@ async def nexus_project_chat_stream(
 
     events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=16)
     cancelled = threading.Event()
+    provider_finished = threading.Event()
 
     def publish(kind: str, value: str | None = None) -> bool:
         while not cancelled.is_set():
@@ -716,6 +717,8 @@ async def nexus_project_chat_stream(
             publish("complete")
         except Exception:  # noqa: BLE001 - provider SDK failures must become safe SSE errors
             publish("error", "NEXUS could not complete the streamed response.")
+        finally:
+            provider_finished.set()
 
     def encode_event(name: str, data: dict) -> bytes:
         return (
@@ -801,10 +804,13 @@ async def nexus_project_chat_stream(
             cancelled.set()
             if not worker.done():
                 worker.cancel()
-            await _release_nexus_turn_lease(
-                lease_store, lease_turn_id, lease_token, organization_id,
-                project_id, principal, payload.conversation_id,
-            )
+            # A cancelled asyncio.to_thread task does not stop its underlying thread.
+            # Keep the lease until expiry if the provider worker may still be running.
+            if provider_finished.is_set():
+                await _release_nexus_turn_lease(
+                    lease_store, lease_turn_id, lease_token, organization_id,
+                    project_id, principal, payload.conversation_id,
+                )
 
     return StreamingResponse(
         event_stream(),
