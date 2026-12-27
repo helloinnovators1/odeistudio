@@ -6,8 +6,8 @@ import pytest
 from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
-    load_mcp_servers,
     _strict_tool_schema,
+    load_mcp_servers,
 )
 
 
