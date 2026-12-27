@@ -68,6 +68,7 @@ def route_state():
 
 def test_parallel_job_group_rejects_boolean_max_attempts():
     from pydantic import ValidationError
+
     from odei_api.services.parallel_jobs_api import CreateParallelJobGroupRequest
 
     for invalid in (True, False):
