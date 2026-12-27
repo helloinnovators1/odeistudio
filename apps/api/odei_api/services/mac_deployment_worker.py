@@ -162,7 +162,7 @@ class MacDeploymentWorker:
                 resolved: dict[str, Any] = {}
                 for child_key, child_value in value.items():
                     if not isinstance(child_key, str):
-                        raise ValueError("Deployment configuration keys must be strings")
+                        raise TypeError("Deployment configuration keys must be strings")
                     resolved[child_key] = await resolve_value(
                         child_value, key=child_key, depth=depth + 1,
                     )
@@ -176,7 +176,7 @@ class MacDeploymentWorker:
 
         result = await resolve_value(config)
         if not isinstance(result, dict):
-            raise ValueError("Deployment configuration must be an object")
+            raise TypeError("Deployment configuration must be an object")
         return result
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
