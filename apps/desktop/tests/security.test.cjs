@@ -47,6 +47,36 @@ test("Git paths are forced to literal pathspecs", () => {
 });
 
 
+test("node-gyp 13.2 async-iterator extraction is already tar v8 compatible", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-upstream-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "await pipeline(",
+    "  res.body,",
+    "  new ShaSum(callback),",
+    "  async (source) => {",
+    "    await tar.extract({",
+    "      input: source.iterator({ destroyOnReturn: false }),",
+    "      strip: 1,",
+    "      cwd: tarExtractDir",
+    "    })",
+    "    await finished(source.resume())",
+    "  }",
+    ")",
+  ].join("\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
   const fs = require("node:fs");
   const os = require("node:os");
