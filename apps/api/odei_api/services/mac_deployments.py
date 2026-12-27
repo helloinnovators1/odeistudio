@@ -95,6 +95,12 @@ class MongoMacDeploymentStore:
             "environment": environment,
             "revision": version,
             "provider": provider,
+            # A production attempt is eligible only after the server-side
+            # revision approval/promote transition; never accept this from the request.
+            "production_approval_granted": (
+                environment == "production"
+                and revision.get("status") in {"approved", "promoted"}
+            ),
             "idempotency_key": idempotency_key,
             "request_fingerprint": fingerprint,
             "requested_by": actor,

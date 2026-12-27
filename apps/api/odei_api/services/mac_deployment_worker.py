@@ -14,6 +14,7 @@ from odei_api.services.mac_deployments import (
     MacDeploymentConflict,
     MongoMacDeploymentStore,
 )
+from odei_api.services.mac_provider_capabilities import MacProviderCapabilities
 
 _SECRET_KEY = re.compile(
     r"(?:secret|password|passwd|token|api[_-]?key|access[_-]?key|private[_-]?key|"
@@ -31,12 +32,22 @@ class MacSecretResolver(Protocol):
 class MacProviderAdapter(Protocol):
     """Trusted provider adapter.
 
+    Each adapter must expose an immutable, validated capability manifest and
+    the exact surface it implements. The worker checks both before provider I/O.
+
     Implementations MUST pass the supplied stable idempotency_key to the
     provider's native idempotency mechanism. A worker can lose its lease after
     the provider succeeds but before the deployment receipt is persisted; a
     reclaimed attempt therefore invokes deploy again with the same key.
     Adapters that cannot guarantee idempotent retries must not be registered.
     """
+
+    capabilities: MacProviderCapabilities
+    surface: str
+
+    async def dry_run(
+        self, config: Mapping[str, Any], *, environment: str,
+    ) -> bool: ...
 
     async def deploy(
         self, config: Mapping[str, Any], *, environment: str,
@@ -137,17 +148,56 @@ class MacDeploymentWorker:
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
-        attempt_id = str(attempt.get("_id", ""))
-        environment = str(attempt.get("environment", ""))
-        provider_name = str(attempt.get("provider", ""))
+        attempt_id = attempt.get("_id")
+        environment = attempt.get("environment")
+        provider_name = attempt.get("provider")
         revision_number = attempt.get("revision")
+        if (
+            not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", attempt_id)
+            or not isinstance(environment, str)
+            or environment not in {"development", "staging", "production"}
+            or not isinstance(provider_name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
+        ):
+            raise MacDeploymentConflict("Claimed deployment identity is invalid")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
         adapter = self.providers.get(provider_name)
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
+            capabilities = getattr(adapter, "capabilities", None)
+            surface = getattr(adapter, "surface", None)
+            if not isinstance(capabilities, MacProviderCapabilities):
+                raise TypeError("Provider adapter has no validated capability manifest")
+            if capabilities.provider != provider_name:
+                raise ValueError("Provider adapter identity does not match its registry key")
+            if not isinstance(surface, str) or surface not in capabilities.surfaces:
+                raise ValueError("Provider adapter surface is not declared by its manifest")
+
             deployment_id = attempt.get("provider_deployment_id")
+            if deployment_id is not None and (
+                not isinstance(deployment_id, str)
+                or not 1 <= len(deployment_id) <= 200
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", deployment_id)
+            ):
+                raise ValueError("Persisted provider deployment identifier is invalid")
+            if deployment_id is None:
+                idempotency_key = attempt.get("idempotency_key")
+                if (
+                    not isinstance(idempotency_key, str)
+                    or not 1 <= len(idempotency_key) <= 200
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", idempotency_key)
+                ):
+                    raise ValueError("Deployment idempotency key is invalid")
+                capabilities.authorize(
+                    surface=surface, operation="deploy", environment=environment,
+                    approval_granted=attempt.get("production_approval_granted") is True,
+                )
+            capabilities.authorize(
+                surface=surface, operation="verify", environment=environment,
+            )
             if deployment_id is None:
                 record = await self.environment_store.get(environment)
                 revision = next(
@@ -161,17 +211,32 @@ class MacDeploymentWorker:
                     revision.get("config", {}), environment=environment,
                     provider=provider_name, attempt_id=attempt_id,
                 )
+                capabilities.authorize(
+                    surface=surface, operation="plan", environment=environment,
+                )
+                dry_run_succeeded = await asyncio.wait_for(
+                    self._with_heartbeat(
+                        adapter.dry_run(config, environment=environment),
+                        attempt_id=attempt_id,
+                    ),
+                    timeout=self.operation_timeout_seconds,
+                )
+                if dry_run_succeeded is not True:
+                    raise ValueError("Provider dry-run did not explicitly succeed")
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
                         adapter.deploy(
                             config, environment=environment,
-                            idempotency_key=str(attempt.get("idempotency_key", "")),
+                            idempotency_key=idempotency_key,
                         ),
                         attempt_id=attempt_id,
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                if (
+                    not isinstance(deployment_id, str)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}", deployment_id)
+                ):
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,

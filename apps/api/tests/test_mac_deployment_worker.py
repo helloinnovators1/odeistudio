@@ -2,7 +2,8 @@ import asyncio
 
 import pytest
 
-from odei_api.services.mac_deployment_worker import MacDeploymentWorker
+from odei_api.services.mac_deployment_worker import MacDeploymentConflict, MacDeploymentWorker
+from odei_api.services.mac_provider_capabilities import MacProviderCapabilities
 
 
 class FakeStore:
@@ -51,10 +52,27 @@ class FakeSecrets:
 
 
 class FakeProvider:
-    def __init__(self, verified=True):
+    def __init__(self, verified=True, dry_run_result=True):
         self.verified = verified
+        self.dry_run_result = dry_run_result
+        self.dry_run_calls = []
         self.deployed = None
         self.verified_id = None
+        self.surface = "vps"
+        self.capabilities = MacProviderCapabilities(
+            provider="aws",
+            adapter_version="1.0.0",
+            surfaces=frozenset({"vps"}),
+            operations=frozenset({"inspect", "plan", "deploy", "verify"}),
+            supports_idempotency=True,
+            supports_dry_run=True,
+            supports_verification=True,
+            supports_audit_receipts=True,
+        )
+
+    async def dry_run(self, config, *, environment):
+        self.dry_run_calls.append((dict(config), environment))
+        return self.dry_run_result
 
     async def deploy(self, config, *, environment, idempotency_key):
         self.deployed = (dict(config), environment, idempotency_key)
@@ -222,3 +240,152 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+
+@pytest.mark.asyncio
+async def test_worker_fails_closed_when_adapter_has_no_capability_manifest():
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    del provider.capabilities
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-no-manifest",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_requires_explicit_production_approval_before_deploy():
+    queued = attempt()
+    queued["environment"] = "production"
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-production-gate",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_accepts_explicit_production_approval_signal():
+    queued = attempt()
+    queued["environment"] = "production"
+    queued["production_approval_granted"] = True
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-approved-production",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "succeeded"
+    assert provider.deployed is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment_id", ["", "x" * 201, "bad\\nidentifier", 42])
+async def test_worker_rejects_malformed_persisted_provider_deployment_id(deployment_id):
+    queued = attempt()
+    queued["provider_deployment_id"] = deployment_id
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-deployment-id",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.verified_id is None
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("idempotency_key", ["", "x" * 201, "bad\\nkey", 42, None])
+async def test_worker_rejects_malformed_idempotency_key_before_provider_deploy(idempotency_key):
+    queued = attempt()
+    queued["idempotency_key"] = idempotency_key
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-idempotency-key",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("_id", None),
+        ("_id", "bad\\nidentity"),
+        ("environment", []),
+        ("environment", "production\\n"),
+        ("provider", 42),
+        ("provider", "AWS"),
+    ],
+)
+async def test_worker_rejects_malformed_claim_identity_before_provider_io(field, value):
+    queued = attempt()
+    queued[field] = value
+    queued["state"] = "running"
+    queued["worker_id"] = "worker-invalid-identity"
+    store = FakeStore(queued)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-identity",
+    )
+    with pytest.raises(MacDeploymentConflict, match="identity is invalid"):
+        await worker.execute_claimed(queued)
+    assert provider.deployed is None
+    assert provider.verified_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dry_run_result", [False, None, "success", 1])
+async def test_worker_requires_explicit_successful_dry_run_before_deploy(dry_run_result):
+    store = FakeStore(attempt())
+    provider = FakeProvider(dry_run_result=dry_run_result)
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-dry-run-gate",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert len(provider.dry_run_calls) == 1
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+async def test_worker_runs_dry_run_before_provider_deployment():
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-dry-run-success",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "succeeded"
+    assert provider.dry_run_calls == [
+        ({"region": "eu-west-1", "database_password": "sensitive-runtime-value"}, "staging")
+    ]
+    assert provider.deployed is not None
