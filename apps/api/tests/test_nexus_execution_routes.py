@@ -388,7 +388,7 @@ def test_execution_rejects_boolean_task_versions(execution_state, invalid_versio
         json=payload(expected_task_version=invalid_version),
     )
     assert response.status_code == 422
-    assert database["execution_runs"].documents == []
+    assert database["execution_runs"].document is None
 
 
 def test_execution_requires_both_explicit_consents(execution_state):
