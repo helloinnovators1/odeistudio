@@ -134,6 +134,8 @@ $GLOBALS['odei_test_site_options']['woocommerce_custom_orders_table_enabled'] = 
 $network_commerce = ODEI_Site_Intelligence::get_woocommerce_readiness();
 odei_assert( true === $network_commerce['active'], 'network-active WooCommerce is detected in multisite' );
 odei_assert( false === $network_commerce['hpos_configured'], 'disabled HPOS is reported accurately' );
+$network_summary = ODEI_Site_Intelligence::get_site_summary();
+odei_assert( 2 === $network_summary['active_plugin_count'], 'multisite plugin count includes network-active plugins' );
 $GLOBALS['odei_test_site_options']['active_sitewide_plugins'] = array();
 $GLOBALS['odei_test_multisite'] = false;
 
