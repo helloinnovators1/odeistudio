@@ -95,3 +95,47 @@ def test_operation_must_be_supported_by_the_selected_surface():
         manifest.authorize(
             surface="frontend", operation=[], environment="staging",
         )
+
+
+
+@pytest.mark.parametrize(
+    "provider,surfaces",
+    [
+        ("vercel", frozenset({"vps"})),
+        ("namecheap", frozenset({"frontend"})),
+        ("bluehost-cpanel", frozenset({"registrar"})),
+    ],
+)
+def test_known_provider_profiles_reject_unverified_surfaces(provider, surfaces):
+    with pytest.raises(MacProviderCapabilityError, match="verified adapter profile"):
+        adapter(provider=provider, surfaces=surfaces)
+
+
+def test_namecheap_profile_is_limited_to_registrar_and_dns():
+    manifest = adapter(
+        provider="namecheap",
+        surfaces=frozenset({"registrar", "dns"}),
+        operations=frozenset({
+            "inspect", "plan", "verify", "dns-record-upsert",
+            "dns-record-delete",
+        }),
+    )
+    manifest.authorize(
+        surface="dns", operation="inspect", environment="staging",
+    )
+
+
+def test_bluehost_hosting_requires_the_cpanel_adapter_surface():
+    manifest = adapter(
+        provider="bluehost-cpanel",
+        surfaces=frozenset({"shared-hosting"}),
+        operations=frozenset({"inspect", "plan", "verify"}),
+        supports_idempotency=False,
+        supports_dry_run=False,
+        supports_verification=False,
+        supports_audit_receipts=False,
+    )
+    assert manifest.deployment_ready is False
+    manifest.authorize(
+        surface="shared-hosting", operation="inspect", environment="staging",
+    )
