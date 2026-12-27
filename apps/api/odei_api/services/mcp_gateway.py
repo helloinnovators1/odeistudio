@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -129,22 +130,41 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
         for key in ("minLength", "maxLength", "minimum", "maximum", "enum"):
             if key in spec:
                 candidate = spec[key]
-                if key == "enum" and (
-                    not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
-                ):
-                    raise McpGatewayError("MCP tool enum is invalid")
-                if key != "enum" and (
-                    isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0
+                if key == "enum":
+                    if not isinstance(candidate, list) or len(candidate) > 32:
+                        raise McpGatewayError("MCP tool enum is invalid")
+                    for enum_value in candidate:
+                        matches_type = (
+                            (item["type"] == "string" and isinstance(enum_value, str))
+                            or (item["type"] == "integer" and isinstance(enum_value, int) and not isinstance(enum_value, bool))
+                            or (item["type"] == "number" and isinstance(enum_value, (int, float)) and not isinstance(enum_value, bool))
+                            or (item["type"] == "boolean" and isinstance(enum_value, bool))
+                        )
+                        if (
+                            not matches_type
+                            or (isinstance(enum_value, float) and not math.isfinite(enum_value))
+                        ):
+                            raise McpGatewayError("MCP tool enum is invalid")
+                elif key in {"minLength", "maxLength"}:
+                    if item["type"] != "string" or type(candidate) is not int or candidate < 0:
+                        raise McpGatewayError("MCP tool argument bound is invalid")
+                elif (
+                    item["type"] not in {"integer", "number"}
+                    or isinstance(candidate, bool)
+                    or not isinstance(candidate, (int, float))
+                    or (isinstance(candidate, float) and not math.isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 item[key] = candidate
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
+            if item.get("minLength", 0) > item["maxLength"]:
+                raise McpGatewayError("MCP tool string bounds are inconsistent")
         if item["type"] in {"integer", "number"}:
             item["maximum"] = min(item.get("maximum", 1_000_000), 1_000_000)
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
+            if item["minimum"] > item["maximum"]:
+                raise McpGatewayError("MCP tool numeric bounds are inconsistent")
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
