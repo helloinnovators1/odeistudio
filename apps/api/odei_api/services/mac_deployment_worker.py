@@ -128,18 +128,21 @@ class MacDeploymentWorker:
             visited += 1
             if visited > 2_000 or depth > 16:
                 raise ValueError("Deployment configuration exceeds its safe complexity limit")
-            if (
-                key is not None
-                and _SECRET_KEY.search(key)
-                and not (
-                    isinstance(value, (Mapping, list))
-                    and key.lower() in {
-                        "credentials", "provider_credentials", "database_credentials",
-                    }
-                )
-            ):
-                if not isinstance(value, str) or not value.startswith("secret://"):
-                    raise ValueError("Sensitive configuration must use a secret reference")
+            is_secret_reference = isinstance(value, str) and value.startswith("secret://")
+            is_sensitive_key = key is not None and _SECRET_KEY.search(key) is not None
+            is_credential_group = (
+                isinstance(value, (Mapping, list))
+                and key is not None
+                and key.lower() in {
+                    "credentials", "provider_credentials", "database_credentials",
+                }
+            )
+            if is_sensitive_key and not is_secret_reference and not is_credential_group:
+                raise ValueError("Sensitive configuration must use a secret reference")
+            # Resolve secret references wherever they occur, not only under
+            # conventionally named keys; otherwise a secret:// URI could reach
+            # an adapter as an unresolved literal.
+            if is_secret_reference:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise TimeoutError("Secret resolution exceeded the operation deadline")
