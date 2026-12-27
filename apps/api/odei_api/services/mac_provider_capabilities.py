@@ -106,7 +106,10 @@ class MacProviderCapabilities:
         if not isinstance(environment, str) or environment not in {"development", "staging", "production"}:
             raise MacProviderCapabilityError("Environment is not supported")
         if (
-            operation in {"deploy", "rollback", "dns-record-delete", "secret-reference-attach"}
+            operation in {
+                "deploy", "rollback", "dns-record-upsert", "dns-record-delete",
+                "secret-reference-attach",
+            }
             and environment == "production"
             and approval_granted is not True
         ):
