@@ -1,6 +1,7 @@
 """Real MongoDB integration coverage for durable NEXUS tool approvals."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -203,6 +204,32 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         assert expired_record is not None
         assert expired_record["status"] == "expired"
 
+        concurrent_approval = await store.create_pending(**{
+            **common,
+            "tool_call_id": "call-concurrent",
+        })
+
+        async def consume_concurrently():
+            return await store.consume_for_dispatch(
+                approval_id=concurrent_approval["approval_id"],
+                organization_id="org-integration",
+                project_id="project-integration",
+                conversation_id="conversation-integration",
+                run_id="run-integration",
+                tool_name="execution_run",
+                tool_call_id="call-concurrent",
+                arguments_sha256="a" * 64,
+                requester_issuer="https://identity.example.test/",
+                requester_subject="requester",
+                actor_issuer="https://identity.example.test/",
+                actor_subject="approver",
+            )
+
+        concurrent_results = await asyncio.gather(
+            consume_concurrently(), consume_concurrently(),
+        )
+        assert sum(result is not None for result in concurrent_results) == 1
+
         abandoned = await store.create_pending(**{
             **common,
             "tool_call_id": "call-abandoned",
@@ -216,8 +243,11 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
                 "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
             }},
         )
-        assert await store.recover_expired_dispatches() == 1
-        recovered = await store.get(
+        restarted_store = MongoGovernedToolApprovalStore(
+            database["nexus_governed_tool_approvals"], client, database["projects"],
+        )
+        assert await restarted_store.recover_expired_dispatches() == 1
+        recovered = await restarted_store.get(
             organization_id="org-integration",
             project_id="project-integration",
             approval_id=abandoned["approval_id"],
@@ -225,7 +255,7 @@ async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable()
         assert recovered is not None
         assert recovered["status"] == "uncertain"
         assert recovered["failure_code"] == "DISPATCH_LEASE_EXPIRED"
-        assert await store.recover_expired_dispatches() == 0
+        assert await restarted_store.recover_expired_dispatches() == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
