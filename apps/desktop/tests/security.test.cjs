@@ -63,7 +63,7 @@ test("node-gyp 13.2 upstream tar v8 compatibility is recognized without rewritin
       "    await finished(source.resume())",
       "  }",
       ")",
-    ].join("\\n"));
+    ].join("\n"));
     const original = fs.readFileSync(fixture, "utf8");
     assert.equal(patchNodeGypInstallFile(fixture), false);
     assert.equal(fs.readFileSync(fixture, "utf8"), original);
