@@ -684,10 +684,10 @@ def test_pending_rejects_duplicate_json_object_keys_before_recovery(tmp_path):
     ("selected_path", "identity"),
     [
         (b"/tmp/project", "native-id"),
-        ("/tmp/project\\x00suffix", "native-id"),
+        ("/tmp/project\x00suffix", "native-id"),
         ("/tmp/project", ""),
         ("/tmp/project", " native-id"),
-        ("/tmp/project", "native-id\\x00suffix"),
+        ("/tmp/project", "native-id\x00suffix"),
     ],
 )
 def test_root_key_rejects_noncanonical_path_or_native_identity(selected_path, identity):
