@@ -475,3 +475,35 @@ async def test_worker_rejects_structured_value_under_scalar_secret_key():
     assert provider.dry_run_calls == []
     assert provider.deployed is None
     assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_resolves_secret_uris_even_under_non_sensitive_keys_and_arrays():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {
+                    "region": "africa-east",
+                    "metadata": {
+                        "annotation": "secret://vault/metadata/annotation",
+                        "references": ["secret://vault/metadata/first", "public-value"],
+                    },
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-resolve-all-secret-uris",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "succeeded"
+    config = provider.deployed
+    assert config["metadata"]["annotation"] == "sensitive-runtime-value"
+    assert config["metadata"]["references"] == ["sensitive-runtime-value", "public-value"]
+    assert len(secrets.calls) == 2
