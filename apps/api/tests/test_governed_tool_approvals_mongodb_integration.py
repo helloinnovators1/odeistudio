@@ -1,0 +1,188 @@
+"""Real MongoDB integration coverage for durable NEXUS tool approvals."""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from pymongo import AsyncMongoClient
+
+from odei_api.services.governed_tool_approvals import MongoGovernedToolApprovalStore
+
+
+@pytest.mark.asyncio
+async def test_tool_approval_is_scope_bound_single_use_and_restart_recoverable():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_tool_approval_test_{uuid4().hex}"
+    database = client[database_name]
+    await database["projects"].insert_one({
+        "organization_id": "org-integration",
+        "project_id": "project-integration",
+        "status": "active",
+    })
+    store = MongoGovernedToolApprovalStore(
+        database["nexus_governed_tool_approvals"], client, database["projects"],
+    )
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await store.initialize()
+        common = {
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "conversation_id": "conversation-integration",
+            "run_id": "run-integration",
+            "tool_name": "execution_run",
+            "tool_call_id": "call-1",
+            "arguments_sha256": "a" * 64,
+            "requester_issuer": "https://identity.example.test/",
+            "requester_subject": "requester",
+            "approved_by_issuer": "https://identity.example.test/",
+            "approved_by_subject": "approver",
+        }
+        approval = await store.create_pending(**common)
+        assert approval["status"] == "pending"
+        assert approval["version"] == 1
+
+        wrong_scope = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="other-conversation",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="a" * 64,
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert wrong_scope is None
+
+        wrong_arguments = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="b" * 64,
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert wrong_arguments is None
+
+        consumed = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="a" * 64,
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert consumed is not None
+        assert consumed["status"] == "dispatching"
+        assert consumed["version"] == 2
+
+        # A second worker/retry cannot consume the same approval.
+        replay = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="call-1",
+            arguments_sha256="a" * 64,
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert replay is None
+
+        finished = await store.finish_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            status="completed",
+            result_summary="Completed with token ghp_abcdefghijklmnopqrstuvwxyz123456",
+        )
+        assert finished is not None
+        assert finished["status"] == "completed"
+        assert "[REDACTED]" in finished["result_summary"]
+        assert await store.finish_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            status="completed",
+        ) is None
+
+        abandoned = await store.create_pending(**{
+            **common,
+            "tool_call_id": "call-abandoned",
+        })
+        await database["nexus_governed_tool_approvals"].update_one(
+            {"_id": abandoned["approval_id"]},
+            {"$set": {
+                "status": "dispatching",
+                "version": 2,
+                "consumed_at": datetime.now(timezone.utc) - timedelta(minutes=3),
+                "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+            }},
+        )
+        assert await store.recover_expired_dispatches() == 1
+        recovered = await store.get(
+            organization_id="org-integration",
+            project_id="project-integration",
+            approval_id=abandoned["approval_id"],
+        )
+        assert recovered is not None
+        assert recovered["status"] == "uncertain"
+        assert recovered["failure_code"] == "DISPATCH_LEASE_EXPIRED"
+        assert await store.recover_expired_dispatches() == 0
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+def test_approval_store_rejects_malformed_invocation_and_expiry_before_database_use():
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid input must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    with pytest.raises(ValueError, match="tool_name"):
+        import asyncio
+
+        asyncio.run(store.create_pending(
+            organization_id="org", project_id="project",
+            conversation_id="conversation", run_id="run",
+            tool_name="Not_A_Tool", tool_call_id="call",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            approved_by_issuer="https://identity.example.test/",
+            approved_by_subject="approver",
+        ))
+    with pytest.raises(ValueError, match="expiry"):
+        import asyncio
+
+        asyncio.run(store.create_pending(
+            organization_id="org", project_id="project",
+            conversation_id="conversation", run_id="run",
+            tool_name="execution_run", tool_call_id="call",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            approved_by_issuer="https://identity.example.test/",
+            approved_by_subject="approver",
+            expires_in_seconds=True,
+        ))
