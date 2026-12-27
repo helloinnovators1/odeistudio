@@ -7,6 +7,7 @@ import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -693,3 +694,23 @@ def test_pending_rejects_duplicate_json_object_keys_before_recovery(tmp_path):
 def test_root_key_rejects_noncanonical_path_or_native_identity(selected_path, identity):
     with pytest.raises(ValueError, match="canonical|identity"):
         workspace_root_key(selected_path, identity)
+
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [True, False, "1", None, float("nan"), float("inf"), float("-inf"), 0, 300.1],
+)
+def test_workspace_lease_rejects_invalid_timeout_types_and_values(tmp_path, timeout_seconds):
+    directory = tmp_path / "lease-state"
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 30, 300])
+def test_workspace_lease_accepts_bounded_finite_timeout_values(tmp_path, timeout_seconds):
+    directory = tmp_path / "lease-state"
+    lease = DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+    assert lease.timeout_seconds == timeout_seconds
+    assert directory.is_dir()
