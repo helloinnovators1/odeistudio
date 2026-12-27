@@ -1021,7 +1021,7 @@ class MongoExecutionRunStore:
                 if not dependents:
                     break
                 for dependent in dependents:
-                        last_dependent_id = dependent["_id"]
+                    last_dependent_id = dependent["_id"]
                     gate = dependent.get("dispatch_gate") or {}
                     predecessor_ids = gate.get("depends_on_run_ids", [])
                     if not predecessor_succeeded:
