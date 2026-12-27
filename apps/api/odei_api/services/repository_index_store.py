@@ -51,7 +51,7 @@ def _validated_embedding_vector(value: Any, *, field: str) -> list[float]:
     normalized: list[float] = []
     for item in value:
         if isinstance(item, bool) or not isinstance(item, (int, float)):
-            raise ValueError(f"{field} must contain 1 to 8192 finite numeric values")
+            raise TypeError(f"{field} must contain numeric values")
         try:
             number = float(item)
         except (OverflowError, TypeError, ValueError) as exc:
