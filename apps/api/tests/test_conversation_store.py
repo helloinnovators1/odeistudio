@@ -85,6 +85,19 @@ class Collection:
             return type("DeleteResult", (), {"deleted_count": 0})()
         del self.documents[key]
         return type("DeleteResult", (), {"deleted_count": 1})()
+    async def update_one(self, query, update, **_kwargs):
+        row = self.documents.get(query["conversation_id"])
+        if row is None or any(row.get(field) != query[field] for field in ("organization_id", "project_id", "owner_issuer", "owner_subject")):
+            return type("UpdateResult", (), {"modified_count": 0})()
+        for key, value in query.items():
+            if key.startswith("active_turn."):
+                if row.get("active_turn", {}).get(key.split(".", 1)[1]) != value:
+                    return type("UpdateResult", (), {"modified_count": 0})()
+        if "$unset" in update:
+            row.pop("active_turn", None)
+            return type("UpdateResult", (), {"modified_count": 1})()
+        return type("UpdateResult", (), {"modified_count": 0})()
+
     async def find_one_and_update(self, query, update, return_document=None, **_kwargs):
         row = self.documents.get(query["conversation_id"])
         if row is None:
@@ -94,6 +107,14 @@ class Collection:
                 return None
         if "version" in query and row["version"] != query["version"]:
             return None
+        if "$or" in query:
+            now = query["$or"][1]["active_turn.lease_expires_at"]["$lte"]
+            active = row.get("active_turn")
+            if active is not None and active.get("lease_expires_at") > now:
+                return None
+        if "$set" in update and "active_turn" in update["$set"]:
+            row["active_turn"] = deepcopy(update["$set"]["active_turn"])
+            return deepcopy(row)
         if "messages.message_id" in query and any(
             item.get("message_id") == query["messages.message_id"].get("$ne")
             for item in row.get("messages", [])
