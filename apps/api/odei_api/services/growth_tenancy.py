@@ -38,9 +38,13 @@ class GrowthOrganizationScope:
         if membership.get("status") != "active":
             raise GrowthTenantScopeError("An active organization membership is required")
         organization_id = membership.get("organization_id")
-        if not isinstance(organization_id, str) or not organization_id.strip():
+        if (
+            not isinstance(organization_id, str)
+            or not organization_id.strip()
+            or organization_id != organization_id.strip()
+        ):
             raise GrowthTenantScopeError("Membership organization_id is invalid")
-        return cls(organization_id=organization_id.strip())
+        return cls(organization_id=organization_id)
 
     def mongo_filter(self, criteria: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Conjoin tenant scope with caller criteria so it cannot be overwritten.
