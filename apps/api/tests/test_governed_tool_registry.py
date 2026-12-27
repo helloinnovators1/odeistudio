@@ -242,3 +242,17 @@ def test_execution_tools_cannot_bypass_approval_or_use_non_boolean_policy():
             schema=schema, handler=lambda _: "unsafe",
             approval_required=0,
         ))
+
+
+@pytest.mark.parametrize("consumer_result", [False, None, 1, "consumed", [], {}])
+def test_durable_approval_consumer_requires_exact_boolean_true(consumer_result):
+    calls = []
+    registry, events = _registry(
+        lambda args: calls.append(args) or "should not execute",
+        consume=lambda _approval: consumer_result,
+    )
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="consumed or could not be verified"):
+        registry.execute("run_diagnostics", args, approval=_approval(args))
+    assert calls == []
+    assert events == []
