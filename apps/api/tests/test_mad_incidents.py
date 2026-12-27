@@ -13,6 +13,7 @@ from odei_api.services.mad_incidents import (
 class UpdateResult:
     def __init__(self, modified_count):
         self.modified_count = modified_count
+        self.matched_count = modified_count
 
 
 class Cursor:
@@ -251,3 +252,50 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
         app.state.mad_incident_store = previous_incidents
         app.state.audit_event_store = previous_audit
         app.state.mongo_client = previous_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alert", [
+    None,
+    [],
+    {"deduplication_key": "execution-alert-invalid", "severity": [], "summary": "safe", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
+    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "safe", "runbook": "docs/runbooks/../../secrets.md"},
+    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "safe", "runbook": "docs/runbooks\\\\private.md"},
+    {"deduplication_key": "execution-alert-invalid", "id": "../unsafe", "severity": "warning", "summary": "safe", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
+    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "   ", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
+    {"deduplication_key": "execution-alert-invalid", "severity": "warning", "summary": "line\\nbreak", "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md"},
+])
+async def test_incident_store_rejects_malformed_alert_records(alert):
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.record_alerts([alert])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_resolved,limit", [
+    (1, 10),
+    (False, True),
+    (False, 1.5),
+    (False, 0),
+    (False, 201),
+])
+async def test_incident_store_rejects_invalid_list_query_types(include_resolved, limit):
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.list_incidents(include_resolved=include_resolved, limit=limit)
+
+
+@pytest.mark.asyncio
+async def test_incident_store_rejects_non_string_transition_action():
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError):
+        await store.transition(
+            incident_id="execution-alert-invalid", action=[], actor="operator-1",
+            expected_version=1,
+        )
