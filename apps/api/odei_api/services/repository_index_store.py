@@ -363,28 +363,46 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 50 or not query_embedding:
+        if (
+            isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 50
+            or not isinstance(query_embedding, list) or not query_embedding
+        ):
             raise ValueError("semantic search parameters are invalid")
+
+        def valid_vector(vector: Any) -> bool:
+            # bool is an int subclass in Python but is never a valid embedding
+            # coordinate. Bound magnitudes before norm/dot-product arithmetic so
+            # corrupt persisted vectors cannot overflow scoring calculations.
+            return isinstance(vector, list) and 1 <= len(vector) <= 4096 and all(
+                type(value) in (int, float)
+                and abs(value) <= 1_000_000
+                and math.isfinite(value)
+                for value in vector
+            )
+
+        if not valid_vector(query_embedding):
+            raise ValueError("query embedding is invalid")
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in query_embedding):
-            raise ValueError("query embedding is invalid")
-        query_norm = math.sqrt(sum(value * value for value in query_embedding))
+        query_norm = math.hypot(*query_embedding)
         if query_norm == 0:
             raise ValueError("query embedding is invalid")
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
-            if (
-                not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector)
-            ):
+            if not valid_vector(vector) or len(vector) != len(query_embedding):
                 continue
-            norm = math.sqrt(sum(value * value for value in vector))
+            norm = math.hypot(*vector)
             if norm == 0:
                 continue
-            score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
+            # Normalize before multiplication to avoid overflow from otherwise
+            # finite but unusually large numeric coordinates.
+            score = sum(
+                (float(a) / query_norm) * (float(b) / norm)
+                for a, b in zip(query_embedding, vector)
+            )
             scored.append({
                 "path": chunk["path"],
                 "line_start": chunk["line_start"],
