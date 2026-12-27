@@ -144,7 +144,7 @@ def run_nexus_agent(
     if not cloud_model_consent:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
 
-    tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
+    tools = governed_registry.read_only_schemas() if governed_registry is not None else workspace_tools.schemas()
     history: list[Any] = []
     history_chars = 0
     if prior_messages is not None:
@@ -230,7 +230,7 @@ def run_nexus_agent(
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
                 result = (
-                    governed_registry.execute(name, arguments)
+                    governed_registry.execute_read_only(name, arguments)
                     if governed_registry is not None
                     else workspace_tools.execute(name, arguments)
                 )
