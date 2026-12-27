@@ -302,6 +302,28 @@ async def test_turn_lease_is_exclusive_and_releasable_by_exact_token():
 
 
 @pytest.mark.asyncio
+async def test_expired_turn_lease_can_be_reclaimed():
+    from datetime import timedelta
+
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Expired lease",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+        "turn_id": "client-turn-lease-003", "payload_hash": "d" * 64,
+    }
+    first = await store.claim_turn_lease(**common)
+    collection.documents[created["conversation_id"]]["active_turn"]["lease_expires_at"] -= timedelta(minutes=5)
+    recovered = await store.claim_turn_lease(**common)
+    assert recovered and recovered["lease_token"] != first["lease_token"]
+
+
+@pytest.mark.asyncio
 async def test_turn_lease_rejects_reused_turn_id_with_different_payload():
     collection = Collection()
     store = make_store(collection)
