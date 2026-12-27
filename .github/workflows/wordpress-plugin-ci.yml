@@ -1,0 +1,63 @@
+name: WordPress Plugin CI
+
+on:
+  push:
+    paths:
+      - "packages/integrations/wordpress/**"
+      - "docs/WORDPRESS_INTEGRATION_SPEC.md"
+      - ".github/workflows/wordpress-plugin-ci.yml"
+  pull_request:
+    paths:
+      - "packages/integrations/wordpress/**"
+      - "docs/WORDPRESS_INTEGRATION_SPEC.md"
+      - ".github/workflows/wordpress-plugin-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordpress-plugin-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php-version }} connector checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ["7.4", "8.0", "8.1", "8.2", "8.3", "8.4"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+      - name: PHP syntax checks
+        shell: bash
+        run: |
+          find packages/integrations/wordpress/plugin -type f -name '*.php' -print0 |
+            xargs -0 -n1 php -l
+      - name: Run connector smoke tests
+        working-directory: packages/integrations/wordpress/plugin
+        run: php tests/plugin-smoke.php
+
+  package:
+    name: Plugin package integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Verify distributable plugin structure
+        shell: bash
+        run: |
+          test -f packages/integrations/wordpress/plugin/odei-studio.php
+          test -f packages/integrations/wordpress/plugin/readme.txt
+          test -f packages/integrations/wordpress/plugin/uninstall.php
+          if grep -R -nE '(BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})' packages/integrations/wordpress/plugin; then
+            echo "Potential secret found in plugin package" >&2
+            exit 1
+          fi
