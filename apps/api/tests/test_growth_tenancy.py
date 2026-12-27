@@ -23,6 +23,7 @@ def test_scope_requires_active_server_resolved_membership():
     {"organization_id": "org-a", "status": "disabled"},
     {"organization_id": "", "status": "active"},
     {"organization_id": "   ", "status": "active"},
+    {"organization_id": " org-a ", "status": "active"},
     {"organization_id": 42, "status": "active"},
 ])
 def test_scope_rejects_missing_or_invalid_membership(membership):
