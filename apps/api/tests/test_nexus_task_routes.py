@@ -708,6 +708,62 @@ def test_nexus_stream_endpoint_persists_and_emits_redacted_sse_deltas(route_stat
 
 
 
+def test_nexus_stream_replays_completed_client_turn_without_provider_call(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Idempotent streamed turn"},
+    ).json()
+    payload = {
+        "messages": [{"role": "user", "content": "Stream this answer"}],
+        "conversation_id": item["conversation_id"],
+        "message_id": "client-stream-replay-001",
+        "cloud_model_consent": True,
+    }
+
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def __iter__(self):
+            return iter([
+                SimpleNamespace(type="response.output_text.delta", delta="One saved answer."),
+                SimpleNamespace(type="response.completed"),
+            ])
+
+    class Responses:
+        def stream(self, **kwargs):
+            assert kwargs["store"] is False
+            return Stream()
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "stream-model"),
+    )
+    endpoint = "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream"
+    first = client.post(endpoint, json=payload)
+    assert first.status_code == 200, first.text
+    assert "One saved answer." in first.text
+
+    def provider_must_not_be_called(model_id=None):
+        raise AssertionError("completed streamed turn must replay without a provider call")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client", provider_must_not_be_called
+    )
+    replay = client.post(endpoint, json=payload)
+    assert replay.status_code == 200, replay.text
+    assert "event: delta" in replay.text
+    assert "One saved answer." in replay.text
+    assert '"replayed":true' in replay.text
+    saved = conversations.documents[item["conversation_id"]]
+    assert [message["role"] for message in saved["messages"]] == ["user", "assistant"]
+
+
 
 def test_nexus_chat_rejects_agent_mode_on_read_only_routes(route_state):
     client = TestClient(app)
