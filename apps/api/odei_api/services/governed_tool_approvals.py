@@ -147,47 +147,52 @@ class MongoGovernedToolApprovalStore:
             "failure_code": None,
         }
         try:
-            async with self._client.start_session() as session, await session.start_transaction():
-                await fence_project_write(
-                    self._projects, organization_id=organization_id,
-                    project_id=project_id, session=session,
-                )
-                invocation = {
-                    "organization_id": organization_id,
-                    "project_id": project_id,
-                    "conversation_id": conversation_id,
-                    "run_id": run_id,
-                    "tool_call_id": tool_call_id,
-                    "status": {"$ne": "expired"},
-                }
-                existing = await self._approvals.find_one(invocation, session=session)
-                if existing is not None:
-                    if (
-                        existing.get("status") == "pending"
-                        and existing.get("expires_at") <= now
-                    ):
-                        await self._approvals.update_one(
-                            {
-                                "_id": existing["_id"],
-                                "status": "pending",
-                                "version": existing["version"],
-                                "expires_at": {"$lte": now},
-                            },
-                            {
-                                "$set": {
-                                    "status": "expired",
-                                    "finished_at": now,
-                                    "failure_code": "APPROVAL_EXPIRED",
+            async with self._client.start_session() as session:
+                async def persist(active_session: Any) -> None:
+                    await fence_project_write(
+                        self._projects, organization_id=organization_id,
+                        project_id=project_id, session=active_session,
+                    )
+                    invocation = {
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "conversation_id": conversation_id,
+                        "run_id": run_id,
+                        "tool_call_id": tool_call_id,
+                        "status": {"$ne": "expired"},
+                    }
+                    existing = await self._approvals.find_one(
+                        invocation, session=active_session,
+                    )
+                    if existing is not None:
+                        if (
+                            existing.get("status") == "pending"
+                            and existing.get("expires_at") <= now
+                        ):
+                            await self._approvals.update_one(
+                                {
+                                    "_id": existing["_id"],
+                                    "status": "pending",
+                                    "version": existing["version"],
+                                    "expires_at": {"$lte": now},
                                 },
-                                "$inc": {"version": 1},
-                            },
-                            session=session,
-                        )
-                    else:
-                        raise GovernedToolApprovalConflict(
-                            "This invocation already has a live or terminal approval record"
-                        )
-                await self._approvals.insert_one(document, session=session)
+                                {
+                                    "$set": {
+                                        "status": "expired",
+                                        "finished_at": now,
+                                        "failure_code": "APPROVAL_EXPIRED",
+                                    },
+                                    "$inc": {"version": 1},
+                                },
+                                session=active_session,
+                            )
+                        else:
+                            raise GovernedToolApprovalConflict(
+                                "This invocation already has a live or terminal approval record"
+                            )
+                    await self._approvals.insert_one(document, session=active_session)
+
+                await session.with_transaction(persist)
         except DuplicateKeyError as exc:
             raise GovernedToolApprovalConflict(
                 "A pending approval already exists for this tool invocation"
@@ -240,42 +245,45 @@ class MongoGovernedToolApprovalStore:
 
         now = datetime.now(timezone.utc)
         dispatch_token = secrets.token_hex(32)
-        async with self._client.start_session() as session, await session.start_transaction():
-            await fence_project_write(
-                self._projects, organization_id=organization_id,
-                project_id=project_id, session=session,
-            )
-            consumed = await self._approvals.find_one_and_update(
-                {
-                    "_id": approval_id,
-                    "organization_id": organization_id,
-                    "project_id": project_id,
-                    "conversation_id": conversation_id,
-                    "run_id": run_id,
-                    "tool_name": tool_name,
-                    "tool_call_id": tool_call_id,
-                    "arguments_sha256": arguments_sha256,
-                    "requester_issuer": requester_issuer,
-                    "requester_subject": requester_subject,
-                    "approved_by_issuer": actor_issuer,
-                    "approved_by_subject": actor_subject,
-                    "status": "pending",
-                    "expires_at": {"$gt": now},
-                },
-                {
-                    "$set": {
-                        "status": "dispatching",
-                        "dispatch_token_sha256": hashlib.sha256(dispatch_token.encode("ascii")).hexdigest(),
-                        "consumed_at": now,
-                        "dispatch_lease_expires_at": now + timedelta(
-                            seconds=dispatch_lease_seconds
-                        ),
+        async with self._client.start_session() as session:
+            async def consume(active_session: Any) -> dict[str, Any] | None:
+                await fence_project_write(
+                    self._projects, organization_id=organization_id,
+                    project_id=project_id, session=active_session,
+                )
+                return await self._approvals.find_one_and_update(
+                    {
+                        "_id": approval_id,
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "conversation_id": conversation_id,
+                        "run_id": run_id,
+                        "tool_name": tool_name,
+                        "tool_call_id": tool_call_id,
+                        "arguments_sha256": arguments_sha256,
+                        "requester_issuer": requester_issuer,
+                        "requester_subject": requester_subject,
+                        "approved_by_issuer": actor_issuer,
+                        "approved_by_subject": actor_subject,
+                        "status": "pending",
+                        "expires_at": {"$gt": now},
                     },
-                    "$inc": {"version": 1},
-                },
-                return_document=ReturnDocument.AFTER,
-                session=session,
-            )
+                    {
+                        "$set": {
+                            "status": "dispatching",
+                            "dispatch_token_sha256": hashlib.sha256(dispatch_token.encode("ascii")).hexdigest(),
+                            "consumed_at": now,
+                            "dispatch_lease_expires_at": now + timedelta(
+                                seconds=dispatch_lease_seconds
+                            ),
+                        },
+                        "$inc": {"version": 1},
+                    },
+                    return_document=ReturnDocument.AFTER,
+                    session=active_session,
+                )
+
+            consumed = await session.with_transaction(consume)
         if consumed is not None:
             consumed["dispatch_token"] = dispatch_token
         return consumed
