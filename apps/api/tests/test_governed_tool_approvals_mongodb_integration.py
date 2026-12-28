@@ -386,3 +386,41 @@ async def test_create_pending_rejects_corrupt_existing_expiry_without_replacing_
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("issuer", [
+    "",
+    "https://",
+    "https:///issuer",
+    "http://identity.example.test/",
+    "https://user@identity.example.test/",
+    "https://user:password@identity.example.test/",
+    "https://identity.example.test?tenant=one",
+    "https://identity.example.test#fragment",
+    "https://identity.example.test:bad/",
+    "https://identity.example.test:99999/",
+    " https://identity.example.test/",
+    "https://identity.example.test\\\\@attacker.example/",
+])
+async def test_approval_store_rejects_malformed_issuer_uri_before_database_use(issuer):
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid issuer must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    with pytest.raises(ValueError, match="valid HTTPS issuer"):
+        await store.create_pending(
+            organization_id="org",
+            project_id="project",
+            conversation_id="conversation",
+            run_id="run",
+            tool_name="execution_run",
+            tool_call_id="call",
+            arguments_sha256="a" * 64,
+            requester_issuer=issuer,
+            requester_subject="requester",
+            approved_by_issuer="https://identity.example.test/",
+            approved_by_subject="approver",
+        )
