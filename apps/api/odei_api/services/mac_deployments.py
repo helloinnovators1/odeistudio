@@ -8,11 +8,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
 from pymongo import ASCENDING, DESCENDING
+
+from odei_api.services.mac_provider_readiness import provider_catalog
 
 _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
@@ -74,14 +77,41 @@ class MongoMacDeploymentStore:
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise MacDeploymentError("Verified actor identity is invalid")
 
-        record = await self.environment_store.get(environment, session=session)
-        revision = next(
-            (item for item in record.get("versions", []) if item.get("version") == version),
+        catalog_entry = next(
+            (item for item in provider_catalog() if item["provider"] == provider),
             None,
         )
-        if revision is None:
+        if catalog_entry is not None and catalog_entry["provider_kind"] not in {
+            "deployment_platform", "shared_or_managed_hosting",
+        }:
+            raise MacDeploymentError(
+                "Provider catalog entry is not a deployment target"
+            )
+
+        record = await self.environment_store.get(environment, session=session)
+        if not isinstance(record, Mapping):
+            raise MacDeploymentError("Persisted environment record is invalid")
+        versions = record.get("versions")
+        if not isinstance(versions, list) or len(versions) > 500:
+            raise MacDeploymentError("Persisted environment revisions are invalid")
+        matches: list[Mapping[str, Any]] = []
+        for item in versions:
+            if (
+                not isinstance(item, Mapping)
+                or type(item.get("version")) is not int
+                or item["version"] < 1
+                or not isinstance(item.get("status"), str)
+                or not isinstance(item.get("config"), Mapping)
+            ):
+                raise MacDeploymentError("Persisted environment revision is invalid")
+            if item["version"] == version:
+                matches.append(item)
+        if len(matches) > 1:
+            raise MacDeploymentError("Persisted environment revision is ambiguous")
+        if not matches:
             raise MacDeploymentNotFound("Approved environment revision does not exist")
-        if revision.get("status") not in {"approved", "promoted"}:
+        revision = matches[0]
+        if revision["status"] not in {"approved", "promoted"}:
             raise MacDeploymentError("Only approved revisions can be deployed")
 
         fingerprint = hashlib.sha256(json.dumps(
