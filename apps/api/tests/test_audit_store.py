@@ -211,3 +211,45 @@ async def test_audit_store_rejects_non_datetime_timestamp_values(invalid_timesta
     with pytest.raises(AuditEventValidationError, match="datetime"):
         await store.append(**base, occurred_at=invalid_timestamp)
     assert collection.documents == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_integer", [-(2**63) - 1, 2**63])
+@pytest.mark.parametrize("nested", [False, True])
+async def test_audit_store_rejects_integers_outside_bson_int64(invalid_integer, nested):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "user-1",
+        "action": "organization.membership.read",
+        "target_type": "organization",
+        "target_id": "org-1",
+        "outcome": "success",
+        "request_id": "req-int64-bound",
+    }
+    metadata = {"outer": {"measurement": invalid_integer}} if nested else {"measurement": invalid_integer}
+    with pytest.raises(AuditEventValidationError, match="signed 64-bit"):
+        await store.append(**base, metadata=metadata)
+    assert collection.documents == []
+
+
+@pytest.mark.asyncio
+async def test_audit_store_accepts_signed_int64_boundaries():
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "user-1",
+        "action": "organization.membership.read",
+        "target_type": "organization",
+        "target_id": "org-1",
+        "outcome": "success",
+        "request_id": "req-int64-valid",
+    }
+    event = await store.append(
+        **base, metadata={"min": -(2**63), "max": 2**63 - 1}
+    )
+    assert event["metadata"] == {"min": -(2**63), "max": 2**63 - 1}
