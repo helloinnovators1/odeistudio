@@ -290,8 +290,8 @@ def apply_file_patch_batch(
 
     transaction_id = None
     if journal is not None:
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise WorkspacePatchApplyError("A durable workspace root identity is required")
+        if not isinstance(root_key, str) or not _SHA256.fullmatch(root_key):
+            raise WorkspacePatchApplyError("A canonical durable workspace root identity is required")
         # This write-ahead record must be durable before the first filesystem mutation.
         transaction_id = journal.prepare(root_key, items, originals)
 
