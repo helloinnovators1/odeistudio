@@ -107,6 +107,26 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     return servers
 
 
+def _validate_egress_proxy_url(value: Any) -> str:
+    """Accept only an explicit HTTPS proxy endpoint for production MCP egress."""
+    if not isinstance(value, str) or len(value) > 2048:
+        raise McpGatewayError("NEXUS_MCP_EGRESS_PROXY_URL must be a valid HTTPS proxy URL")
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise McpGatewayError("MCP egress proxy port is invalid") from exc
+    if (
+        parsed.scheme != "https" or not parsed.hostname
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+        or port is not None and not 1 <= port <= 65535
+    ):
+        raise McpGatewayError(
+            "MCP egress proxy must be an HTTPS URL without credentials, query or fragment"
+        )
+    return value
+
+
 def _strict_tool_schema(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or value.get("type") != "object":
         raise McpGatewayError("MCP tool input schema must be an object")
@@ -206,11 +226,26 @@ class McpGateway:
         client: httpx.Client | None = None,
     ) -> None:
         self._servers = {item.server_id: item for item in servers}
-        self._client = client or httpx.Client(
-            timeout=httpx.Timeout(12.0, connect=4.0),
-            follow_redirects=False,
-            trust_env=False,
-        )
+        if client is None and self._servers:
+            proxy_url = os.environ.get("NEXUS_MCP_EGRESS_PROXY_URL", "").strip()
+            if not proxy_url:
+                raise McpGatewayError(
+                    "MCP is disabled until NEXUS_MCP_EGRESS_PROXY_URL points to an "
+                    "approved egress proxy with public-destination and DNS-rebinding controls"
+                )
+            proxy_url = _validate_egress_proxy_url(proxy_url)
+            self._client = httpx.Client(
+                proxy=proxy_url,
+                timeout=httpx.Timeout(12.0, connect=4.0),
+                follow_redirects=False,
+                trust_env=False,
+            )
+        else:
+            self._client = client or httpx.Client(
+                timeout=httpx.Timeout(12.0, connect=4.0),
+                follow_redirects=False,
+                trust_env=False,
+            )
         self._owns_client = client is None
         self._lock = threading.Lock()
         self._next_id = 0
