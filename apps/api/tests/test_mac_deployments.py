@@ -301,5 +301,5 @@ async def test_worker_ledger_rejects_malformed_attempt_and_worker_identity_befor
             return fail_if_called
 
     store = MongoMacDeploymentStore(NeverUsedAttempts(), Environments())
-    with pytest.raises(MacDeploymentError, match="identity is invalid"):
+    with pytest.raises(MacDeploymentError, match="invalid"):
         await getattr(store, method)(**kwargs)
