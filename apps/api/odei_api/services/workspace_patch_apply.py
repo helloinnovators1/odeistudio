@@ -269,6 +269,10 @@ def apply_file_patch_batch(
     """
     if not isinstance(items, list) or not 1 <= len(items) <= 20:
         raise WorkspacePatchApplyError("A patch batch must contain between 1 and 20 files")
+    if journal is not None and (
+        not isinstance(root_key, str) or not _SHA256.fullmatch(root_key)
+    ):
+        raise WorkspacePatchApplyError("A canonical durable workspace root identity is required")
     parsed_items = [_validate_file(item) for item in items]
     paths = ["/".join(parsed[0]).casefold() for parsed in parsed_items]
     if len(set(paths)) != len(paths):
@@ -290,8 +294,6 @@ def apply_file_patch_batch(
 
     transaction_id = None
     if journal is not None:
-        if not isinstance(root_key, str) or not _SHA256.fullmatch(root_key):
-            raise WorkspacePatchApplyError("A canonical durable workspace root identity is required")
         # This write-ahead record must be durable before the first filesystem mutation.
         transaction_id = journal.prepare(root_key, items, originals)
 
