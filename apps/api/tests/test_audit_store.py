@@ -72,6 +72,12 @@ async def test_audit_store_rejects_invalid_identity_action_outcome_and_timestamp
     for override in (
         {"organization_id": "../other"},
         {"actor_issuer": "http://identity.example.test/"},
+        {"actor_issuer": "https://"},
+        {"actor_issuer": "https://user:password@identity.example.test/"},
+        {"actor_issuer": "https://identity.example.test:99999/"},
+        {"actor_issuer": "https://identity.example.test/path?query=1"},
+        {"actor_issuer": "https://identity.example.test/\\\n"},
+        {"actor_issuer": "https://identity.example.test/\\\\evil"},
         {"action": "Not An Action"},
         {"outcome": "unknown"},
         {"occurred_at": datetime(2026, 11, 20)},
@@ -101,6 +107,26 @@ async def test_audit_store_bounds_metadata_and_rejects_non_json_values():
         await store.append(**base, metadata={"bad": object()})
     with pytest.raises(AuditEventValidationError, match="nesting"):
         await store.append(**base, metadata={"a": {"b": {"c": {"d": {"e": "x"}}}}})
+    assert collection.documents == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_number", [float("nan"), float("inf"), float("-inf")])
+async def test_audit_store_rejects_non_finite_metadata_numbers(invalid_number):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    with pytest.raises(AuditEventValidationError, match="numbers must be finite"):
+        await store.append(
+            organization_id="org-1",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="user-1",
+            action="organization.membership.read",
+            target_type="organization",
+            target_id="org-1",
+            outcome="success",
+            request_id="req-non-finite",
+            metadata={"nested": {"measurement": invalid_number}},
+        )
     assert collection.documents == []
 
 
@@ -149,3 +175,61 @@ async def test_audit_store_accepts_started_lifecycle_outcome():
         metadata={"message_count": 1},
     )
     assert event["outcome"] == "started"
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_integer", [-(2**63) - 1, 2**63])
+async def test_audit_store_rejects_integers_outside_bson_signed_64_bit_range(invalid_integer):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    with pytest.raises(AuditEventValidationError, match="signed 64-bit range"):
+        await store.append(
+            organization_id="org-1",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="user-1",
+            action="organization.membership.read",
+            target_type="organization",
+            target_id="org-1",
+            outcome="success",
+            request_id="req-integer-bound",
+            metadata={"nested": {"count": invalid_integer}},
+        )
+    assert collection.documents == []
+
+
+@pytest.mark.asyncio
+async def test_audit_store_accepts_bson_signed_64_bit_integer_boundaries_and_boolean():
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    event = await store.append(
+        organization_id="org-1",
+        actor_issuer="https://identity.example.test/",
+        actor_subject="user-1",
+        action="organization.membership.read",
+        target_type="organization",
+        target_id="org-1",
+        outcome="success",
+        request_id="req-integer-boundaries",
+        metadata={"minimum": -(2**63), "maximum": 2**63 - 1, "enabled": True},
+    )
+    assert event["metadata"] == {
+        "minimum": -(2**63), "maximum": 2**63 - 1, "enabled": True,
+    }
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_timestamp", ["2026-11-20T00:00:00Z", 0, 1, True, False, []])
+async def test_audit_store_rejects_non_datetime_occurred_at_before_insert(invalid_timestamp):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    with pytest.raises(AuditEventValidationError, match="occurred_at must be a datetime"):
+        await store.append(
+            organization_id="org-1",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="user-1",
+            action="organization.membership.read",
+            target_type="organization",
+            target_id="org-1",
+            outcome="success",
+            request_id="req-invalid-timestamp-type",
+            occurred_at=invalid_timestamp,
+        )
+    assert collection.documents == []
