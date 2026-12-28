@@ -161,6 +161,8 @@ class GovernedToolRegistry:
             raise ValueError("tool definition is invalid")
         if definition.name in self._tools or not callable(definition.handler):
             raise ValueError("tool name is duplicated or handler is invalid")
+        if definition.capability == "execution.run" and not definition.approval_required:
+            raise ValueError("execution tools must require explicit approval")
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
         _validate_schema(definition.schema)
