@@ -271,3 +271,40 @@ def test_mcp_call_rejects_noncanonical_or_oversized_arguments_before_network_io(
     with pytest.raises(McpGatewayError):
         gateway.call_tool("docs", "search_docs", arguments)
     client.close()
+
+
+def test_mcp_tool_schema_preserves_and_validates_optional_properties():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+    assert schema["required"] == ["query"]
+    assert schema["properties"] == {
+        "query": {"type": "string", "maxLength": 100},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+    }
+
+
+def test_mcp_tool_schema_rejects_invalid_optional_properties():
+    with pytest.raises(McpGatewayError, match="supported primitive"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "nested": {"type": "object"},
+            },
+            "required": ["query"],
+        })
+
+
+def test_mcp_tool_schema_rejects_non_string_optional_property_names():
+    with pytest.raises(McpGatewayError, match="schema is invalid"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"query": {"type": "string"}, 7: {"type": "string"}},
+            "required": ["query"],
+        })
