@@ -165,7 +165,9 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     "npm_" + "a" * 36,
     "pypi-" + "a" * 55,
     "GOCSPX-" + "a" * 24,
+    "gocspx-" + "a" * 24,
     "sk_live_" + "a" * 24,
+    "SK_LIVE_" + "a" * 24,
     "rk_live_" + "a" * 24,
     "https://hooks.slack.com/services/T12345678/B12345678/" + "a" * 24,
 ])
