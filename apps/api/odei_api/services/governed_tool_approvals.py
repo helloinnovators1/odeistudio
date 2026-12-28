@@ -165,31 +165,46 @@ class MongoGovernedToolApprovalStore:
                         invocation, session=active_session,
                     )
                     if existing is not None:
-                        if (
-                            existing.get("status") == "pending"
-                            and existing.get("expires_at") <= now
-                        ):
-                            await self._approvals.update_one(
-                                {
-                                    "_id": existing["_id"],
-                                    "status": "pending",
-                                    "version": existing["version"],
-                                    "expires_at": {"$lte": now},
-                                },
-                                {
-                                    "$set": {
-                                        "status": "expired",
-                                        "finished_at": now,
-                                        "failure_code": "APPROVAL_EXPIRED",
-                                    },
-                                    "$inc": {"version": 1},
-                                },
-                                session=active_session,
-                            )
-                        else:
+                        if existing.get("status") != "pending":
                             raise GovernedToolApprovalConflict(
                                 "This invocation already has a live or terminal approval record"
                             )
+                        existing_expiry = existing.get("expires_at")
+                        existing_version = existing.get("version")
+                        if (
+                            not isinstance(existing_expiry, datetime)
+                            or type(existing_version) is not int
+                            or existing_version < 1
+                        ):
+                            raise GovernedToolApprovalConflict(
+                                "The persisted approval record is malformed"
+                            )
+                        # BSON datetimes are decoded as naive UTC unless the
+                        # collection uses tz-aware codec options. Normalize before
+                        # comparing with this method's aware UTC clock value.
+                        if existing_expiry.tzinfo is None:
+                            existing_expiry = existing_expiry.replace(tzinfo=timezone.utc)
+                        if existing_expiry > now:
+                            raise GovernedToolApprovalConflict(
+                                "This invocation already has a live or terminal approval record"
+                            )
+                        await self._approvals.update_one(
+                            {
+                                "_id": existing["_id"],
+                                "status": "pending",
+                                "version": existing_version,
+                                "expires_at": {"$lte": now},
+                            },
+                            {
+                                "$set": {
+                                    "status": "expired",
+                                    "finished_at": now,
+                                    "failure_code": "APPROVAL_EXPIRED",
+                                },
+                                "$inc": {"version": 1},
+                            },
+                            session=active_session,
+                        )
                     await self._approvals.insert_one(document, session=active_session)
 
                 await session.with_transaction(persist)
