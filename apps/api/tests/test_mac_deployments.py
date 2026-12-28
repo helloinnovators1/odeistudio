@@ -258,7 +258,7 @@ async def test_verified_finish_requires_provider_receipt_and_preserves_receipt_i
 @pytest.mark.asyncio
 @pytest.mark.parametrize("invalid_receipt", [
     "", " ", "   ", "/leading", " trailing", "trailing ",
-    "line\\nbreak", "control\\x00", "x" * 201, [], 1, True,
+    "line\nbreak", "control\x00", "x" * 201, [], 1, True,
 ])
 async def test_provider_receipt_identifiers_must_be_canonical_before_store_mutation(invalid_receipt):
     attempts = Attempts()
