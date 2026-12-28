@@ -218,6 +218,10 @@ class MongoMadIncidentStore:
             or stored_version < 1
             or not isinstance(status, str)
             or status not in {"firing", "acknowledged", "resolved"}
+            or (
+                "history" in current
+                and not isinstance(current.get("history"), list)
+            )
         ):
             raise MadIncidentValidationError("Stored incident state is invalid")
         next_status = status
