@@ -6,6 +6,7 @@ This module never logs resolved secret values or raw provider exception text.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from collections.abc import Awaitable, Mapping
 from typing import Any, Protocol
@@ -156,12 +157,21 @@ class MacDeploymentWorker:
         # Bound the entire recursive traversal and all secret lookups together.
         deadline = asyncio.get_running_loop().time() + self.operation_timeout_seconds
         visited = 0
+        config_characters = 0
 
         async def resolve_value(value: Any, *, key: str | None = None, depth: int = 0) -> Any:
-            nonlocal visited
+            nonlocal visited, config_characters
             visited += 1
             if visited > 2_000 or depth > 16:
                 raise ValueError("Deployment configuration exceeds its safe complexity limit")
+            if isinstance(key, str):
+                if len(key) > 256:
+                    raise ValueError("Deployment configuration key exceeds its size limit")
+                config_characters += len(key)
+            if isinstance(value, str):
+                config_characters += len(value)
+            if config_characters > 256_000:
+                raise ValueError("Deployment configuration exceeds its aggregate size limit")
 
             is_secret_reference = isinstance(value, str) and value.startswith("secret://")
             is_sensitive_key = key is not None and _SECRET_KEY.search(key) is not None
@@ -208,7 +218,17 @@ class MacDeploymentWorker:
                     await resolve_value(item, depth=depth + 1)
                     for item in value
                 ]
-            return value
+            if value is None or isinstance(value, (bool, str)):
+                return value
+            if isinstance(value, int) and not isinstance(value, bool):
+                if not -(2**63) <= value <= (2**63 - 1):
+                    raise ValueError("Deployment configuration integer is outside the supported range")
+                return value
+            if isinstance(value, float):
+                if not math.isfinite(value):
+                    raise ValueError("Deployment configuration numbers must be finite")
+                return value
+            raise TypeError("Deployment configuration contains an unsupported value")
 
         resolved = await resolve_value(config)
         if not isinstance(resolved, dict):
