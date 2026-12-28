@@ -474,3 +474,33 @@ async def test_worker_rejects_structured_value_under_scalar_secret_key():
     assert result["state"] == "failed"
     assert provider.deployed is None
     assert store.failed is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "value"), [
+    ("_id", []),
+    ("environment", []),
+    ("provider", {}),
+    ("revision", True),
+    ("revision", 0),
+    ("idempotency_key", None),
+    ("idempotency_key", "short"),
+    ("provider_deployment_id", {}),
+])
+async def test_worker_rejects_corrupt_persisted_attempt_fields_before_provider_or_secret_calls(field, value):
+    queued = attempt()
+    queued[field] = value
+    store = FakeStore(queued)
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-corrupt-attempt",
+    )
+    with pytest.raises(Exception, match="persisted fields"):
+        await worker.run_once()
+    assert provider.deployed is None
+    assert secrets.calls == []
+    assert store.finished is None
+    assert store.failed is None
