@@ -6,8 +6,8 @@ import json
 import math
 import re
 import time
-from urllib.parse import urlsplit
 from collections.abc import Callable, Mapping
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,7 +21,11 @@ _MAX_RESULT_CHARS = 16_000
 
 def _is_valid_issuer(value: str) -> bool:
     """Accept an HTTPS issuer URI with an authority, but no userinfo/query/fragment."""
-    if not value or value != value.strip() or any(char.isspace() or ord(char) < 32 for char in value):
+    if (
+        not value
+        or value != value.strip()
+        or any(char.isspace() or ord(char) < 32 for char in value)
+    ):
         return False
     if "\\" in value or "?" in value or "#" in value:
         return False
