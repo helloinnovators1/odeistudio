@@ -54,10 +54,10 @@ The following statuses were fetched from GitHub for the PR heads at this audit. 
 | #512 MCP catalogue/schema/transport hardening | `48d877d8ddf23d75160c45c209d1366ba0f981e5` | API CI, Security Scanning and API Container Build: success | DNS rebinding and connection-time private/link-local/metadata egress enforcement remain deployment network-policy gates. |
 | #519 durable NEXUS dispatch ledger | `2cfc21bcf248960b5690b2a562ce4b386ed37e85` | API CI, Security Scanning and API Container Build: success | Persistence primitive only; not integrated into the stateless live model/tool loop or authenticated approval UI. Keep write tools disabled. |
 | #525 companion patch validation | `8a15be50465cf04a8a7f1056321a800ee697ada4` | Push-triggered API CI and Security Scanning: success | PR is stacked on the DOMPurify security branch; no PR-triggered run was returned for the inspected head. Confirm inherited web/desktop acceptance and dependency stack before integration. |
-| #541 audit metadata validation | `5b27727de5d270b2820b6079b6ef1e87605b7af4` | API CI, Security Scanning and API Container Build: success | Desktop Release remains in progress; the rerun macOS packaging job was in progress at this snapshot. |
+| #541 audit metadata validation | `5b27727de5d270b2820b6079b6ef1e87605b7af4` | API CI, Security Scanning, API Container Build and Desktop Release: success | Release publication was skipped as expected for a PR. |
 | #542 execution-capability approval classification | `a8076ae0e7e99c971e9c6583f9ff5025bf28f25e` | API CI, Security Scanning, API Container Build and Desktop Release: success | This preserves the stateless read-only boundary; it does not complete durable dispatch integration. |
 | #543 monetization / partner ROI | `61d1307c848d9c4dae513c6655d12a6f3247a56d` | Documentation PR | Proposal only; no billing, wallet, ROI engine or payout implementation. |
-| #544 ecosystem continuation register | `c2cb43101a82ab09069d154f9f1f4e791633dd38` | Security Scanning in progress; Desktop Release queued | New documentation PR; do not claim checks complete until exact-head workflows finish. |
+| #544 ecosystem continuation register | `c2cb43101a82ab09069d154f9f1f4e791633dd38` | Security Scanning: failure; Desktop Release: failure (Windows/Linux); macOS queued at last query | Failures are inherited-base blockers: web audit reports vulnerable DOMPurify through Monaco; desktop packaging fails at `patch:node-gyp` with an unsupported installed `install.js` layout. The docs-only PR does not modify either dependency or patch script. |
 
 A passing workflow is not equivalent to issue acceptance, independent review, protected-main merge, staging acceptance or production readiness. Stacked branches must be reconciled against their dependency chain before integration.
 
@@ -98,3 +98,13 @@ For every workstream, record:
 - **Release state:** draft PR, review-ready, merged, staging-accepted or production-accepted.
 
 **This register records the coordination approach and audit findings only. It does not claim that the listed modules are complete, that all branches have been reconciled, or that production is ready.**
+
+
+## CI failure diagnosis — PR #544
+
+Exact-head logs for `c2cb43101a82ab09069d154f9f1f4e791633dd38` identify two pre-existing base-branch issues, not failures in the documentation changes:
+
+1. **Web dependency audit:** `npm audit --audit-level=high` reports two advisories (one moderate, one high); the high advisory is a transitive DOMPurify dependency beneath Monaco. The remediation is already represented in security-fixed feature branches (including #512/#541/#542), but is not present on the `main` base used by this docs-only PR. Do not suppress the audit; integrate the security override through its own reviewed PR.
+2. **Desktop packaging:** Windows and Linux fail at `npm run patch:node-gyp` with `Unsupported node-gyp install.js layout; refusing an unsafe partial patch`. The script on `main` only recognizes the legacy tar v8 layout. PR #525 adds a guarded recognition path for the newer upstream stream-iterator layout, but that branch is stacked and its own desktop packaging acceptance has not yet been evidenced by the inspected runs. Do not broaden the patch with a permissive fallback; first capture the exact installed node-gyp version/source layout in CI and add a deterministic fixture for it.
+
+The #544 documentation PR remains useful but is not CI-green on its current base. The two failures must be fixed in their own code changes and then the documentation PR revalidated on a clean, current base. No workflow was disabled, bypassed or marked successful.
