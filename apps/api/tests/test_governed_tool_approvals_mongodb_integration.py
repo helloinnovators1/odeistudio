@@ -312,3 +312,83 @@ async def test_approval_store_rejects_malformed_invocation_and_expiry_before_dat
             approved_by_subject="approver",
             expires_in_seconds=True,
         )
+
+
+
+@pytest.mark.asyncio
+async def test_recovery_skips_corrupt_dispatch_record_but_processes_valid_records_and_surfaces_warning():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_tool_approval_recovery_corrupt_{uuid4().hex}"
+    database = client[database_name]
+    await database["projects"].insert_one({
+        "organization_id": "org-integration",
+        "project_id": "project-integration",
+        "status": "active",
+    })
+    collection = database["nexus_governed_tool_approvals"]
+    store = MongoGovernedToolApprovalStore(collection, client, database["projects"])
+    try:
+        await store.initialize()
+        approval = await store.create_pending(
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="valid-expired",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            approved_by_issuer="https://identity.example.test/",
+            approved_by_subject="approver",
+        )
+        dispatch = await store.consume_for_dispatch(
+            approval_id=approval["approval_id"],
+            organization_id="org-integration",
+            project_id="project-integration",
+            conversation_id="conversation-integration",
+            run_id="run-integration",
+            tool_name="execution_run",
+            tool_call_id="valid-expired",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="approver",
+        )
+        assert dispatch is not None
+        await collection.update_one(
+            {"_id": approval["approval_id"]},
+            {"$set": {
+                "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=2),
+            }},
+        )
+        await collection.insert_one({
+            "_id": "corrupt-dispatch-record",
+            "organization_id": [],
+            "project_id": "project-integration",
+            "status": "dispatching",
+            "version": True,
+            "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+        })
+
+        with pytest.raises(Exception, match="malformed dispatch recovery"):
+            await store.recover_expired_dispatches(limit=10)
+
+        recovered = await store.get(
+            organization_id="org-integration",
+            project_id="project-integration",
+            approval_id=approval["approval_id"],
+        )
+        assert recovered is not None
+        assert recovered["status"] == "uncertain"
+        corrupt = await collection.find_one({"_id": "corrupt-dispatch-record"})
+        assert corrupt is not None
+        assert corrupt["status"] == "dispatching"
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
