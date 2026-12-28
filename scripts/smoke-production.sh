@@ -1,8 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://zurios.vercel.app}"
+BASE_URL="${BASE_URL:-}"
+: "${BASE_URL:?Set BASE_URL to the verified ODEI production host}"
 BASE_URL="${BASE_URL%/}"
+python3 - "$BASE_URL" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+value = sys.argv[1]
+try:
+    parsed = urlsplit(value)
+    port = parsed.port
+except ValueError as exc:
+    raise SystemExit(f"Invalid BASE_URL: {exc}")
+if (
+    parsed.scheme != "https"
+    or not parsed.hostname
+    or parsed.username is not None
+    or parsed.password is not None
+    or parsed.query
+    or parsed.fragment
+    or any(char.isspace() or ord(char) < 32 for char in value)
+    or (port is not None and not 1 <= port <= 65535)
+):
+    raise SystemExit("BASE_URL must be an HTTPS URL without credentials, query, or fragment")
+PY
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "PASS: $*"; }
@@ -17,11 +40,7 @@ fetch_type() {
   curl --silent --show-error --output /dev/null --write-out '%{content_type}' "$BASE_URL$path"
 }
 
-root_html="$(curl --fail --silent --show-error "$BASE_URL/")" || fail "Zuri OS root is unavailable"
-grep -q '<title>Zuri OS</title>' <<<"$root_html" || fail "root route no longer serves Zuri OS"
-pass "Zuri OS root remains intact"
-
-app_html="$(curl --fail --silent --show-error "$BASE_URL/odeistudio")" || fail "ODEI route is unavailable"
+app_html="$(curl --fail --silent --show-error "$BASE_URL/odeistudio")" || fail "ODEI Studio route is unavailable"
 grep -Eq '<title>ODEI Studio( Window)?</title>' <<<"$app_html" || fail "ODEI route does not serve ODEI Studio"
 js_path="$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' <<<"$app_html" | head -n 1)"
 css_path="$(sed -n 's/.*href="\([^"]*\.css\)".*/\1/p' <<<"$app_html" | head -n 1)"
