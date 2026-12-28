@@ -418,3 +418,43 @@ async def test_alert_observation_rejects_non_string_persisted_status(corrupt_sta
             "summary": "New observation.",
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         }])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_status", [None, 1, [], {}, {"status": "firing"}, "unknown"])
+async def test_incident_transition_rejects_corrupt_persisted_status(corrupt_status):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-state"] = {
+        "_id": "corrupt-transition-state",
+        "version": 1,
+        "status": corrupt_status,
+        "assignee": None,
+        "history": [],
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-state", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_version", [None, True, 0, -1, 1.5, "1"])
+async def test_incident_transition_rejects_corrupt_persisted_version(corrupt_version):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-version"] = {
+        "_id": "corrupt-transition-version",
+        "version": corrupt_version,
+        "status": "firing",
+        "assignee": None,
+        "history": [],
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-version", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
