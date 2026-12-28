@@ -186,9 +186,9 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     if oldest is not None and not isinstance(oldest, str):
         raise ValueError("MAD oldest_queued_at must be a string or null")
     if queued:
-        if not isinstance(oldest, str) or not oldest:
+        if not isinstance(oldest, str):
             raise ValueError("MAD oldest_queued_at is required when queued work exists")
-        if not isinstance(observed_at, str) or not observed_at:
+        if not isinstance(observed_at, str):
             raise ValueError("MAD observed_at is required when queued work exists")
         try:
             oldest_at = datetime.fromisoformat(oldest.replace("Z", "+00:00"))
