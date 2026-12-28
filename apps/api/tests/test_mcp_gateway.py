@@ -322,3 +322,41 @@ def test_mcp_configuration_rejects_legacy_numeric_ip_spellings(endpoint):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
         }]))
+
+
+@pytest.mark.parametrize("arguments", [
+    {"extra": "not-allowed"},
+    {},
+    {"query": 3},
+    {"query": "x" * 101},
+    {"query": "valid", "limit": True},
+    {"query": "valid", "limit": 0},
+    {"query": "valid", "limit": 21},
+])
+def test_mcp_argument_validator_enforces_schema_at_gateway_boundary(arguments):
+    from odei_api.services.mcp_gateway import _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments(schema, arguments)
+
+
+def test_mcp_argument_validator_accepts_valid_optional_arguments():
+    from odei_api.services.mcp_gateway import _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+    _validate_tool_arguments(schema, {"query": "find docs", "limit": 10})
