@@ -253,3 +253,47 @@ async def test_verified_finish_requires_provider_receipt_and_preserves_receipt_i
     )
     assert completed["state"] == "succeeded"
     assert completed["provider_deployment_id"] == "provider-deploy-123"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_receipt", [
+    "", " ", "   ", "/leading", " trailing", "trailing ",
+    "line\\nbreak", "control\\x00", "x" * 201, [], 1, True,
+])
+async def test_provider_receipt_identifiers_must_be_canonical_before_store_mutation(invalid_receipt):
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="receipt-validation-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+
+    with pytest.raises(MacDeploymentError, match="Provider deployment identifier"):
+        await store.record_provider_deployment(
+            attempt_id=attempt["_id"], worker_id="worker-1",
+            provider_deployment_id=invalid_receipt,
+        )
+    with pytest.raises(MacDeploymentError, match="Provider deployment identifier"):
+        await store.finish(
+            attempt_id=attempt["_id"], worker_id="worker-1", verified=False,
+            provider_deployment_id=invalid_receipt, result_summary="Verification failed",
+        )
+    persisted = attempts.items[attempt["_id"]]
+    assert persisted["provider_deployment_id"] is None
+    assert persisted["state"] == "running"
+
+
+@pytest.mark.asyncio
+async def test_provider_receipt_identifier_accepts_bounded_provider_safe_characters():
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="receipt-validation-456", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    recorded = await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="provider:deployment/123.abc",
+    )
+    assert recorded["provider_deployment_id"] == "provider:deployment/123.abc"
