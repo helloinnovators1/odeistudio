@@ -424,3 +424,56 @@ async def test_approval_store_rejects_malformed_issuer_uri_before_database_use(i
             approved_by_issuer="https://identity.example.test/",
             approved_by_subject="approver",
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("issuer_field", ["requester_issuer", "approved_by_issuer"])
+@pytest.mark.parametrize("issuer", ["", "https://", "https://identity.example.test?tenant=one"])
+async def test_create_pending_rejects_malformed_requester_and_approver_issuers(issuer_field, issuer):
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid issuer must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    arguments = {
+        "requester_issuer": "https://identity.example.test/",
+        "requester_subject": "requester",
+        "approved_by_issuer": "https://identity.example.test/",
+        "approved_by_subject": "approver",
+    }
+    arguments[issuer_field] = issuer
+    with pytest.raises(ValueError, match="valid HTTPS issuer"):
+        await store.create_pending(
+            organization_id="org",
+            project_id="project",
+            conversation_id="conversation",
+            run_id="run",
+            tool_name="execution_run",
+            tool_call_id="call",
+            arguments_sha256="a" * 64,
+            **arguments,
+        )
+
+
+@pytest.mark.asyncio
+async def test_dispatch_rejects_malformed_actor_issuer_before_database_use():
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid actor issuer must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    result = await store.consume_for_dispatch(
+        approval_id="a" * 32,
+        organization_id="org",
+        project_id="project",
+        conversation_id="conversation",
+        run_id="run",
+        tool_name="execution_run",
+        tool_call_id="call",
+        arguments_sha256="b" * 64,
+        requester_issuer="https://identity.example.test/",
+        requester_subject="requester",
+        actor_issuer="https://",
+        actor_subject="approver",
+    )
+    assert result is None
