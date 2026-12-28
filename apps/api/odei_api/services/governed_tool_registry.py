@@ -161,6 +161,8 @@ class GovernedToolRegistry:
             raise ValueError("tool definition is invalid")
         if definition.name in self._tools or not callable(definition.handler):
             raise ValueError("tool name is duplicated or handler is invalid")
+        if definition.capability == "execution.run" and not definition.approval_required:
+            raise ValueError("execution tools must require explicit approval")
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
         _validate_schema(definition.schema)
@@ -188,7 +190,8 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
