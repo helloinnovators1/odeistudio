@@ -290,7 +290,14 @@ class DurableWorkspaceJournal:
         """Persist a terminal transaction state and compact away source before-images."""
         if state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
+        if not isinstance(receipt, dict):
+            raise ValueError("Transaction receipt must be an object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Transaction receipt must contain finite JSON values") from exc
         if len(receipt_json.encode("utf-8")) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
@@ -324,9 +331,16 @@ class DurableWorkspaceJournal:
                 payload = json.loads(row["payload_json"])
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
+                patches: list[dict[str, Any]] = []
+                before_images: list[str | None] = []
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                    patches.append(entry["patch"])
+                    before_images.append(entry["before"])
+                # Re-validate the complete persisted manifest on every recovery read.
+                # SQLite corruption or local tampering must not bypass path/hash/size checks.
+                self._validate_payload(patches, before_images)
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
@@ -348,7 +362,12 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        try:
+            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
+        if receipt is not None and not isinstance(receipt, dict):
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:
