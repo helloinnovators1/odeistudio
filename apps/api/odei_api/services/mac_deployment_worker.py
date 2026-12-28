@@ -216,17 +216,39 @@ class MacDeploymentWorker:
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
-        attempt_id = str(attempt.get("_id", ""))
-        environment = str(attempt.get("environment", ""))
-        provider_name = str(attempt.get("provider", ""))
+        if not isinstance(attempt, Mapping):
+            raise MacDeploymentConflict("Claimed deployment attempt must be an object")
+        attempt_id = attempt.get("_id")
+        environment = attempt.get("environment")
+        provider_name = attempt.get("provider")
         revision_number = attempt.get("revision")
+        idempotency_key = attempt.get("idempotency_key")
+        deployment_id = attempt.get("provider_deployment_id")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
+        if (
+            not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", attempt_id)
+            or environment not in {"development", "staging", "production"}
+            or not isinstance(provider_name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
+            or type(revision_number) is not int
+            or revision_number < 1
+            or not isinstance(idempotency_key, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", idempotency_key)
+            or (
+                deployment_id is not None
+                and (
+                    not isinstance(deployment_id, str)
+                    or not 1 <= len(deployment_id) <= 200
+                )
+            )
+        ):
+            raise MacDeploymentConflict("Claimed deployment attempt contains invalid persisted fields")
         adapter = self.providers.get(provider_name)
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
-            deployment_id = attempt.get("provider_deployment_id")
             if deployment_id is None:
                 record = await self.environment_store.get(environment)
                 revision = next(
@@ -244,7 +266,7 @@ class MacDeploymentWorker:
                     self._with_heartbeat(
                         adapter.deploy(
                             config, environment=environment,
-                            idempotency_key=str(attempt.get("idempotency_key", "")),
+                            idempotency_key=idempotency_key,
                         ),
                         attempt_id=attempt_id,
                     ),
