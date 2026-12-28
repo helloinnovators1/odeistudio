@@ -130,6 +130,22 @@ def test_tool_schema_is_enforced_before_audit_or_handler():
     assert events == []
 
 
+
+def test_execution_capability_cannot_be_registered_without_approval():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="execution tools must require explicit approval"):
+        registry.register(ToolDefinition(
+            name="run_unapproved", capability="execution.run",
+            schema={"type": "object", "properties": {}, "required": [],
+                    "additionalProperties": False},
+            handler=lambda _: "unsafe", approval_required=False,
+        ))
+
+
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org", project_id="project",
