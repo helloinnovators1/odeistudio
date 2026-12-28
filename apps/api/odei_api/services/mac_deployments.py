@@ -22,12 +22,10 @@ _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _WORKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
 
-def _validate_attempt_identity(attempt_id: Any, worker_id: Any | None = None) -> None:
+def _validate_attempt_identity(attempt_id: Any, worker_id: Any) -> None:
     if not isinstance(attempt_id, str) or not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
         raise MacDeploymentError("Deployment attempt identifier is invalid")
-    if worker_id is not None and (
-        not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id)
-    ):
+    if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
         raise MacDeploymentError("Worker identity is invalid")
 
 
@@ -342,7 +340,7 @@ class MongoMacDeploymentStore:
         return result
 
     async def get(self, attempt_id: str) -> dict[str, Any]:
-        _validate_attempt_identity(attempt_id)
+        _validate_attempt_identity(attempt_id, "ledger-read")
         record = await self.attempts.find_one({"_id": attempt_id})
         if record is None:
             raise MacDeploymentNotFound("Deployment attempt does not exist")
