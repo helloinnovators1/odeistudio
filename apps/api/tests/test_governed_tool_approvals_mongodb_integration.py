@@ -9,7 +9,10 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
-from odei_api.services.governed_tool_approvals import MongoGovernedToolApprovalStore
+from odei_api.services.governed_tool_approvals import (
+    GovernedToolApprovalError,
+    MongoGovernedToolApprovalStore,
+)
 
 
 @pytest.mark.asyncio
@@ -376,7 +379,7 @@ async def test_recovery_skips_corrupt_dispatch_record_but_processes_valid_record
             "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
         })
 
-        with pytest.raises(Exception, match="malformed dispatch recovery"):
+        with pytest.raises(GovernedToolApprovalError, match="malformed dispatch recovery"):
             await store.recover_expired_dispatches(limit=10)
 
         recovered = await store.get(
