@@ -218,7 +218,7 @@ async def test_alert_observation_retries_after_concurrent_operator_transition():
                 current["status"] = "acknowledged"
                 current["version"] += 1
                 current["history"].append({
-                    "action": "acknowledged", "actor": "operator-1",
+                    "action": "acknowledge", "actor": "operator-1",
                     "at": current["updated_at"], "version": current["version"],
                 })
             return await super().update_one(query, update, session=session)
