@@ -27,6 +27,7 @@ def _valid_history(value: Any) -> bool:
     """Validate bounded persisted history before mutation or operator exposure."""
     if not isinstance(value, list) or len(value) > 200:
         return False
+    previous_version = 0
     for event in value:
         if not isinstance(event, dict) or set(event) - _HISTORY_FIELDS:
             return False
@@ -37,9 +38,10 @@ def _valid_history(value: Any) -> bool:
             or not _HISTORY_IDENTITY.fullmatch(event["actor"])
             or not isinstance(event.get("at"), datetime)
             or type(event.get("version")) is not int
-            or event["version"] < 1
+            or event["version"] <= previous_version
         ):
             return False
+        previous_version = event["version"]
         if "assignee" in event and (
             not isinstance(event["assignee"], str)
             or not _HISTORY_IDENTITY.fullmatch(event["assignee"])
