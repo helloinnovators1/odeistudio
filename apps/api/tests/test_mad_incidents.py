@@ -569,3 +569,46 @@ async def test_incident_observation_rejects_oversized_persisted_history():
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         }])
 
+
+
+@pytest.mark.asyncio
+async def test_incident_store_prevalidates_entire_alert_batch_before_any_write():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    invalid = {
+        "id": "mad.execution.invalid",
+        "deduplication_key": "execution-invalid",
+        "severity": "critical",
+        "summary": "Invalid later alert.",
+        "runbook": "../outside/runbook.md",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="runbook"):
+        await store.record_alerts([valid, invalid])
+
+    assert collection.documents == {}
+
+
+@pytest.mark.asyncio
+async def test_incident_store_rejects_non_object_later_alert_before_any_write():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="entry"):
+        await store.record_alerts([valid, None])
+
+    assert collection.documents == {}
