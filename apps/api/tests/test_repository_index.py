@@ -171,7 +171,7 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
 ])
 def test_excludes_additional_provider_credentials_from_repository_index(tmp_path, secret):
     (tmp_path / "config.py").write_text(
-        f'credential = "{secret}"' + "\\n", encoding="utf-8"
+        f'credential = "{secret}"' + "\n", encoding="utf-8"
     )
     index = RepositoryIndex(tmp_path)
 
