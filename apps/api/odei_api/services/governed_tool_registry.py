@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -90,7 +91,12 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         valid = (
             (expected == "string" and isinstance(value, str))
             or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+            or (
+                expected == "number"
+                and isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value))
+            )
             or (expected == "boolean" and isinstance(value, bool))
             or (expected == "object" and isinstance(value, dict))
             or (expected == "array" and isinstance(value, list))
@@ -188,7 +194,11 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
@@ -221,7 +231,16 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            expires_at = approval.expires_at
+            if (
+                actual != expected
+                or isinstance(expires_at, bool)
+                or not isinstance(expires_at, (int, float))
+                or (isinstance(expires_at, float) and not math.isfinite(expires_at))
+                or expires_at <= time.time()
+                or not isinstance(approval.approval_id, str)
+                or not approval.approval_id.strip()
+            ):
                 raise GovernedToolError("approval does not match this action or has expired")
             with self._lock:
                 if approval.approval_id in self._consumed:
