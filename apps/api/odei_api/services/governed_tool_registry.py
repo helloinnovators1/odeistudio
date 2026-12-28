@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -90,7 +91,7 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         valid = (
             (expected == "string" and isinstance(value, str))
             or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value))
             or (expected == "boolean" and isinstance(value, bool))
             or (expected == "object" and isinstance(value, dict))
             or (expected == "array" and isinstance(value, list))
@@ -188,7 +189,7 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
