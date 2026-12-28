@@ -105,6 +105,26 @@ async def test_audit_store_bounds_metadata_and_rejects_non_json_values():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_number", [float("nan"), float("inf"), float("-inf")])
+async def test_audit_store_rejects_non_finite_metadata_numbers(invalid_number):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    with pytest.raises(AuditEventValidationError, match="numbers must be finite"):
+        await store.append(
+            organization_id="org-1",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="user-1",
+            action="organization.membership.read",
+            target_type="organization",
+            target_id="org-1",
+            outcome="success",
+            request_id="req-non-finite",
+            metadata={"nested": {"measurement": invalid_number}},
+        )
+    assert collection.documents == []
+
+
+@pytest.mark.asyncio
 async def test_audit_store_initializes_tenant_and_time_indexes():
     collection = FakeAuditCollection()
     await MongoAuditEventStore(collection).initialize()
