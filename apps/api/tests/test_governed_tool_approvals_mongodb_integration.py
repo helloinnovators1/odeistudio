@@ -477,3 +477,57 @@ async def test_dispatch_rejects_malformed_actor_issuer_before_database_use():
         actor_subject="approver",
     )
     assert result is None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("issuer", [
+    "",
+    "https://",
+    "https:///issuer",
+    "http://identity.example.test/",
+    "https://user@identity.example.test/",
+    "https://identity.example.test:bad/",
+])
+async def test_approval_store_rejects_malformed_approver_issuer_before_database_use(issuer):
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid approver issuer must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    with pytest.raises(ValueError, match="valid HTTPS issuer"):
+        await store.create_pending(
+            organization_id="org",
+            project_id="project",
+            conversation_id="conversation",
+            run_id="run",
+            tool_name="execution_run",
+            tool_call_id="call",
+            arguments_sha256="a" * 64,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="requester",
+            approved_by_issuer=issuer,
+            approved_by_subject="approver",
+        )
+
+
+@pytest.mark.asyncio
+async def test_dispatch_rejects_malformed_actor_issuer_before_database_use():
+    class NeverUsed:
+        def start_session(self):
+            raise AssertionError("invalid actor issuer must fail before database access")
+
+    store = MongoGovernedToolApprovalStore(object(), NeverUsed(), object())
+    result = await store.consume_for_dispatch(
+        approval_id=uuid4().hex,
+        organization_id="org",
+        project_id="project",
+        conversation_id="conversation",
+        run_id="run",
+        tool_name="execution_run",
+        tool_call_id="call",
+        arguments_sha256="a" * 64,
+        requester_issuer="https://identity.example.test/",
+        requester_subject="requester",
+        actor_issuer="https://user@identity.example.test/",
+        actor_subject="approver",
+    )
+    assert result is None
