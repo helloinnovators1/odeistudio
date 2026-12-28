@@ -1477,22 +1477,21 @@ def test_companion_patch_batch_rejects_noncanonical_root_identity_before_journal
         def prepare(self, *_args, **_kwargs):
             raise AssertionError("invalid root identity must fail before journal write")
 
-    root_fd = os.open(tmp_path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        content = "approved content"
-        item = {
-            "path": "main.py",
-            "operation": "create",
-            "base_sha256": None,
-            "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
-            "content": content,
-        }
-        with pytest.raises(WorkspacePatchApplyError, match="canonical durable workspace root"):
-            apply_file_patch_batch(
-                SimpleNamespace(platform="posix", handle=root_fd),
-                [item],
-                journal=NeverJournal(),
-                root_key=root_key,
-            )
-    finally:
-        os.close(root_fd)
+    content = "approved content"
+    item = {
+        "path": "main.py",
+        "operation": "create",
+        "base_sha256": None,
+        "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "content": content,
+    }
+    # Invalid root identities must be rejected before the workspace handle is
+    # inspected. A sentinel avoids requiring POSIX directory descriptors on
+    # Windows, where opening a directory with os.open is not supported.
+    with pytest.raises(WorkspacePatchApplyError, match="canonical durable workspace root"):
+        apply_file_patch_batch(
+            SimpleNamespace(platform="posix", handle=-1),
+            [item],
+            journal=NeverJournal(),
+            root_key=root_key,
+        )
