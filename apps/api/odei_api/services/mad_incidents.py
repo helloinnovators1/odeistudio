@@ -23,9 +23,9 @@ _HISTORY_FIELDS = {"action", "actor", "at", "version", "assignee"}
 _HISTORY_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 
 
-def _valid_history(value: Any) -> bool:
-    """Validate bounded persisted history before mutation or operator exposure."""
-    if not isinstance(value, list) or len(value) > 200:
+def _valid_history(value: Any, *, expected_version: int) -> bool:
+    """Validate bounded persisted history and its aggregate version before use."""
+    if not isinstance(value, list) or not value or len(value) > 200:
         return False
     previous_version = 0
     for event in value:
