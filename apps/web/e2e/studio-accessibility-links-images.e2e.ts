@@ -17,8 +17,17 @@ test("visible links have accessible names and visible images declare alternative
     const imagesWithoutAlt = Array.from(document.querySelectorAll("img"))
       .filter((element) => element.getClientRects().length && !element.hasAttribute("alt"))
       .map((element) => ({ src: element.getAttribute("src"), id: element.id }));
-    return { links, imagesWithoutAlt };
+    const unnamedImageRoles = Array.from(document.querySelectorAll('[role="img"]'))
+      .filter((element) => element.getClientRects().length)
+      .filter((element) => {
+        const label = element.getAttribute("aria-label")?.trim();
+        const text = element.textContent?.trim();
+        return !(label || text || hasReferencedName(element));
+      })
+      .map((element) => ({ id: element.id, tag: element.tagName }));
+    return { links, imagesWithoutAlt, unnamedImageRoles };
   });
   expect(audit.links, JSON.stringify(audit.links)).toEqual([]);
   expect(audit.imagesWithoutAlt, JSON.stringify(audit.imagesWithoutAlt)).toEqual([]);
+  expect(audit.unnamedImageRoles, JSON.stringify(audit.unnamedImageRoles)).toEqual([]);
 });
