@@ -50,6 +50,18 @@ class SandboxProfile:
     max_output_bytes: int = 256_000
 
     def validate(self) -> None:
+        integer_bounds = (
+            ("timeout_seconds", self.timeout_seconds, 1, 600),
+            ("memory_mb", self.memory_mb, 128, 8_192),
+            ("pids_limit", self.pids_limit, 16, 1_024),
+            ("tmpfs_mb", self.tmpfs_mb, 16, 512),
+            ("max_output_bytes", self.max_output_bytes, 1_024, 1_048_576),
+        )
+        for field, value, minimum, maximum in integer_bounds:
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise ValueError(f"Sandbox {field} must be an integer between {minimum} and {maximum}")
+        if isinstance(self.cpus, bool) or not isinstance(self.cpus, (int, float)):
+            raise TypeError("Sandbox CPU quota must be a finite number")
         if not self.name or len(self.name) > 64 or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", self.name):
             raise ValueError("Sandbox profile name is invalid")
         if not isinstance(self.image, str) or not _IMAGE_DIGEST.fullmatch(self.image):
@@ -62,18 +74,8 @@ class SandboxProfile:
             for item in self.command
         ):
             raise ValueError("Sandbox profile command is invalid")
-        if not 1 <= self.timeout_seconds <= 600:
-            raise ValueError("Sandbox timeout must be between 1 and 600 seconds")
-        if not 128 <= self.memory_mb <= 8_192:
-            raise ValueError("Sandbox memory must be between 128 and 8192 MB")
         if not math.isfinite(self.cpus) or not 0.1 <= self.cpus <= 4.0:
             raise ValueError("Sandbox CPU quota must be between 0.1 and 4 CPUs")
-        if not 16 <= self.pids_limit <= 1_024:
-            raise ValueError("Sandbox process limit must be between 16 and 1024")
-        if not 16 <= self.tmpfs_mb <= 512:
-            raise ValueError("Sandbox temporary storage must be between 16 and 512 MB")
-        if not 1_024 <= self.max_output_bytes <= 1_048_576:
-            raise ValueError("Sandbox output limit must be between 1 KB and 1 MB")
 
 
 class SandboxProfileNotFound(SandboxError):
@@ -204,8 +206,8 @@ class ContainerSandbox:
 
     @staticmethod
     def _validate_arguments(arguments: list[str] | tuple[str, ...]) -> tuple[str, ...]:
-        if isinstance(arguments, (str, bytes)) or len(arguments) > _MAX_ARGUMENTS:
-            raise ValueError("Execution arguments must be a bounded list of strings")
+        if not isinstance(arguments, (list, tuple)) or len(arguments) > _MAX_ARGUMENTS:
+            raise ValueError("Execution arguments must be a bounded list or tuple of strings")
         result = tuple(arguments)
         if any(
             not isinstance(item, str) or len(item) > _MAX_ARGUMENT_CHARS
