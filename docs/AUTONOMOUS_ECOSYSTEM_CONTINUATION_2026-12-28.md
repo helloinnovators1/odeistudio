@@ -54,7 +54,7 @@ The following statuses were fetched from GitHub for the PR heads at this audit. 
 | #512 MCP catalogue/schema/transport hardening | `48d877d8ddf23d75160c45c209d1366ba0f981e5` | API CI, Security Scanning and API Container Build: success | DNS rebinding and connection-time private/link-local/metadata egress enforcement remain deployment network-policy gates. |
 | #519 durable NEXUS dispatch ledger | `2cfc21bcf248960b5690b2a562ce4b386ed37e85` | API CI, Security Scanning and API Container Build: success | Persistence primitive only; not integrated into the stateless live model/tool loop or authenticated approval UI. Keep write tools disabled. |
 | #525 companion patch validation | `8a15be50465cf04a8a7f1056321a800ee697ada4` | Push-triggered API CI and Security Scanning: success | PR is stacked on the DOMPurify security branch; no PR-triggered run was returned for the inspected head. Confirm inherited web/desktop acceptance and dependency stack before integration. |
-| #328 desktop + Monaco security remediation | `ed57ad3df391f84553c2de0d2d73db795ace80f9` | Previous head `e94d26e`: API/security passed, Linux/Windows desktop passed, macOS rerun queued. New head: push API CI and Security Scanning pending with zero jobs | New head adds a guarded patch for Monaco's vendored DOMPurify 3.4.17. Do not claim the runtime fix validated until jobs materialize, build passes and the emitted bundle is inspected. |
+| #328 desktop + Monaco security remediation | `31568abf61be04d34859a66c9b410a162c3b89c0` | Exact-head API CI `52387607385` running; Security Scanning `52387607366` has all four dependency/secret audits passing with CodeQL in progress; Desktop Release `52387607283` Linux/Windows in progress and macOS queued | A Vitest/Node test-discovery defect on prior head `ed57ad3` was fixed by renaming the Node test file and updating the test script. Do not claim exact-head green until all jobs finish; production bundle and browser sanitizer proof remain required. |
 | #541 audit metadata validation | `5b27727de5d270b2820b6079b6ef1e87605b7af4` | API CI, Security Scanning, API Container Build and Desktop Release: success | Release publication was skipped as expected for a PR. |
 | #542 execution-capability approval classification | `a8076ae0e7e99c971e9c6583f9ff5025bf28f25e` | API CI, Security Scanning, API Container Build and Desktop Release: success | This preserves the stateless read-only boundary; it does not complete durable dispatch integration. |
 | #543 monetization / partner ROI | `61d1307c848d9c4dae513c6655d12a6f3247a56d` | Documentation PR | Proposal only; no billing, wallet, ROI engine or payout implementation. |
@@ -111,3 +111,17 @@ Exact-head logs for `c2cb43101a82ab09069d154f9f1f4e791633dd38` identify two pre-
 **Additional Monaco runtime caveat:** Monaco 0.58.0 bundles DOMPurify 3.4.17 in its own distributed code. An npm override can change the dependency graph and make `npm audit` green without changing the vendored sanitizer that Monaco executes. Therefore #328's npm audit remediation must be followed by artifact-level verification of the actual Monaco bundle and browser sanitization tests. Issue #175 now records this separate requirement.
 
 The #544 documentation PR remains useful but is not CI-green on its current base. The two failures must be fixed in their own code changes and then the documentation PR revalidated on a clean, current base. No workflow was disabled, bypassed or marked successful.
+
+
+## PR #328 follow-up — test-runner fix and live validation — 2026-12-28
+
+PR #328 advanced from `ed57ad3df391f84553c2de0d2d73db795ace80f9` to `31568abf61be04d34859a66c9b410a162c3b89c0`.
+
+- The prior Web test job ran 138 Vitest assertions successfully and the Node-native sanitizer test itself passed, but Vitest also collected the Node-native `.test.mjs` file and failed with "No test suite found".
+- Corrected the collision by renaming the Node test to `patch-monaco-dompurify.node-test.mjs`, invoking it explicitly with `node --test`, and deleting the old Vitest-discovered path.
+- Exact-head API CI `52387607385`: web, Python matrix and MongoDB integration jobs running; production-smoke and desktop-security jobs passed.
+- Exact-head Security Scanning `52387607366`: Web/Python/Desktop dependency audits and secret scanning passed; CodeQL running.
+- Exact-head Desktop Release `52387607283`: Linux and Windows package jobs running; macOS queued.
+- The new head is not yet green. Continue polling the exact head and inspect any failing job logs. The shipped Monaco bundle still needs a positive artifact assertion proving the executed sanitizer uses DOMPurify 3.5.2+ and browser sanitization tests.
+
+This update does not authorize a protected-main merge or production deployment.
