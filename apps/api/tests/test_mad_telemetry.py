@@ -268,7 +268,10 @@ def test_mad_alerts_reject_malformed_queue_timestamps(timestamp_field, invalid_t
         "queue": {"queued": 1, "active": 0, "oldest_queued_at": "2026-11-22T11:30:00+00:00"},
         "executions_24h": {"failed": 0},
     }
-    metrics[timestamp_field] = invalid_timestamp
+    if timestamp_field == "oldest_queued_at":
+        metrics["queue"]["oldest_queued_at"] = invalid_timestamp
+    else:
+        metrics[timestamp_field] = invalid_timestamp
     with pytest.raises(ValueError, match="timestamps must be valid ISO-8601"):
         evaluate_mad_alerts(metrics)
 
