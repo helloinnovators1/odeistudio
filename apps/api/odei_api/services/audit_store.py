@@ -138,7 +138,9 @@ class MongoAuditEventStore:
             trace_id = _required_identifier(trace_id, "trace_id")
         if metadata is not None and not isinstance(metadata, Mapping):
             raise AuditEventValidationError("metadata must be an object")
-        timestamp = occurred_at or datetime.now(timezone.utc)
+        if occurred_at is not None and not isinstance(occurred_at, datetime):
+            raise AuditEventValidationError("occurred_at must be a datetime")
+        timestamp = occurred_at if occurred_at is not None else datetime.now(timezone.utc)
         if timestamp.tzinfo is None or timestamp.utcoffset() is None:
             raise AuditEventValidationError("occurred_at must be timezone-aware")
         document = {
