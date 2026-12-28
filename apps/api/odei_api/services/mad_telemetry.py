@@ -93,7 +93,10 @@ async def collect_mad_execution_metrics(database: Any) -> dict[str, Any]:
             "status": {"$in": ["idle", "busy"]},
             "last_seen_at": {"$gte": stale_before},
         }),
-        await workers.count_documents({"status": "stopping"}),
+        await workers.count_documents({
+            "status": "stopping",
+            "last_seen_at": {"$gte": stale_before},
+        }),
     )
     oldest = await runs.find_one({"status": "queued"}, sort=[("created_at", ASCENDING)])
     active_runs = leased + running + collecting
