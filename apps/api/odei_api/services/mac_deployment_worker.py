@@ -17,6 +17,8 @@ from odei_api.services.mac_deployments import (
 )
 from odei_api.services.mac_provider_readiness import provider_catalog
 
+_DEPLOYMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$")
+
 _SECRET_KEY = re.compile(
     r"(?:secret|password|passwd|token|api[_-]?key|access[_-]?key|private[_-]?key|"
     r"signing[_-]?key|encryption[_-]?key|credential)",
@@ -276,7 +278,7 @@ class MacDeploymentWorker:
                 deployment_id is not None
                 and (
                     not isinstance(deployment_id, str)
-                    or not 1 <= len(deployment_id) <= 200
+                    or not _DEPLOYMENT_ID.fullmatch(deployment_id)
                 )
             )
         ):
@@ -325,7 +327,7 @@ class MacDeploymentWorker:
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                if not isinstance(deployment_id, str) or not _DEPLOYMENT_ID.fullmatch(deployment_id):
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,
