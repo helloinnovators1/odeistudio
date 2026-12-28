@@ -402,7 +402,7 @@ async def test_create_pending_rejects_corrupt_existing_expiry_without_replacing_
     "https://identity.example.test:bad/",
     "https://identity.example.test:99999/",
     " https://identity.example.test/",
-    "https://identity.example.test\\\\@attacker.example/",
+    "https://identity.example.test\\@attacker.example/",
 ])
 async def test_approval_store_rejects_malformed_issuer_uri_before_database_use(issuer):
     class NeverUsed:
