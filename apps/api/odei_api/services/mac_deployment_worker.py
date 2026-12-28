@@ -66,6 +66,18 @@ class MacDeploymentWorker:
             r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}", worker_id
         ):
             raise ValueError("Worker identity is invalid")
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, int)
+            or not 15 <= lease_seconds <= 900
+        ):
+            raise ValueError("Worker lease must be between 15 and 900 seconds")
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 20
+        ):
+            raise ValueError("Worker max attempts must be between 1 and 20")
         if isinstance(operation_timeout_seconds, bool) or not isinstance(
             operation_timeout_seconds, int
         ) or not 1 <= operation_timeout_seconds <= 1800:
