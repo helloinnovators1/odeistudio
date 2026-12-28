@@ -109,3 +109,19 @@ def test_partner_return_rejects_invalid_share_basis_points(share):
 def test_partner_return_rejects_non_snapshot_input():
     with pytest.raises(PartnerFinanceValidationError):
         calculate_partner_return({"currency": "UGX"})
+
+
+def test_partner_return_zero_share_and_zero_cap_produce_zero_entitlement():
+    zero_share = calculate_partner_return(_inputs(share_basis_points=0))
+    zero_cap = calculate_partner_return(_inputs(remaining_contract_cap_minor=0))
+    assert zero_share.partner_return_minor == 0
+    assert zero_cap.partner_return_minor == 0
+
+
+def test_partner_return_snapshot_is_immutable_and_reproducible():
+    inputs = _inputs()
+    first = calculate_partner_return(inputs)
+    second = calculate_partner_return(inputs)
+    assert first == second
+    with pytest.raises((AttributeError, TypeError)):
+        first.partner_return_minor = 0
