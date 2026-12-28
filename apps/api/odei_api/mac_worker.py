@@ -34,6 +34,16 @@ def _load_factory(
     """Load a trusted factory only when its exact reference is deployment-allowlisted."""
     if not isinstance(spec, str) or not _FACTORY_SPEC.fullmatch(spec):
         raise RuntimeError(f"{setting_name} must be a trusted module:callable reference")
+    if (
+        not isinstance(allowed_factories, (tuple, list))
+        or not 1 <= len(allowed_factories) <= 32
+        or any(
+            not isinstance(item, str) or not _FACTORY_SPEC.fullmatch(item)
+            for item in allowed_factories
+        )
+        or len(set(allowed_factories)) != len(allowed_factories)
+    ):
+        raise RuntimeError(f"{setting_name} factory allowlist is invalid")
     if spec not in allowed_factories:
         raise RuntimeError(f"{setting_name} is not present in its deployment-owned factory allowlist")
     module_name, attribute = spec.split(":", 1)
