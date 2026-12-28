@@ -78,6 +78,18 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
         journal.prepare("d" * 64, [], [])
 
 
+@pytest.mark.parametrize("root_key", ["g" * 64, "A" * 64, "0" * 63, None, True])
+def test_journal_rejects_noncanonical_root_keys_on_every_lookup(tmp_path, root_key):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "old", "new")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-id")
+
+
 def test_root_key_is_stable_for_same_selection_and_does_not_expose_path(tmp_path):
     selected = tmp_path / "my-project"
     selected.mkdir()
