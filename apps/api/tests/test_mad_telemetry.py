@@ -454,3 +454,37 @@ async def test_stale_stopping_worker_is_counted_as_stale_not_currently_stopping(
     assert metrics["workers"] == {
         "state": "degraded", "known": 2, "fresh": 1, "stale": 1, "stopping": 0,
     }
+
+@pytest.mark.parametrize("missing_field", ["oldest_queued_at", "observed_at"])
+def test_mad_alert_evaluation_rejects_missing_queue_timestamps_when_work_is_queued(missing_field):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": "2026-11-22T12:00:00+00:00",
+        "workers": {"state": "healthy", "fresh": 1},
+        "queue": {
+            "queued": 1,
+            "active": 0,
+            "oldest_queued_at": "2026-11-22T11:30:00+00:00",
+        },
+        "executions_24h": {"failed": 0},
+    }
+    if missing_field == "oldest_queued_at":
+        metrics["queue"][missing_field] = None
+    else:
+        metrics[missing_field] = None
+
+    with pytest.raises(ValueError, match="required when queued work exists"):
+        evaluate_mad_alerts(metrics)
+
+
+def test_mad_alert_evaluation_allows_missing_queue_timestamps_when_queue_is_empty():
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": None,
+        "workers": {"state": "healthy", "fresh": 1},
+        "queue": {"queued": 0, "active": 0, "oldest_queued_at": None},
+        "executions_24h": {"failed": 0},
+    }
+    assert evaluate_mad_alerts(metrics) == []
