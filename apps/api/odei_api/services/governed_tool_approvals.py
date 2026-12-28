@@ -36,7 +36,7 @@ def _is_valid_issuer(value: str) -> bool:
         or not value
         or value != value.strip()
         or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value)
-        or any(char in value for char in ("\\\\", "?", "#"))
+        or any(char in value for char in ("\\", "?", "#"))
     ):
         return False
     try:
