@@ -109,7 +109,10 @@ class MongoAuditEventStore:
         request_id = _required_identifier(request_id, "request_id")
         if not isinstance(actor_issuer, str) or len(actor_issuer) > 512:
             raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer")
-        if any(ord(char) <= 32 or ord(char) == 127 for char in actor_issuer) or "\\" in actor_issuer:
+        if (
+            any(ord(char) <= 32 or ord(char) == 127 for char in actor_issuer)
+            or "\\" in actor_issuer
+        ):
             raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer")
         try:
             issuer = urlsplit(actor_issuer)
