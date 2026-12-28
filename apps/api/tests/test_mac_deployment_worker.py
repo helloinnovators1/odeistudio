@@ -609,3 +609,27 @@ async def test_worker_rejects_malformed_unselected_persisted_revision():
     assert provider.deployed is None
     assert store.failed is not None
 
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("lease_seconds", True),
+    ("lease_seconds", 14),
+    ("lease_seconds", 901),
+    ("lease_seconds", 15.0),
+    ("max_attempts", True),
+    ("max_attempts", 0),
+    ("max_attempts", 21),
+    ("max_attempts", 1.0),
+])
+def test_worker_rejects_invalid_lease_and_retry_configuration(field, value):
+    options = {"lease_seconds": 120, "max_attempts": 5}
+    options[field] = value
+    with pytest.raises(ValueError, match="Worker"):
+        MacDeploymentWorker(
+            store=FakeStore(None),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={},
+            worker_id="worker-invalid-limits",
+            **options,
+        )
