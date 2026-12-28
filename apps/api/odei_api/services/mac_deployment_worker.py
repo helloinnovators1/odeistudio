@@ -229,6 +229,7 @@ class MacDeploymentWorker:
         if (
             not isinstance(attempt_id, str)
             or not re.fullmatch(r"[a-f0-9]{32}", attempt_id)
+            or not isinstance(environment, str)
             or environment not in {"development", "staging", "production"}
             or not isinstance(provider_name, str)
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
