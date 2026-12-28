@@ -63,6 +63,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 - [Autonomous continuation status (2026-12-02)](CONTINUATION_STATUS_2026-12-02.md) — exact-head CI state, deliverables, priorities #86–#90, privacy implementation gap, offline handoff and release gates.
 
+- [Autonomous ecosystem engineering continuation (2026-12-28)](AUTONOMOUS_ECOSYSTEM_CONTINUATION_2026-12-28.md) — parallel workstreams, current audit evidence, dependency order, safety rules and completion-reporting standard.
+
 ## Documentation rules
 1. Treat this index as the canonical documentation entry point.
 2. Mark unimplemented capabilities as planned or experimental; never imply that a design document proves implementation.
