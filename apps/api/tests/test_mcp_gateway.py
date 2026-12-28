@@ -308,3 +308,17 @@ def test_mcp_tool_schema_rejects_non_string_optional_property_names():
             "properties": {"query": {"type": "string"}, 7: {"type": "string"}},
             "required": ["query"],
         })
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://2130706433/mcp",
+    "https://0177.0.0.1/mcp",
+    "https://0x7f000001/mcp",
+    "https://127.1/mcp",
+    "https://0x7f.0.0.1/mcp",
+])
+def test_mcp_configuration_rejects_legacy_numeric_ip_spellings(endpoint):
+    with pytest.raises(ValueError, match="non-canonical numeric host"):
+        load_mcp_servers(json.dumps([{
+            "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
+        }]))
