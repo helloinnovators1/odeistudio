@@ -77,6 +77,42 @@ class MongoMadIncidentStore:
         """Upsert alert observations, optionally in the caller's transaction."""
         if not isinstance(alerts, list) or len(alerts) > 100:
             raise MadIncidentValidationError("Alert batch size is invalid")
+
+        # Validate and normalize the complete batch before the first database
+        # write. Without this preflight, a malformed later item could leave
+        # earlier observations partially persisted when no transaction is used.
+        normalized_alerts: list[dict[str, str]] = []
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert entry is invalid")
+            incident_id = alert.get("deduplication_key")
+            if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
+                raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
+            severity = alert.get("severity")
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
+                raise MadIncidentValidationError("Alert severity is invalid")
+            raw_summary = alert.get("summary")
+            if not isinstance(raw_summary, str):
+                raise MadIncidentValidationError("Alert summary is invalid")
+            redacted_summary = redact_secrets(raw_summary)
+            summary = " ".join(re.sub(r"[\\x00-\\x1f\\x7f]+", " ", redacted_summary).split())
+            if not 1 <= len(summary) <= 500:
+                raise MadIncidentValidationError("Alert summary is invalid")
+            runbook = alert.get("runbook")
+            if not isinstance(runbook, str) or not _RUNBOOK.fullmatch(runbook) or ".." in runbook:
+                raise MadIncidentValidationError("Alert runbook is invalid")
+            normalized_alerts.append({
+                "deduplication_key": incident_id,
+                "id": alert_id,
+                "severity": severity,
+                "summary": summary,
+                "runbook": runbook,
+            })
+
+        alerts = normalized_alerts
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
