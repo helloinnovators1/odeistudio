@@ -207,3 +207,13 @@ This section supersedes earlier point-in-time rows above where their exact heads
 - PR #546 dependency-alignment head: `76e32a7c4a226beaf2b1cedaa8907eeaf9099cea`; push API CI/Security pending; PR checks for the earlier pre-alignment head are not evidence for this newer head.
 
 Re-fetch all runs before changing any row to passed. Pending, queued, cancelled and empty-job runs remain non-passing states.
+
+
+## Latest exact-head validation delta — 2026-12-28
+
+- PR #328 head `e3a2eeea777a7af670cf2f1403c9ce20da8b4aaf`: PR API CI and Security Scanning passed. Linux and Windows Desktop Release jobs passed; macOS remained queued at the latest job poll. Actual Monaco production-bundle sanitizer verification and browser exercise remain open under issue #175.
+- PR #543 head `223007e4668ceb3657b2e4df22cc856b428b9b29`: PR API CI and Security Scanning passed. Push-event checks fail on the isolated head because its web package scripts reference the Monaco patch script supplied by the stacked #328 base; retain this distinction and do not suppress the failures.
+- PR #544 head `3d6858e55d15c68ecefead687b23bf708e94fc41`: PR API CI and Security Scanning passed. Its push-event checks likewise need to be interpreted separately from merge-context validation.
+- PR #525 head `889876f927aea6d63b10c6c1ed67a62466a36ab5`: added canonical lowercase SHA-256 workspace-root validation across journal prepare, pending lookup and receipt lookup. Exact-head API CI `52392737338` and Security Scanning `52392737300` passed. PR remains dirty against its older base branch; do not merge. Crash recovery, rollback, reparse-point and platform fault-injection acceptance remains open.
+- PR #546 head `373f4390fe6e0ae10b8c3cc902ad0de0a0fd0c9e`: added zero-share, zero-cap and immutable/reproducible snapshot tests. Fresh PR API CI `52393815382`, Security Scanning `52393815443` and API Container Build `52393815412` were queued/in progress at the latest poll; no result is claimed until complete. The previous web failure was caused by the earlier merge context missing `apps/web/scripts/patch-monaco-dompurify.mjs`; the PR has since been retargeted to #328's remediation base and requires fresh validation.
+- PRs #328, #543, #544, #525 and #546 remain open/unmerged. NEXUS write-capable tools remain disabled pending integrated durable approval/dispatch/recovery acceptance. Partner finance remains calculation-only/simulation-only. No protected-main merge, production deployment, production database mutation, secret rotation or live money movement occurred.
