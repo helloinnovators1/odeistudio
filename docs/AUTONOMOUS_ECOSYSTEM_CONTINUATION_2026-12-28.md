@@ -217,3 +217,32 @@ Re-fetch all runs before changing any row to passed. Pending, queued, cancelled 
 - PR #525 head `889876f927aea6d63b10c6c1ed67a62466a36ab5`: added canonical lowercase SHA-256 workspace-root validation across journal prepare, pending lookup and receipt lookup. Exact-head API CI `52392737338` and Security Scanning `52392737300` passed. PR remains dirty against its older base branch; do not merge. Crash recovery, rollback, reparse-point and platform fault-injection acceptance remains open.
 - PR #546 head `373f4390fe6e0ae10b8c3cc902ad0de0a0fd0c9e`: added zero-share, zero-cap and immutable/reproducible snapshot tests. Fresh PR API CI `52393815382`, Security Scanning `52393815443` and API Container Build `52393815412` were queued/in progress at the latest poll; no result is claimed until complete. The previous web failure was caused by the earlier merge context missing `apps/web/scripts/patch-monaco-dompurify.mjs`; the PR has since been retargeted to #328's remediation base and requires fresh validation.
 - PRs #328, #543, #544, #525 and #546 remain open/unmerged. NEXUS write-capable tools remain disabled pending integrated durable approval/dispatch/recovery acceptance. Partner finance remains calculation-only/simulation-only. No protected-main merge, production deployment, production database mutation, secret rotation or live money movement occurred.
+
+
+
+## Autonomous continuation delta — 2026-12-28 (latest)
+
+This section supersedes earlier point-in-time status rows where exact heads or workflow states differ.
+
+### Desktop / Monaco remediation — PR #328
+- Exact head: `e3a2eeea777a7af670cf2f1403c9ce20da8b4aaf`.
+- Push API CI `52391524674` and Security Scanning `52391524849` passed.
+- Desktop Release run `52391524721`: Linux `162087372312`, Windows `162087316941`, and the retried macOS job `162087314721` all completed successfully.
+- This closes the three-platform packaging retry gap for this run. It does **not** close issue #175's separate requirement to prove the actual production Monaco bundle executes the patched DOMPurify runtime and exercise that exact path in browser regression tests.
+- PR remains draft/open/unmerged.
+
+### MCP runtime egress — PRs #547 and #548
+- PR #547 exact head `97dd7b5dcb69ada539e8587d2b9b85685ab557e0`: strict validation of every supplied model argument against the exact discovered MCP schema before remote dispatch. Exact-head push/PR API CI, Security Scanning and API Container Build passed.
+- PR #548 exact head `672647c05d714123fecd95f8836a52250b8287d8`: stacked follow-on requiring `NEXUS_MCP_EGRESS_PROXY_URL` for production-created MCP clients when MCP servers are configured. It fails closed when missing, accepts only credential-free HTTPS proxy URLs, disables redirects and ambient proxy environment behavior, and adds regression tests for missing/malformed/valid configuration.
+- PR #548 push API CI and Security Scanning were pending at the latest check; PR API CI and API Container Build were in progress and PR Security Scanning queued. Re-fetch before recording any pass.
+- **Critical remaining gate:** a required proxy URL does not prove proxy behavior. Before enabling MCP in production, independently configure and test public-destination allowlisting, DNS-rebinding-resistant resolution/connection pinning, private/loopback/link-local/metadata denial, IPv4/IPv6 parity, and redirect/CONNECT policy at the actual proxy/network layer. PR #548 is a fail-closed prerequisite, not a complete SSRF acceptance certificate.
+
+### Parallel programme state
+- PR #525 remains draft/open and non-mergeable against its current stacked base; exact-head API CI and Security Scanning passed, but crash/restart recovery, rollback, reparse-point and platform fault-injection acceptance remains incomplete.
+- PR #546 remains draft/open and unmerged; its deterministic calculator is calculation-only and does not create balances, payables, wallets or payouts.
+- PRs #543/#544 remain draft/open and unmerged; their current exact heads must be re-fetched before any merge/release decision.
+- PR #200 remains open/draft/unmerged. Its dispatch dependency gate is on the PR branch, not protected `main`; project deletion remains disabled.
+- PR #519/#526/#527/#542/#545 provide durable-ledger, startup/recovery and approval-boundary components/tests, but the actual authenticated owner-approval → encrypted continuation → atomic one-use dispatch → restart-safe worker → verify/repair lifecycle remains unintegrated. Keep all write-capable NEXUS tools disabled.
+- No protected-main merge, production traffic change, production DB mutation, secret rotation, external financial collection or live payout occurred.
+
+Continue refreshing exact-head evidence and working independently on the remaining module gaps. A passing CI matrix, draft PR or component primitive is not equivalent to issue acceptance or production readiness.
