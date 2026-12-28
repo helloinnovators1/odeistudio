@@ -393,3 +393,28 @@ async def test_incident_transition_rejects_non_string_action_without_type_error(
             incident_id="missing-incident", action=action,
             actor="operator-1", expected_version=1,
         )
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_status", [None, 1, [], {}, {"status": "firing"}])
+async def test_alert_observation_rejects_non_string_persisted_status(corrupt_status):
+    collection = IncidentCollection()
+    collection.documents["corrupt-incident-state"] = {
+        "_id": "corrupt-incident-state",
+        "version": 1,
+        "status": corrupt_status,
+        "severity": "warning",
+        "summary": "Existing summary.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.corrupt_state",
+            "deduplication_key": "corrupt-incident-state",
+            "severity": "critical",
+            "summary": "New observation.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
