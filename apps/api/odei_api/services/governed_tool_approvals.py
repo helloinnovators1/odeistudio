@@ -360,7 +360,7 @@ class MongoGovernedToolApprovalStore:
         recovered = 0
         for item in stale:
             async with self._client.start_session() as session:
-                async def recover(active_session: Any) -> int:
+                async def recover(active_session: Any, item: dict[str, Any] = item) -> int:
                     await fence_project_write(
                         self._projects,
                         organization_id=item["organization_id"],
