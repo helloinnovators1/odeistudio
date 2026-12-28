@@ -12,6 +12,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pymongo import ASCENDING, ReturnDocument
@@ -26,6 +27,32 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _APPROVAL_ID = re.compile(r"^[0-9a-f]{32}$")
 _DISPATCH_TOKEN = re.compile(r"^[0-9a-f]{64}$")
 _MAX_SUMMARY_CHARS = 1000
+
+
+def _is_valid_issuer(value: str) -> bool:
+    """Require an unambiguous HTTPS issuer URI with a valid authority."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value)
+        or any(char in value for char in ("\\", "?", "#"))
+    ):
+        return False
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "https"
+        and bool(parsed.netloc)
+        and bool(parsed.hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+    )
 
 
 class GovernedToolApprovalError(RuntimeError):
@@ -104,6 +131,8 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("tool_name is invalid")
         if not isinstance(arguments_sha256, str) or not _SHA256.fullmatch(arguments_sha256):
             raise ValueError("arguments_sha256 must be a lowercase SHA-256 digest")
+        if not _is_valid_issuer(requester_issuer) or not _is_valid_issuer(approved_by_issuer):
+            raise ValueError("identity issuers must be valid HTTPS issuer URIs")
         for field, value in (
             ("requester_issuer", requester_issuer),
             ("requester_subject", requester_subject),
@@ -111,8 +140,6 @@ class MongoGovernedToolApprovalStore:
             ("approved_by_subject", approved_by_subject),
         ):
             self._validate_identity(value, field)
-        if not requester_issuer.startswith("https://") or not approved_by_issuer.startswith("https://"):
-            raise ValueError("identity issuers must be HTTPS")
         if (
             isinstance(expires_in_seconds, bool)
             or not isinstance(expires_in_seconds, int)
@@ -249,7 +276,7 @@ class MongoGovernedToolApprovalStore:
         self._validate_identity(requester_subject, "requester_subject")
         self._validate_identity(actor_issuer, "actor_issuer")
         self._validate_identity(actor_subject, "actor_subject")
-        if not actor_issuer.startswith("https://"):
+        if not _is_valid_issuer(actor_issuer):
             return None
         if (
             isinstance(dispatch_lease_seconds, bool)
