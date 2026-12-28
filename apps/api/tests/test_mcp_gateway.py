@@ -170,3 +170,104 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+
+def test_mcp_gateway_validates_all_arguments_before_remote_dispatch():
+    tool_calls = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "minLength": 1, "maxLength": 5},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 3},
+                        },
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True},
+                }]},
+            })
+        if method == "tools/call":
+            tool_calls.append(body["params"]["arguments"])
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "ok"}]},
+            })
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    handler = gateway.agent_tools()[0]["handler"]
+
+    invalid_arguments = [
+        {"query": 7},
+        {"query": ""},
+        {"query": "longer"},
+        {"query": "ok", "unexpected": "value"},
+        {"query": "ok", "limit": True},
+        {"query": "ok", "limit": 4},
+        {"query": "ok", "limit": float("nan")},
+        {},
+    ]
+    for arguments in invalid_arguments:
+        with pytest.raises(McpGatewayError):
+            handler(arguments)
+
+    assert tool_calls == []
+    assert handler({"query": "ok", "limit": 2}) == "ok"
+    assert tool_calls == [{"query": "ok", "limit": 2}]
+    client.close()
+
+
+def test_mcp_gateway_rejects_unsupported_optional_properties():
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"optional_filter": {"type": "object"}},
+            "required": [],
+        })
+
+
+
+def test_mcp_gateway_fails_closed_when_configured_without_runtime_egress_proxy(monkeypatch):
+    monkeypatch.delenv("NEXUS_MCP_EGRESS_PROXY_URL", raising=False)
+    with pytest.raises(McpGatewayError, match="NEXUS_MCP_EGRESS_PROXY_URL"):
+        McpGateway(config())
+
+
+@pytest.mark.parametrize("proxy_url", [
+    "http://proxy.example.com:8080",
+    "https://user:password@proxy.example.com",
+    "https://proxy.example.com/path?token=secret",
+    "https://proxy.example.com/path#fragment",
+    "https://proxy.example.com:invalid",
+])
+def test_mcp_gateway_rejects_unsafe_egress_proxy_configuration(proxy_url):
+    from odei_api.services.mcp_gateway import _validate_egress_proxy_url
+
+    with pytest.raises(McpGatewayError):
+        _validate_egress_proxy_url(proxy_url)
+
+
+def test_mcp_gateway_accepts_explicit_https_egress_proxy(monkeypatch):
+    monkeypatch.setenv("NEXUS_MCP_EGRESS_PROXY_URL", "https://egress-proxy.example.net:8443")
+    gateway = McpGateway(config())
+    assert gateway.configured is True
+    gateway.close()
