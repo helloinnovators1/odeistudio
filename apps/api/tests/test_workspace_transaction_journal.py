@@ -546,11 +546,22 @@ def test_receipt_rejects_corrupt_json_and_non_object_values(tmp_path):
         journal.receipt(root_key, transaction_id)
 
 
-@pytest.mark.parametrize("receipt", [None, [], "text", {"value": float("nan")}])
-def test_finish_rejects_non_object_or_non_finite_receipts(tmp_path, receipt):
+@pytest.mark.parametrize("receipt", [None, [], "text"])
+def test_finish_rejects_non_object_receipts(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "8" * 64, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with pytest.raises(TypeError, match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+
+def test_finish_rejects_non_finite_receipt_values(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     transaction_id = journal.prepare(
         "8" * 64, [_patch("main.py", "before", "after")], ["before"]
     )
     with pytest.raises(ValueError, match="receipt"):
-        journal.finish(transaction_id, state="committed", receipt=receipt)
+        journal.finish(
+            transaction_id, state="committed", receipt={"value": float("nan")}
+        )
