@@ -395,3 +395,81 @@ async def test_recovery_skips_corrupt_dispatch_record_but_processes_valid_record
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("malformed", [
+    {"expires_at": "not-a-date"},
+    {"expires_at": []},
+    {"version": True},
+    {"version": 0},
+])
+async def test_create_pending_does_not_replace_malformed_persisted_approval(malformed):
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_tool_approval_corrupt_pending_{uuid4().hex}"
+    database = client[database_name]
+    collection = database["nexus_governed_tool_approvals"]
+    await database["projects"].insert_one({
+        "organization_id": "org-integration",
+        "project_id": "project-integration",
+        "status": "active",
+    })
+    store = MongoGovernedToolApprovalStore(collection, client, database["projects"])
+    common = {
+        "organization_id": "org-integration",
+        "project_id": "project-integration",
+        "conversation_id": "conversation-integration",
+        "run_id": "run-integration",
+        "tool_name": "execution_run",
+        "tool_call_id": "corrupt-existing",
+        "arguments_sha256": "a" * 64,
+        "requester_issuer": "https://identity.example.test/",
+        "requester_subject": "requester",
+        "approved_by_issuer": "https://identity.example.test/",
+        "approved_by_subject": "approver",
+    }
+    try:
+        await store.initialize()
+        document = {
+            "_id": "a" * 32,
+            "approval_id": "a" * 32,
+            **{key: common[key] for key in (
+                "organization_id", "project_id", "conversation_id", "run_id",
+                "tool_name", "tool_call_id", "arguments_sha256",
+                "requester_issuer", "requester_subject",
+                "approved_by_issuer", "approved_by_subject",
+            )},
+            "status": "pending",
+            "version": 1,
+            "created_at": datetime.now(timezone.utc),
+            "expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+            "consumed_at": None,
+            "dispatch_lease_expires_at": None,
+            "finished_at": None,
+            "result_summary": None,
+            "failure_code": None,
+        }
+        document.update(malformed)
+        await collection.insert_one(document)
+
+        with pytest.raises(GovernedToolApprovalError, match="malformed"):
+            await store.create_pending(**common)
+
+        persisted = await collection.find_one({"_id": "a" * 32})
+        assert persisted is not None
+        for key, value in malformed.items():
+            assert persisted[key] == value
+        assert await collection.count_documents({
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "conversation_id": "conversation-integration",
+            "run_id": "run-integration",
+            "tool_call_id": "corrupt-existing",
+        }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
