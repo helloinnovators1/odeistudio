@@ -76,8 +76,7 @@ class McpServerConfig:
             raise ValueError("MCP endpoint hostname is invalid") from exc
         if normalized_hostname.endswith(".."):
             raise ValueError("MCP endpoint hostname is invalid")
-        if normalized_hostname.endswith("."):
-            normalized_hostname = normalized_hostname[:-1]
+        normalized_hostname = normalized_hostname.removesuffix(".")
         if (
             normalized_hostname in {"localhost", "localhost.localdomain"}
             or normalized_hostname.endswith((".localhost", ".local", ".internal"))
@@ -235,9 +234,11 @@ def _validate_tool_arguments(schema: dict[str, Any], arguments: Any) -> None:
         if expected == "string":
             if not specification.get("minLength", 0) <= len(value) <= specification["maxLength"]:
                 raise McpGatewayError("MCP tool string argument is outside its allowed length")
-        elif expected in {"integer", "number"}:
-            if not specification["minimum"] <= value <= specification["maximum"]:
-                raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
+        elif (
+            expected in {"integer", "number"}
+            and not specification["minimum"] <= value <= specification["maximum"]
+        ):
+            raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
         if "enum" in specification and value not in specification["enum"]:
             raise McpGatewayError("MCP tool argument is not an allowed value")
 
