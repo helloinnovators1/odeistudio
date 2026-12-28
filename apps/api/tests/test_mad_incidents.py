@@ -496,3 +496,26 @@ async def test_incident_transition_initializes_missing_legacy_history():
     )
     assert incident["status"] == "resolved"
     assert incident["history"][-1]["action"] == "resolve"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_history", [None, "not-a-list", 7, {"event": "opened"}])
+async def test_alert_observation_rejects_corrupt_persisted_history(corrupt_history):
+    collection = IncidentCollection()
+    collection.documents["corrupt-alert-history"] = {
+        "_id": "corrupt-alert-history",
+        "version": 1,
+        "status": "firing",
+        "history": corrupt_history,
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "corrupt-alert-history",
+            "severity": "warning",
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+    assert collection.documents["corrupt-alert-history"]["version"] == 1
