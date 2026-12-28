@@ -552,3 +552,60 @@ async def test_worker_rejects_oversized_aggregate_deployment_configuration():
     assert result["state"] == "failed"
     assert provider.deployed is None
     assert store.failed is not None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("record", [
+    None,
+    [],
+    {},
+    {"versions": None},
+    {"versions": "not-a-list"},
+    {"versions": [{"version": True, "status": "approved", "config": {}}]},
+    {"versions": [{"version": 3, "status": [], "config": {}}]},
+    {"versions": [{"version": 3, "status": "approved", "config": []}]},
+    {"versions": [
+        {"version": 3, "status": "approved", "config": {"region": "first"}},
+        {"version": 3, "status": "approved", "config": {"region": "duplicate"}},
+    ]},
+])
+async def test_worker_rejects_corrupt_or_ambiguous_persisted_environment_revisions(record):
+    class CorruptEnvironmentStore:
+        async def get(self, environment):
+            return record
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=CorruptEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-corrupt-environment-revision",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert secrets.calls == []
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_malformed_unselected_persisted_revision():
+    class CorruptEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [
+                {"version": 3, "status": "approved", "config": {"region": "valid"}},
+                {"version": True, "status": "draft", "config": {}},
+            ]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=CorruptEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-corrupt-unselected-revision",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
