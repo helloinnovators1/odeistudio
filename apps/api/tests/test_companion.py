@@ -1467,6 +1467,7 @@ def test_companion_patch_apply_rejects_noncanonical_base_hashes(base_hash):
 ])
 def test_companion_patch_batch_rejects_noncanonical_root_identity_before_journaling(tmp_path, root_key):
     from types import SimpleNamespace
+
     from odei_api.services.workspace_patch_apply import (
         WorkspacePatchApplyError,
         apply_file_patch_batch,
