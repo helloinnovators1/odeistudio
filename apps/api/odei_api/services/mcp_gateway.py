@@ -343,7 +343,15 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        if not isinstance(arguments, dict):
+            raise McpGatewayError("MCP tool arguments must be an object")
+        try:
+            encoded_arguments = json.dumps(
+                arguments, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8", errors="strict")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise McpGatewayError("MCP tool arguments must be finite canonical JSON") from exc
+        if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
