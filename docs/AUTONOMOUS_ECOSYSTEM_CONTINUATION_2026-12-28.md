@@ -125,3 +125,15 @@ PR #328 advanced from `ed57ad3df391f84553c2de0d2d73db795ace80f9` to `31568abf61b
 - The new head is not yet green. Continue polling the exact head and inspect any failing job logs. The shipped Monaco bundle still needs a positive artifact assertion proving the executed sanitizer uses DOMPurify 3.5.2+ and browser sanitization tests.
 
 This update does not authorize a protected-main merge or production deployment.
+
+
+## PR #328 live CI progress — 2026-12-28
+
+On exact head `31568abf61be04d34859a66c9b410a162c3b89c0`:
+- API CI Web job passed, including the Node-native sanitizer patch tests, web build and all 27 Playwright tests.
+- Ubuntu Python 3.10 and 3.12, MongoDB integration, desktop-security and production-smoke jobs passed.
+- Windows Python 3.10 and 3.12 were still running at latest poll.
+- Security Scanning passed all five jobs (CodeQL, Web/Python/Desktop dependency audits and secret scanning).
+- Desktop Release Linux packaging passed; Windows was running and macOS queued.
+
+The Vitest/Node test-discovery correction is validated. The full matrix and shipped-bundle sanitizer proof are still outstanding; keep PR #328 draft/unmerged.
