@@ -637,3 +637,31 @@ def test_worker_rejects_invalid_lease_and_retry_configuration(field, value):
             worker_id="worker-invalid-limits",
             **options,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment_id", [
+    "",
+    " deployment-123",
+    "deployment-123\\n",
+    "deployment-123\\x00",
+    "x" * 201,
+])
+async def test_worker_rejects_malformed_provider_deployment_identifier(deployment_id):
+    class MalformedProvider(FakeProvider):
+        async def deploy(self, config, *, environment, idempotency_key):
+            return deployment_id
+
+    store = FakeStore(attempt())
+    provider = MalformedProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-malformed-provider-id",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert store.failed is not None
+    assert store.finished is None
+    assert provider.verified_id is None
