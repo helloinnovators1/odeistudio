@@ -636,3 +636,49 @@ async def test_incident_store_rejects_non_object_later_alert_before_any_write():
         await store.record_alerts([valid, None])
 
     assert collection.documents == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history_versions,stored_version", [
+    ([1], 2),
+    ([1, 2], 3),
+    ([2, 3], 4),
+])
+async def test_incident_transition_rejects_history_that_does_not_reach_document_version(
+    history_versions, stored_version,
+):
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["history-version-mismatch"] = {
+        "_id": "history-version-mismatch",
+        "version": stored_version,
+        "status": "firing",
+        "history": [
+            {"action": "opened" if index == 0 else "alert_updated",
+             "actor": "system", "at": now, "version": version}
+            for index, version in enumerate(history_versions)
+        ],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="history-version-mismatch", action="resolve",
+            actor="operator-1", expected_version=stored_version,
+        )
+    assert collection.documents["history-version-mismatch"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_transition_rejects_present_but_empty_history():
+    collection = IncidentCollection()
+    collection.documents["empty-present-history"] = {
+        "_id": "empty-present-history", "version": 1, "status": "firing",
+        "history": [], "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="empty-present-history", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
