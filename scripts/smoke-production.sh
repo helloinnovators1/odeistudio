@@ -4,6 +4,28 @@ set -euo pipefail
 BASE_URL="${BASE_URL:-}"
 : "${BASE_URL:?Set BASE_URL to the verified ODEI production host}"
 BASE_URL="${BASE_URL%/}"
+python3 - "$BASE_URL" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+value = sys.argv[1]
+try:
+    parsed = urlsplit(value)
+    port = parsed.port
+except ValueError as exc:
+    raise SystemExit(f"Invalid BASE_URL: {exc}")
+if (
+    parsed.scheme != "https"
+    or not parsed.hostname
+    or parsed.username is not None
+    or parsed.password is not None
+    or parsed.query
+    or parsed.fragment
+    or any(char.isspace() or ord(char) < 32 for char in value)
+    or (port is not None and not 1 <= port <= 65535)
+):
+    raise SystemExit("BASE_URL must be an HTTPS URL without credentials, query, or fragment")
+PY
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "PASS: $*"; }
