@@ -392,3 +392,35 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("metrics", [
+    None,
+    [],
+    {"workers": [], "queue": {}, "executions_24h": {}},
+    {"workers": {}, "queue": {"queued": True}, "executions_24h": {}},
+    {"workers": {"fresh": 1.5}, "queue": {}, "executions_24h": {}},
+    {"workers": {"state": []}, "queue": {}, "executions_24h": {}},
+    {"workers": {}, "queue": {"active": "2"}, "executions_24h": {}},
+    {"workers": {}, "queue": {}, "executions_24h": {"failed": -1}},
+    {"workers": {}, "queue": {"oldest_queued_at": 42}, "executions_24h": {}},
+    {"observed_at": 123, "workers": {}, "queue": {}, "executions_24h": {}},
+])
+def test_mad_alert_evaluation_rejects_malformed_telemetry_types(metrics):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    with pytest.raises(ValueError):
+        evaluate_mad_alerts(metrics)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [[], {}, True, 1, None])
+async def test_worker_heartbeat_rejects_non_string_status_without_database_use(status):
+    class NeverUsedCollection:
+        async def update_one(self, *_args, **_kwargs):
+            raise AssertionError("invalid status must fail before database access")
+
+    with pytest.raises(ValueError, match="status"):
+        await MongoWorkerHeartbeatStore(NeverUsedCollection()).heartbeat(
+            worker_id="worker-01", status=status,
+        )
