@@ -56,6 +56,8 @@ def _safe_metadata(value: Any, *, depth: int = 0) -> Any:
         return [_safe_metadata(item, depth=depth + 1) for item in value]
     if isinstance(value, float) and not math.isfinite(value):
         raise AuditEventValidationError("metadata numbers must be finite")
+    if type(value) is int and not -(2**63) <= value <= (2**63 - 1):
+        raise AuditEventValidationError("metadata integers must fit signed 64-bit storage")
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
