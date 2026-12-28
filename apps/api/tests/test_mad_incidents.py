@@ -458,3 +458,23 @@ async def test_incident_transition_rejects_corrupt_persisted_version(corrupt_ver
             incident_id="corrupt-transition-version", action="resolve",
             actor="operator-1", expected_version=1,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_history", [None, "not-a-list", 7, {"event": "opened"}])
+async def test_incident_transition_rejects_corrupt_persisted_history(corrupt_history):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-history"] = {
+        "_id": "corrupt-transition-history",
+        "version": 1,
+        "status": "firing",
+        "history": corrupt_history,
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-history", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+    assert collection.documents["corrupt-transition-history"]["status"] == "firing"
