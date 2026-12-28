@@ -505,3 +505,50 @@ async def test_worker_rejects_corrupt_persisted_attempt_fields_before_provider_o
     assert secrets.calls == []
     assert store.finished is None
     assert store.failed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_value", [
+    float("nan"), float("inf"), float("-inf"), object(), 2**80,
+])
+async def test_worker_rejects_non_json_and_non_finite_deployment_configuration(bad_value):
+    class InvalidEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved", "config": {"region": bad_value},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=InvalidEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-config-value",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_oversized_aggregate_deployment_configuration():
+    class OversizedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved", "config": {
+                    "first": "x" * 130_000, "second": "y" * 130_000,
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=OversizedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-oversized-config",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
