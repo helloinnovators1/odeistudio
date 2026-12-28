@@ -35,7 +35,11 @@ async def run_governed_tool_approval_recovery(
         or not 1 <= interval_seconds <= 300
     ):
         raise ValueError("approval recovery interval must be between 1 and 300 seconds")
-    if isinstance(batch_limit, bool) or not isinstance(batch_limit, int) or not 1 <= batch_limit <= 500:
+    if (
+        isinstance(batch_limit, bool)
+        or not isinstance(batch_limit, int)
+        or not 1 <= batch_limit <= 500
+    ):
         raise ValueError("approval recovery limit must be between 1 and 500")
 
     while True:
