@@ -137,3 +137,8 @@ On exact head `31568abf61be04d34859a66c9b410a162c3b89c0`:
 - Desktop Release Linux packaging passed; Windows was running and macOS queued.
 
 The Vitest/Node test-discovery correction is validated. The full matrix and shipped-bundle sanitizer proof are still outstanding; keep PR #328 draft/unmerged.
+
+
+## PR #328 API matrix completion — 2026-12-28
+
+All eight API CI jobs on exact head `31568abf61be04d34859a66c9b410a162c3b89c0` have completed successfully, including the Web suite (27 Playwright tests plus Node-native sanitizer patch tests), Linux/Windows Python 3.10/3.12, MongoDB integration, desktop-security and production-smoke. Security Scanning also passed all five jobs. Desktop Release remains incomplete: Linux passed; Windows is packaging; macOS is queued. Keep #328 draft pending the remaining platform jobs and shipped-bundle sanitizer proof.
