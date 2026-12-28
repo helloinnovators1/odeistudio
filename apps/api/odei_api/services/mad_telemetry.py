@@ -194,8 +194,8 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             if observed.tzinfo is None:
                 observed = observed.replace(tzinfo=timezone.utc)
             age_seconds = max(0, int((observed - oldest_at).total_seconds()))
-        except (TypeError, ValueError, OverflowError):
-            age_seconds = 0
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("MAD alert timestamps must be valid ISO-8601 datetimes") from exc
         if age_seconds >= _QUEUE_BACKLOG_ALERT_SECONDS:
             alerts.append({
                 "id": "mad.execution.queue_backlog",
