@@ -115,15 +115,18 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     if (
         not isinstance(properties, dict) or not isinstance(required, list)
         or any(not isinstance(name, str) for name in required)
+        or any(not isinstance(name, str) for name in properties)
         or len(set(required)) != len(required) or set(required) - set(properties)
         or len(properties) > 32
     ):
         raise McpGatewayError("MCP tool input schema is invalid")
     narrowed: dict[str, Any] = {}
-    for name in required:
+    # Preserve validated optional fields as well as required ones. Iterating
+    # only over required names silently removed optional arguments from the
+    # model-visible schema, making otherwise valid MCP tools unusable.
+    for name, spec in properties.items():
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        spec = properties[name]
         if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
             raise McpGatewayError("MCP tool arguments must use supported primitive types")
         item = {"type": spec["type"]}
