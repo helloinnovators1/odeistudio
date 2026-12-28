@@ -246,3 +246,11 @@ This section supersedes earlier point-in-time status rows where exact heads or w
 - No protected-main merge, production traffic change, production DB mutation, secret rotation, external financial collection or live payout occurred.
 
 Continue refreshing exact-head evidence and working independently on the remaining module gaps. A passing CI matrix, draft PR or component primitive is not equivalent to issue acceptance or production readiness.
+
+
+### Companion journal follow-up — PR #525
+- Exact head advanced to `322b22a9b66ac14bb04db5189cfef52c6f4627d6`.
+- Pending recovery reads now revalidate persisted patch manifests using the same strict path, operation, hash, UTF-8 and aggregate-size checks as initial journal preparation.
+- Receipt reads fail closed on malformed JSON or non-object values; receipt writes reject non-object and non-finite/non-JSON content.
+- Regression tests cover tampered traversal manifests, malformed receipts and NaN.
+- No workflow run was returned for this exact head at the latest check; no CI pass is claimed. PR remains draft/open and non-mergeable against its current stacked base. Broader crash/restart, rollback, reparse-point and platform fault-injection acceptance remains open.
