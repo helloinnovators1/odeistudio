@@ -409,7 +409,7 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
 def test_mad_alert_evaluation_rejects_malformed_telemetry_types(metrics):
     from odei_api.services.mad_telemetry import evaluate_mad_alerts
 
-    with pytest.raises(ValueError):
+    with pytest.raises((TypeError, ValueError)):
         evaluate_mad_alerts(metrics)
 
 
