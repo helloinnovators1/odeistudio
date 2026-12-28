@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from odei_api.services.repository_analysis import analyze_repository
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
@@ -165,3 +167,70 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", [
+    [True, 0.0],
+    [float("nan"), 1.0],
+    [float("inf"), 1.0],
+    [0.0, 0.0],
+    [1.0] * 8193,
+])
+async def test_semantic_search_rejects_invalid_or_oversized_query_vectors(query):
+    store = MongoRepositoryIndexStore(Database({}))
+    try:
+        await store.search_semantic(
+            organization_id="org-a", project_id="project-a",
+            query_embedding=query,
+        )
+    except ValueError:
+        return
+    raise AssertionError("invalid semantic query vector was accepted")
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_uses_overflow_safe_cosine_normalization():
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    database = Database({
+        "repository_index_state": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision": 1, "revision_id": "revision-a", "expires_at": expires,
+        }]),
+        "repository_index_chunks": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision_id": "revision-a", "path": "huge.py",
+            "line_start": 1, "text": "large finite vector",
+            "embedding": [1e308, 1e308], "sha256": "a" * 64,
+            "revision": 1, "snapshot_id": "snapshot-a",
+        }]),
+    })
+    results = await MongoRepositoryIndexStore(database).search_semantic(
+        organization_id="org-a", project_id="project-a",
+        query_embedding=[1e308, 1e308],
+    )
+    assert len(results) == 1
+    assert results[0]["score"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_skips_boolean_values_in_persisted_embeddings():
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    database = Database({
+        "repository_index_state": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision": 1, "revision_id": "revision-a", "expires_at": expires,
+        }]),
+        "repository_index_chunks": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision_id": "revision-a", "path": "invalid.py",
+            "line_start": 1, "text": "invalid boolean embedding",
+            "embedding": [True, 0.0], "sha256": "a" * 64,
+            "revision": 1, "snapshot_id": "snapshot-a",
+        }]),
+    })
+    results = await MongoRepositoryIndexStore(database).search_semantic(
+        organization_id="org-a", project_id="project-a",
+        query_embedding=[1.0, 0.0],
+    )
+    assert results == []

@@ -363,28 +363,54 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 50 or not query_embedding:
+        if (
+            not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 50
+            or not isinstance(query_embedding, list) or not query_embedding
+            or len(query_embedding) > 8192
+        ):
             raise ValueError("semantic search parameters are invalid")
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            for value in query_embedding
+        ):
+            raise ValueError("query embedding is invalid")
+
+        # Scale before computing norms so finite, large-magnitude values cannot
+        # overflow the squared sum or the norm product.
+        query_scale = max(abs(value) for value in query_embedding)
+        if query_scale == 0:
+            raise ValueError("query embedding is invalid")
+        normalized_query = [value / query_scale for value in query_embedding]
+        query_norm = math.hypot(*normalized_query)
+        normalized_query = [value / query_norm for value in normalized_query]
+
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in query_embedding):
-            raise ValueError("query embedding is invalid")
-        query_norm = math.sqrt(sum(value * value for value in query_embedding))
-        if query_norm == 0:
-            raise ValueError("query embedding is invalid")
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
             if (
                 not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector)
+                or any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    for value in vector
+                )
             ):
                 continue
-            norm = math.sqrt(sum(value * value for value in vector))
-            if norm == 0:
+            vector_scale = max(abs(value) for value in vector)
+            if vector_scale == 0:
                 continue
-            score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
+            normalized_vector = [value / vector_scale for value in vector]
+            vector_norm = math.hypot(*normalized_vector)
+            if vector_norm == 0:
+                continue
+            normalized_vector = [value / vector_norm for value in normalized_vector]
+            score = max(-1.0, min(1.0, sum(
+                a * b for a, b in zip(normalized_query, normalized_vector)
+            )))
             scored.append({
                 "path": chunk["path"],
                 "line_start": chunk["line_start"],
