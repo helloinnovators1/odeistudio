@@ -146,6 +146,28 @@ def test_execution_capability_cannot_be_registered_without_approval():
         ))
 
 
+
+def test_non_standard_json_numbers_are_rejected_before_handler_execution():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={"type": "object", "properties": {"payload": {"type": "object"}},
+                "required": ["payload"], "additionalProperties": False},
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"score": float("nan")}})
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"score": float("inf")}})
+    assert calls == []
+
+
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org", project_id="project",
