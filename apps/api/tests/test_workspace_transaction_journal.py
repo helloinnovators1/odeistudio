@@ -513,8 +513,13 @@ def test_pending_revalidates_corrupt_persisted_manifest_before_recovery(tmp_path
     with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
-            ('[{"patch":{"path":"../escape","operation":"delete","base_sha256":null,'
-             '"result_sha256":null,"content":null},"before":"secret"}]', transaction_id),
+            (
+                (
+                    '[{"patch":{"path":"../escape","operation":"delete","base_sha256":null,'
+                    '"result_sha256":null,"content":null},"before":"secret"}]'
+                ),
+                transaction_id,
+            ),
         )
 
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
