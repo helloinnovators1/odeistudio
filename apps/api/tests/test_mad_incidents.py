@@ -549,6 +549,30 @@ async def test_incident_transition_rejects_malformed_history_entries(event):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("versions", [[2, 1], [1, 1], [1, 3, 2]])
+async def test_incident_transition_rejects_non_monotonic_persisted_history_versions(versions):
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["non-monotonic-history"] = {
+        "_id": "non-monotonic-history",
+        "version": 3,
+        "status": "firing",
+        "history": [
+            {"action": "opened", "actor": "system", "at": now, "version": version}
+            for version in versions
+        ],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="non-monotonic-history", action="resolve",
+            actor="operator-1", expected_version=3,
+        )
+    assert collection.documents["non-monotonic-history"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
 async def test_incident_observation_rejects_oversized_persisted_history():
     collection = IncidentCollection()
     valid_event = {
