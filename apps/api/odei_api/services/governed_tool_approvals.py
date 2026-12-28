@@ -131,6 +131,8 @@ class MongoGovernedToolApprovalStore:
             raise ValueError("tool_name is invalid")
         if not isinstance(arguments_sha256, str) or not _SHA256.fullmatch(arguments_sha256):
             raise ValueError("arguments_sha256 must be a lowercase SHA-256 digest")
+        if not _is_valid_issuer(requester_issuer) or not _is_valid_issuer(approved_by_issuer):
+            raise ValueError("identity issuers must be valid HTTPS issuer URIs")
         for field, value in (
             ("requester_issuer", requester_issuer),
             ("requester_subject", requester_subject),
@@ -138,8 +140,6 @@ class MongoGovernedToolApprovalStore:
             ("approved_by_subject", approved_by_subject),
         ):
             self._validate_identity(value, field)
-        if not _is_valid_issuer(requester_issuer) or not _is_valid_issuer(approved_by_issuer):
-            raise ValueError("identity issuers must be valid HTTPS issuer URIs")
         if (
             isinstance(expires_in_seconds, bool)
             or not isinstance(expires_in_seconds, int)
