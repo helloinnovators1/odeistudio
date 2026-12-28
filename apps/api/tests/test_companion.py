@@ -1456,3 +1456,42 @@ def test_companion_patch_apply_rejects_noncanonical_base_hashes(base_hash):
     }
     with pytest.raises(WorkspacePatchApplyError, match="Update operation fields"):
         _validate_file(item)
+
+@pytest.mark.parametrize("root_key", [
+    "g" * 64,
+    "A" * 64,
+    "0" * 63,
+    "0" * 65,
+    None,
+    [],
+])
+def test_companion_patch_batch_rejects_noncanonical_root_identity_before_journaling(tmp_path, root_key):
+    from types import SimpleNamespace
+    from odei_api.services.workspace_patch_apply import (
+        WorkspacePatchApplyError,
+        apply_file_patch_batch,
+    )
+
+    class NeverJournal:
+        def prepare(self, *_args, **_kwargs):
+            raise AssertionError("invalid root identity must fail before journal write")
+
+    root_fd = os.open(tmp_path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        content = "approved content"
+        item = {
+            "path": "main.py",
+            "operation": "create",
+            "base_sha256": None,
+            "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            "content": content,
+        }
+        with pytest.raises(WorkspacePatchApplyError, match="canonical durable workspace root"):
+            apply_file_patch_batch(
+                SimpleNamespace(platform="posix", handle=root_fd),
+                [item],
+                journal=NeverJournal(),
+                root_key=root_key,
+            )
+    finally:
+        os.close(root_fd)
