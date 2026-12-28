@@ -1,3 +1,5 @@
+> **Revalidation note (2026-12-28):** This matrix remains the provider-neutral architecture and acceptance checklist; it is not evidence that the named provider accounts or production resources are configured. Current PR #548 generated a Ready **preview** deployment for the ODEI API project, but that is not production deployment acceptance and does not verify the proxy's network policy. Vercel frontend compatibility, API/worker hosting, and Namecheap/Bluehost registrar/DNS roles must continue to be tested independently. No registrar ownership, DNS zone, production API host, worker fleet, production MongoDB, secret manager, or restore drill is verified by this repository evidence. Preserve the distinction between Vercel frontend delivery, API hosting, isolated worker hosting, registrar and authoritative DNS.
+
 # Multi-provider Hosting, Domain and Infrastructure Deployment Matrix
 
 **Assessment date:** 2026-11-23  
