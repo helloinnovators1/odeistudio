@@ -67,13 +67,17 @@ class McpServerConfig:
         ):
             raise ValueError("MCP endpoint must be a public HTTPS URL without credentials, query or fragment")
         hostname = parsed.hostname
-        # DNS absolute names may carry one terminal dot. Normalize that dot
-        # before local-name and IP checks so 127.0.0.1. and localhost. cannot
-        # bypass the private-address/localhost rejection paths.
-        if hostname.endswith(".."):
+        # IDNA maps Unicode full-stop variants to ASCII dots. Canonicalize
+        # before checking local suffixes and private IP spellings, then remove
+        # at most one terminal DNS root dot.
+        try:
+            normalized_hostname = hostname.encode("idna").decode("ascii").lower()
+        except UnicodeError as exc:
+            raise ValueError("MCP endpoint hostname is invalid") from exc
+        if normalized_hostname.endswith(".."):
             raise ValueError("MCP endpoint hostname is invalid")
-        normalized_hostname = hostname[:-1] if hostname.endswith(".") else hostname
-        normalized_hostname = normalized_hostname.lower()
+        if normalized_hostname.endswith("."):
+            normalized_hostname = normalized_hostname[:-1]
         if (
             normalized_hostname in {"localhost", "localhost.localdomain"}
             or normalized_hostname.endswith((".localhost", ".local", ".internal"))
