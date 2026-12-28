@@ -6,7 +6,7 @@ export const REQUIRED_DOMPURIFY_VERSION = "3.5.2";
 export const MONACO_DOMPURIFY_REEXPORT = "export { default } from 'dompurify';\n";
 
 function parseStableVersion(value) {
-  const match = typeof value === "string" && /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(value);
+  const match = typeof value === "string" && /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
   if (!match) {
     throw new Error(`Unsupported or non-stable DOMPurify version: ${String(value)}`);
   }
@@ -30,7 +30,7 @@ export async function patchMonacoDomPurifyFile(vendorPath, installedVersion) {
   const source = await readFile(vendorPath, "utf8");
   if (source === MONACO_DOMPURIFY_REEXPORT) return false;
 
-  const versionMatch = source.match(/DOMPurify\\s+v?(\\d+\\.\\d+\\.\\d+)/i);
+  const versionMatch = source.match(/DOMPurify\s+v?(\d+\.\d+\.\d+)/i);
   if (!versionMatch) {
     throw new Error("Monaco's vendored DOMPurify version is unknown; refusing an unverified replacement");
   }
@@ -66,8 +66,8 @@ async function main() {
   const installedVersion = await findPackageVersion(dompurifyEntry, "dompurify");
   const changed = await patchMonacoDomPurifyFile(vendorPath, installedVersion);
   process.stdout.write(changed
-    ? `Replaced Monaco's vendored DOMPurify with npm DOMPurify ${installedVersion}.\\n`
-    : `Monaco already uses a verified DOMPurify ${installedVersion} module.\\n`);
+    ? `Replaced Monaco's vendored DOMPurify with npm DOMPurify ${installedVersion}.\n`
+    : `Monaco already uses a verified DOMPurify ${installedVersion} module.\n`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
