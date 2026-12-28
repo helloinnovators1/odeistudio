@@ -10,6 +10,7 @@ import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from odei_api.services.secret_redaction import redact_secrets
@@ -106,10 +107,22 @@ class MongoAuditEventStore:
         target_type = _required_identifier(target_type, "target_type")
         target_id = _required_identifier(target_id, "target_id")
         request_id = _required_identifier(request_id, "request_id")
-        if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
-            raise AuditEventValidationError("actor_issuer must be an HTTPS issuer")
-        if len(actor_issuer) > 512:
-            raise AuditEventValidationError("actor_issuer is too long")
+        if not isinstance(actor_issuer, str) or len(actor_issuer) > 512:
+            raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer")
+        if any(ord(char) <= 32 or ord(char) == 127 for char in actor_issuer) or "\\" in actor_issuer:
+            raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer")
+        try:
+            issuer = urlsplit(actor_issuer)
+            issuer_port = issuer.port
+        except ValueError as exc:
+            raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer") from exc
+        if (
+            issuer.scheme.lower() != "https" or not issuer.netloc or not issuer.hostname
+            or issuer.username is not None or issuer.password is not None
+            or issuer.query or issuer.fragment
+            or (issuer_port is not None and not 1 <= issuer_port <= 65535)
+        ):
+            raise AuditEventValidationError("actor_issuer must be a valid HTTPS issuer")
         if not isinstance(action, str) or not _ACTION.fullmatch(action):
             raise AuditEventValidationError("action is invalid")
         if outcome not in _ALLOWED_OUTCOMES:
