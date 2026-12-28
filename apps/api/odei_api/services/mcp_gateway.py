@@ -67,8 +67,20 @@ class McpServerConfig:
         ):
             raise ValueError("MCP endpoint must be a public HTTPS URL without credentials, query or fragment")
         hostname = parsed.hostname
+        # DNS absolute names may carry one terminal dot. Normalize that dot
+        # before local-name and IP checks so 127.0.0.1. and localhost. cannot
+        # bypass the private-address/localhost rejection paths.
+        if hostname.endswith(".."):
+            raise ValueError("MCP endpoint hostname is invalid")
+        normalized_hostname = hostname[:-1] if hostname.endswith(".") else hostname
+        normalized_hostname = normalized_hostname.lower()
+        if (
+            normalized_hostname in {"localhost", "localhost.localdomain"}
+            or normalized_hostname.endswith((".localhost", ".local", ".internal"))
+        ):
+            raise ValueError("MCP endpoint cannot target a local hostname")
         try:
-            address = ipaddress.ip_address(hostname)
+            address = ipaddress.ip_address(normalized_hostname)
         except ValueError:
             address = None
         # Some URL stacks and libc resolvers accept legacy IPv4 spellings
@@ -78,7 +90,7 @@ class McpServerConfig:
         # Reject numeric-only host syntax unless it parsed as a canonical IP.
         legacy_numeric_host = re.fullmatch(
             r"(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\.(?:0[xX][0-9a-fA-F]+|[0-9]+))*",
-            hostname,
+            normalized_hostname,
         )
         if address is None and legacy_numeric_host:
             raise ValueError("MCP endpoint cannot use a non-canonical numeric host")
