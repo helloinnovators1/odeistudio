@@ -34,7 +34,7 @@ class MongoWorkerHeartbeatStore:
     ) -> datetime:
         if not isinstance(worker_id, str) or not _WORKER_ID.fullmatch(worker_id):
             raise ValueError("worker_id is invalid")
-        if status not in {"idle", "busy", "stopping"}:
+        if not isinstance(status, str) or status not in {"idle", "busy", "stopping"}:
             raise ValueError("worker status is invalid")
         if active_run_id is not None and (
             not isinstance(active_run_id, str) or not re.fullmatch(r"[A-Fa-f0-9-]{1,64}", active_run_id)
@@ -136,15 +136,31 @@ _FAILED_EXECUTIONS_ALERT_COUNT = 5
 
 
 def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
-    """Derive deterministic operational alerts from aggregate telemetry only."""
+    """Derive deterministic operational alerts from validated aggregate telemetry only."""
+    if not isinstance(metrics, dict):
+        raise ValueError("MAD metrics must be an object")
     workers = metrics.get("workers", {})
     queue = metrics.get("queue", {})
     executions = metrics.get("executions_24h", {})
+    if not isinstance(workers, dict) or not isinstance(queue, dict) or not isinstance(executions, dict):
+        raise ValueError("MAD metric sections must be objects")
     observed_at = metrics.get("observed_at")
+    if observed_at is not None and not isinstance(observed_at, str):
+        raise ValueError("MAD observed_at must be a string")
+    worker_state = workers.get("state", "unknown")
+    if not isinstance(worker_state, str) or worker_state not in {"unknown", "healthy", "degraded"}:
+        raise ValueError("MAD worker state is invalid")
+
+    def count(section: dict[str, Any], key: str) -> int:
+        value = section.get(key, 0)
+        if type(value) is not int or value < 0:
+            raise ValueError(f"MAD metric {key} must be a non-negative integer")
+        return value
+
     alerts: list[dict[str, Any]] = []
-    queued = int(queue.get("queued", 0) or 0)
-    active = int(queue.get("active", 0) or 0)
-    fresh_workers = int(workers.get("fresh", 0) or 0)
+    queued = count(queue, "queued")
+    active = count(queue, "active")
+    fresh_workers = count(workers, "fresh")
     if (queued or active) and fresh_workers == 0:
         alerts.append({
             "id": "mad.execution.worker_pool_unavailable",
@@ -154,7 +170,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "observed_at": observed_at,
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         })
-    elif workers.get("state") == "degraded":
+    elif worker_state == "degraded":
         alerts.append({
             "id": "mad.execution.worker_pool_degraded",
             "deduplication_key": "execution-worker-pool-degraded",
@@ -164,6 +180,8 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         })
     oldest = queue.get("oldest_queued_at")
+    if oldest is not None and not isinstance(oldest, str):
+        raise ValueError("MAD oldest_queued_at must be a string or null")
     if queued and isinstance(oldest, str) and isinstance(observed_at, str):
         try:
             oldest_at = datetime.fromisoformat(oldest.replace("Z", "+00:00"))
@@ -184,7 +202,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
                 "observed_at": observed_at, "age_seconds": age_seconds,
                 "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
             })
-    failed = int(executions.get("failed", 0) or 0)
+    failed = count(executions, "failed")
     if failed >= _FAILED_EXECUTIONS_ALERT_COUNT:
         alerts.append({
             "id": "mad.execution.failure_burst",
