@@ -18,6 +18,7 @@ _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _WORKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+_DEPLOYMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$")
 
 
 class MacDeploymentError(ValueError):
@@ -230,8 +231,8 @@ class MongoMacDeploymentStore:
     async def record_provider_deployment(
         self, *, attempt_id: str, worker_id: str, provider_deployment_id: str,
     ) -> dict[str, Any]:
-        if not isinstance(provider_deployment_id, str) or not 1 <= len(provider_deployment_id) <= 200 or any(
-            ord(char) < 32 for char in provider_deployment_id
+        if not isinstance(provider_deployment_id, str) or not _DEPLOYMENT_ID.fullmatch(
+            provider_deployment_id
         ):
             raise MacDeploymentError("Provider deployment identifier is invalid")
         now = datetime.now(timezone.utc)
@@ -258,8 +259,7 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("Verification result must be boolean")
         if provider_deployment_id is not None and (
             not isinstance(provider_deployment_id, str)
-            or not 1 <= len(provider_deployment_id) <= 200
-            or any(ord(char) < 32 for char in provider_deployment_id)
+            or not _DEPLOYMENT_ID.fullmatch(provider_deployment_id)
         ):
             raise MacDeploymentError("Provider deployment identifier is invalid")
         if verified and provider_deployment_id is None:
