@@ -358,3 +358,57 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+
+def test_agent_runtime_never_dispatches_approval_required_tool_without_owner_approval(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolError,
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+
+    handler_calls = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"profile": {"type": "string"}},
+            "required": ["profile"],
+            "additionalProperties": False,
+        },
+        handler=lambda arguments: handler_calls.append(arguments) or {"ok": True},
+        description="Run an approved diagnostic profile.",
+        # The default is intentionally approval-required.
+    ))
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="unapproved_execution_1",
+            )
+        ]),
+    ])
+
+    with pytest.raises(GovernedToolError, match="approval"):
+        run_nexus_agent(
+            client,
+            model="test-model",
+            task="Run the Python diagnostics",
+            workspace_tools=None,
+            cloud_model_consent=True,
+            governed_registry=governed,
+        )
+
+    assert len(client.responses.calls) == 1
+    assert handler_calls == []
+    assert audit_events == []
