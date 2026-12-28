@@ -246,7 +246,7 @@ def test_mad_alerts_detect_failure_burst_and_worker_degradation():
     }
 
 
-def test_mad_alerts_do_not_fire_for_healthy_platform_or_malformed_queue_time():
+def test_mad_alerts_do_not_fire_for_healthy_platform():
     from odei_api.services.mad_telemetry import evaluate_mad_alerts
     healthy = {
         "observed_at": "2026-11-22T12:00:00+00:00",
@@ -255,10 +255,22 @@ def test_mad_alerts_do_not_fire_for_healthy_platform_or_malformed_queue_time():
         "executions_24h": {"failed": 0},
     }
     assert evaluate_mad_alerts(healthy) == []
-    malformed = {**healthy, "queue": {
-        "queued": 1, "active": 0, "oldest_queued_at": "not-a-time",
-    }}
-    assert evaluate_mad_alerts(malformed) == []
+
+
+@pytest.mark.parametrize("timestamp_field", ["oldest_queued_at", "observed_at"])
+@pytest.mark.parametrize("invalid_timestamp", ["not-a-time", "", "2026-99-99T99:99:99"])
+def test_mad_alerts_reject_malformed_queue_timestamps(timestamp_field, invalid_timestamp):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": "2026-11-22T12:00:00+00:00",
+        "workers": {"state": "healthy", "fresh": 2},
+        "queue": {"queued": 1, "active": 0, "oldest_queued_at": "2026-11-22T11:30:00+00:00"},
+        "executions_24h": {"failed": 0},
+    }
+    metrics[timestamp_field] = invalid_timestamp
+    with pytest.raises(ValueError, match="timestamps must be valid ISO-8601"):
+        evaluate_mad_alerts(metrics)
 
 
 class AuditEventStore:
