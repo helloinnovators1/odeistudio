@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import stat
 from pathlib import PurePosixPath
@@ -21,6 +22,7 @@ from odei_api.services.patch_proposals import (
 )
 
 logger = logging.getLogger(__name__)
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 class WorkspacePatchApplyError(ValueError):
@@ -42,15 +44,15 @@ def _validate_file(item: dict[str, Any]) -> tuple[tuple[str, ...], str, str | No
     base_hash = item["base_sha256"]
     result_hash = item["result_sha256"]
     content = item["content"]
-    if operation not in {"create", "update", "delete"}:
+    if not isinstance(operation, str) or operation not in {"create", "update", "delete"}:
         raise WorkspacePatchApplyError("Patch operation is invalid")
     if operation == "create":
         if base_hash is not None or not isinstance(content, str):
             raise WorkspacePatchApplyError("Create operation fields are inconsistent")
     elif operation == "update":
-        if not isinstance(base_hash, str) or len(base_hash) != 64 or not isinstance(content, str):
+        if not isinstance(base_hash, str) or not _SHA256.fullmatch(base_hash) or not isinstance(content, str):
             raise WorkspacePatchApplyError("Update operation fields are inconsistent")
-    elif not isinstance(base_hash, str) or len(base_hash) != 64 or content is not None or result_hash is not None:
+    elif not isinstance(base_hash, str) or not _SHA256.fullmatch(base_hash) or content is not None or result_hash is not None:
         raise WorkspacePatchApplyError("Delete operation fields are inconsistent")
     if content is not None:
         if "\x00" in content:
@@ -288,8 +290,8 @@ def apply_file_patch_batch(
 
     transaction_id = None
     if journal is not None:
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise WorkspacePatchApplyError("A durable workspace root identity is required")
+        if not isinstance(root_key, str) or not _SHA256.fullmatch(root_key):
+            raise WorkspacePatchApplyError("A canonical durable workspace root identity is required")
         # This write-ahead record must be durable before the first filesystem mutation.
         transaction_id = journal.prepare(root_key, items, originals)
 

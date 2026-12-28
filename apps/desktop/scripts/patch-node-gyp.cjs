@@ -50,6 +50,14 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
+  // node-gyp 13.2.0+ includes the upstream tar v8 fix. Its stream pipeline
+  // consumes the archive through an async iterator and drains the remainder
+  // so the checksum still covers the complete download. Do not rewrite it.
+  if (
+    source.includes("promises: { finished, pipeline }") &&
+    source.includes("input: source.iterator({ destroyOnReturn: false })") &&
+    source.includes("await finished(source.resume())")
+  ) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
   }
