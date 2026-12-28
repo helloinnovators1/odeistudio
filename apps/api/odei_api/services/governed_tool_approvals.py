@@ -165,10 +165,20 @@ class MongoGovernedToolApprovalStore:
                         invocation, session=active_session,
                     )
                     if existing is not None:
+                        existing_expiry = existing.get("expires_at")
+                        existing_version = existing.get("version")
                         if (
-                            existing.get("status") == "pending"
-                            and existing.get("expires_at") <= now
+                            not isinstance(existing_expiry, datetime)
+                            or type(existing_version) is not int
+                            or existing_version < 1
+                            or existing.get("status") != "pending"
                         ):
+                            raise GovernedToolApprovalError(
+                                "Persisted approval record is malformed"
+                            )
+                        if existing_expiry.tzinfo is None:
+                            existing_expiry = existing_expiry.replace(tzinfo=timezone.utc)
+                        if existing_expiry <= now:
                             await self._approvals.update_one(
                                 {
                                     "_id": existing["_id"],
