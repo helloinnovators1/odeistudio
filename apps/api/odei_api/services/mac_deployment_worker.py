@@ -275,15 +275,32 @@ class MacDeploymentWorker:
                 raise ValueError("No approved provider adapter is configured")
             if deployment_id is None:
                 record = await self.environment_store.get(environment)
-                revision = next(
-                    (item for item in record.get("versions", [])
-                     if item.get("version") == revision_number),
-                    None,
-                )
-                if revision is None or revision.get("status") not in {"approved", "promoted"}:
+                if not isinstance(record, Mapping):
+                    raise ValueError("Persisted deployment environment record is invalid")
+                versions = record.get("versions")
+                if not isinstance(versions, list) or len(versions) > 500:
+                    raise ValueError("Persisted deployment revision collection is invalid")
+                matching_revisions: list[Mapping[str, Any]] = []
+                for item in versions:
+                    if (
+                        not isinstance(item, Mapping)
+                        or type(item.get("version")) is not int
+                        or item["version"] < 1
+                        or not isinstance(item.get("status"), str)
+                    ):
+                        raise ValueError("Persisted deployment revision is invalid")
+                    if item["version"] == revision_number:
+                        matching_revisions.append(item)
+                if len(matching_revisions) != 1:
+                    raise ValueError("Approved configuration revision is unavailable or ambiguous")
+                revision = matching_revisions[0]
+                if revision["status"] not in {"approved", "promoted"}:
                     raise ValueError("Approved configuration revision is no longer available")
+                revision_config = revision.get("config")
+                if not isinstance(revision_config, Mapping):
+                    raise ValueError("Approved deployment configuration must be an object")
                 config = await self._resolve_config(
-                    revision.get("config", {}), environment=environment,
+                    revision_config, environment=environment,
                     provider=provider_name, attempt_id=attempt_id,
                 )
                 deployment_id = await asyncio.wait_for(
