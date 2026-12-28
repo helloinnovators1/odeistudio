@@ -478,3 +478,21 @@ async def test_incident_transition_rejects_corrupt_persisted_history(corrupt_his
             actor="operator-1", expected_version=1,
         )
     assert collection.documents["corrupt-transition-history"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_transition_initializes_missing_legacy_history():
+    collection = IncidentCollection()
+    collection.documents["legacy-transition-history"] = {
+        "_id": "legacy-transition-history",
+        "version": 1,
+        "status": "firing",
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    incident = await store.transition(
+        incident_id="legacy-transition-history", action="resolve",
+        actor="operator-1", expected_version=1,
+    )
+    assert incident["status"] == "resolved"
+    assert incident["history"][-1]["action"] == "resolve"
