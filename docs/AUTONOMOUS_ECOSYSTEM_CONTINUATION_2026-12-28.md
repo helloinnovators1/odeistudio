@@ -142,3 +142,38 @@ The Vitest/Node test-discovery correction is validated. The full matrix and ship
 ## PR #328 API matrix completion — 2026-12-28
 
 All eight API CI jobs on exact head `31568abf61be04d34859a66c9b410a162c3b89c0` have completed successfully, including the Web suite (27 Playwright tests plus Node-native sanitizer patch tests), Linux/Windows Python 3.10/3.12, MongoDB integration, desktop-security and production-smoke. Security Scanning also passed all five jobs. Desktop Release remains incomplete: Linux passed; Windows is packaging; macOS is queued. Keep #328 draft pending the remaining platform jobs and shipped-bundle sanitizer proof.
+
+
+## Fresh parallel-program continuation — 2026-12-28 21:28 UTC
+
+### PR #328 — current security/desktop baseline
+
+Exact head: `31568abf61be04d34859a66c9b410a162c3b89c0`.
+- Push API CI `52387599543`: success.
+- Push Security Scanning `52387599323`: success.
+- PR API CI `52387607385`: all eight jobs succeeded, including Web build, Node-native sanitizer tests and 27 Playwright tests, Linux/Windows Python 3.10/3.12, MongoDB integration, desktop security and production smoke.
+- PR Security Scanning `52387607366`: all five jobs succeeded (CodeQL, Web/Python/Desktop dependency audits and secret scanning).
+- PR Desktop Release `52387607283`: Linux and Windows package jobs succeeded; macOS job `162043739663` remained queued at the latest poll. Do not claim the three-platform matrix complete until macOS passes.
+- Still required: positively verify the actual production bundle's Monaco runtime sanitizer and exercise that exact sanitizer path in browser regression tests. Issue #175 remains open.
+
+### PR #543 — monetization to implementation contract
+
+- PR #543 now contains `docs/PARTNER_FINANCE_ENGINEERING_SPEC.md`, indexed from `docs/INDEX.md`, committed at `09c6c912870e0a1758f0eaac0099a2717f404b70`.
+- The new specification defines tenant-scoped partner/agreement/contribution records, immutable balanced journals, deterministic integer-money calculations, statement snapshots, beneficiary references, payout state machines, outbox/idempotency, role separation and a test/rollout matrix.
+- Repository service inventory inspection did not identify an existing partner-finance/billing/payout service in the inspected API services directory. This remains a proposed new subsystem; no such feature is claimed implemented.
+- Security Scanning push/PR runs `52389150835`, `52389157347` and `52389160640` were pending/in progress at the latest poll. No pass is claimed.
+- PR #543 is stacked on PR #328's remediation branch; required order is #328 first, then retarget #543 to main and rerun checks.
+
+### PR #544 — continuation register
+
+- PR #544 is also retargeted to PR #328's remediation branch to avoid validating its documentation against the known vulnerable/unsupported mainline dependency baseline.
+- Its previous security failure and queued desktop run predate this base adjustment. No fresh post-adjustment pass is claimed yet; a fresh push/check run is required.
+- Merge order remains #328 before #544; retarget to main after #328 is merged and rerun all required checks.
+
+### Additional issue updates
+
+- Issue #88 records current #519 durable-dispatch and #542 execution-tool approval-classification evidence, while explicitly keeping the live approval/dispatch/recovery lifecycle blocked.
+- Issue #64 records that 27 Playwright tests pass on #328 but authenticated journeys, accessibility and visual-regression acceptance remain incomplete.
+- Issue #175 records the current CI state and keeps the shipped-bundle sanitizer proof as a separate mandatory gate.
+
+These are repository/CI updates only. No protected-main merge, production deployment, production database mutation, financial collection, beneficiary onboarding or live payout occurred.
