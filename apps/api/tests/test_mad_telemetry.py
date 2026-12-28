@@ -424,3 +424,18 @@ async def test_worker_heartbeat_rejects_non_string_status_without_database_use(s
         await MongoWorkerHeartbeatStore(NeverUsedCollection()).heartbeat(
             worker_id="worker-01", status=status,
         )
+
+
+@pytest.mark.asyncio
+async def test_stale_stopping_worker_is_counted_as_stale_not_currently_stopping():
+    now = datetime.now(timezone.utc)
+    metrics = await collect_mad_execution_metrics(MetricsDatabase(
+        runs=[{"status": "running"}],
+        workers=[
+            {"status": "idle", "last_seen_at": now, "worker_id": "worker-live"},
+            {"status": "stopping", "last_seen_at": now - timedelta(minutes=5), "worker_id": "worker-stale-stopping"},
+        ],
+    ))
+    assert metrics["workers"] == {
+        "state": "degraded", "known": 2, "fresh": 1, "stale": 1, "stopping": 0,
+    }
