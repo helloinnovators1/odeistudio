@@ -214,3 +214,22 @@ async def test_audit_store_accepts_bson_signed_64_bit_integer_boundaries_and_boo
     assert event["metadata"] == {
         "minimum": -(2**63), "maximum": 2**63 - 1, "enabled": True,
     }
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_timestamp", ["2026-11-20T00:00:00Z", 0, 1, True, False, []])
+async def test_audit_store_rejects_non_datetime_occurred_at_before_insert(invalid_timestamp):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    with pytest.raises(AuditEventValidationError, match="occurred_at must be a datetime"):
+        await store.append(
+            organization_id="org-1",
+            actor_issuer="https://identity.example.test/",
+            actor_subject="user-1",
+            action="organization.membership.read",
+            target_type="organization",
+            target_id="org-1",
+            outcome="success",
+            request_id="req-invalid-timestamp-type",
+            occurred_at=invalid_timestamp,
+        )
+    assert collection.documents == []
