@@ -29,6 +29,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Identity integration contract](IDENTITY_INTEGRATION.md) — verified upstream ODID maturity, RFC 9068 access-token profile, required issuer contract and RBAC gates.
 - [ODID browser authentication](ODID_BROWSER_AUTH.md) — provider-neutral Authorization Code + PKCE client, token-handling boundaries and production integration prerequisites.
 - [Global technical research and decisions](RESEARCH_DECISIONS.md) — official sources and implementation choices.
+- [Ecosystem monetization, partner support and ROI](MONETIZATION_AND_PARTNER_FINANCE.md) — portfolio revenue models, partner package taxonomy, contractual ROI formulas, automated calculation/payout architecture, compliance boundaries and phased implementation gates.
 
 ## Product and platform
 - [NEXUS agent specification](NEXUS.md) — AI software engineering agent, tools, loop and runtime.
