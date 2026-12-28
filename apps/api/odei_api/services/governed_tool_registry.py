@@ -6,6 +6,7 @@ import json
 import math
 import re
 import time
+from urllib.parse import urlsplit
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -16,6 +17,29 @@ from odei_api.services.secret_redaction import redact_secrets
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _MAX_ARGUMENT_BYTES = 16_384
 _MAX_RESULT_CHARS = 16_000
+
+
+def _is_valid_issuer(value: str) -> bool:
+    """Accept an HTTPS issuer URI with an authority, but no userinfo/query/fragment."""
+    if not value or value != value.strip() or any(char.isspace() or ord(char) < 32 for char in value):
+        return False
+    if "\\" in value or "?" in value or "#" in value:
+        return False
+    try:
+        parsed = urlsplit(value)
+        # Accessing .port validates malformed and out-of-range port syntax.
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "https"
+        and bool(parsed.hostname)
+        and bool(parsed.netloc)
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+    )
 
 
 class GovernedToolError(RuntimeError):
@@ -144,7 +168,7 @@ class GovernedToolRegistry:
         for value in (organization_id, project_id, actor_subject):
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 raise ValueError("tool execution scope is invalid")
-        if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
+        if not isinstance(actor_issuer, str) or not _is_valid_issuer(actor_issuer):
             raise ValueError("actor issuer must be HTTPS")
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
