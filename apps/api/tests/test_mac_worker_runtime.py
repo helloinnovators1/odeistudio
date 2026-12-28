@@ -37,3 +37,20 @@ def test_mac_worker_factory_allowlists_are_validated_in_settings():
         Settings(mac_provider_factory_allowlist_json='["os;import:system"]')
     with pytest.raises(ValueError, match="MAC_SECRET_RESOLVER_FACTORY_ALLOWLIST_JSON"):
         Settings(mac_secret_resolver_factory_allowlist_json='["module:callable", "module:callable"]')
+
+
+@pytest.mark.parametrize("allowlist", [
+    "odei_api.mac_worker:main",
+    {},
+    [],
+    ["not-a-factory-reference"],
+    ["odei_api.mac_worker:main", "odei_api.mac_worker:main"],
+    ["odei_api.mac_worker:main"] * 33,
+])
+def test_mac_worker_factory_rejects_malformed_allowlist(allowlist):
+    with pytest.raises(RuntimeError, match="allowlist is invalid"):
+        _load_factory(
+            "odei_api.mac_worker:main",
+            setting_name="TEST_FACTORY",
+            allowed_factories=allowlist,
+        )

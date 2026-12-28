@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from odei_api.services.mac_deployment_worker import MacDeploymentWorker
+from odei_api.services.mac_deployments import MacDeploymentConflict
 
 
 class FakeStore:
@@ -357,3 +358,310 @@ def test_worker_accepts_catalogued_vercel_deployment_contract():
         worker_id="worker-vercel-contract",
     )
     assert "vercel" in worker.providers
+
+
+
+@pytest.mark.asyncio
+async def test_worker_resolves_nested_secret_references_in_objects_and_arrays():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {
+                    "region": "africa-east",
+                    "database": {
+                        "username": "app",
+                        "credentials": {"api_key": "secret://vault/db/api-key"},
+                    },
+                    "replicas": [
+                        {"password": "secret://vault/replica/password"},
+                        {"name": "read-only"},
+                    ],
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-nested-secret-resolution",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "succeeded"
+    config = provider.deployed[0]
+    assert config["database"]["credentials"]["api_key"] == "sensitive-runtime-value"
+    assert config["replicas"][0]["password"] == "sensitive-runtime-value"
+    assert config["replicas"][1] == {"name": "read-only"}
+    assert len(secrets.calls) == 2
+    assert "sensitive-runtime-value" not in repr(store.finished)
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_plaintext_nested_sensitive_configuration():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {"database": {"private_key": "plaintext-not-allowed"}},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-reject-nested-plaintext",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_resolves_secret_uris_under_non_sensitive_keys_and_arrays():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {
+                    "metadata": {
+                        "annotation": "secret://vault/metadata/annotation",
+                        "references": ["secret://vault/metadata/first", "public-value"],
+                    },
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-resolve-arbitrary-secret-uri",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "succeeded"
+    assert provider.deployed[0]["metadata"]["annotation"] == "sensitive-runtime-value"
+    assert provider.deployed[0]["metadata"]["references"] == [
+        "sensitive-runtime-value", "public-value",
+    ]
+    assert len(secrets.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_structured_value_under_scalar_secret_key():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {"api_key": {"value": "plaintext-bypass"}},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-reject-structured-secret",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "value"), [
+    ("_id", []),
+    ("environment", []),
+    ("provider", {}),
+    ("revision", True),
+    ("revision", 0),
+    ("idempotency_key", None),
+    ("idempotency_key", "short"),
+    ("provider_deployment_id", {}),
+    ("provider_deployment_id", ""),
+    ("provider_deployment_id", " deployment-123"),
+    ("provider_deployment_id", "deployment-123\n"),
+    ("provider_deployment_id", "deployment-123\x00"),
+])
+async def test_worker_rejects_corrupt_persisted_attempt_fields_before_provider_or_secret_calls(field, value):
+    queued = attempt()
+    queued[field] = value
+    store = FakeStore(queued)
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-corrupt-attempt",
+    )
+    with pytest.raises(MacDeploymentConflict, match="persisted fields"):
+        await worker.run_once()
+    assert provider.deployed is None
+    assert secrets.calls == []
+    assert store.finished is None
+    assert store.failed is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_value", [
+    float("nan"), float("inf"), float("-inf"), object(), 2**80,
+])
+async def test_worker_rejects_non_json_and_non_finite_deployment_configuration(bad_value):
+    class InvalidEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved", "config": {"region": bad_value},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=InvalidEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-invalid-config-value",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_oversized_aggregate_deployment_configuration():
+    class OversizedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved", "config": {
+                    "first": "x" * 130_000, "second": "y" * 130_000,
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=OversizedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-oversized-config",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("record", [
+    None,
+    [],
+    {},
+    {"versions": None},
+    {"versions": "not-a-list"},
+    {"versions": [{"version": True, "status": "approved", "config": {}}]},
+    {"versions": [{"version": 3, "status": [], "config": {}}]},
+    {"versions": [{"version": 3, "status": "approved", "config": []}]},
+    {"versions": [
+        {"version": 3, "status": "approved", "config": {"region": "first"}},
+        {"version": 3, "status": "approved", "config": {"region": "duplicate"}},
+    ]},
+])
+async def test_worker_rejects_corrupt_or_ambiguous_persisted_environment_revisions(record):
+    class CorruptEnvironmentStore:
+        async def get(self, environment):
+            return record
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=CorruptEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider},
+        worker_id="worker-corrupt-environment-revision",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert secrets.calls == []
+    assert store.failed is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_malformed_unselected_persisted_revision():
+    class CorruptEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [
+                {"version": 3, "status": "approved", "config": {"region": "valid"}},
+                {"version": True, "status": "draft", "config": {}},
+            ]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=CorruptEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-corrupt-unselected-revision",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
+
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("lease_seconds", True),
+    ("lease_seconds", 14),
+    ("lease_seconds", 901),
+    ("lease_seconds", 15.0),
+    ("max_attempts", True),
+    ("max_attempts", 0),
+    ("max_attempts", 21),
+    ("max_attempts", 1.0),
+])
+def test_worker_rejects_invalid_lease_and_retry_configuration(field, value):
+    options = {"lease_seconds": 120, "max_attempts": 5}
+    options[field] = value
+    with pytest.raises(ValueError, match="Worker"):
+        MacDeploymentWorker(
+            store=FakeStore(None),
+            environment_store=FakeEnvironmentStore(),
+            secret_resolver=FakeSecrets(),
+            providers={},
+            worker_id="worker-invalid-limits",
+            **options,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment_id", [
+    "",
+    " deployment-123",
+    "deployment-123\\n",
+    "deployment-123\\x00",
+    "x" * 201,
+])
+async def test_worker_rejects_malformed_provider_deployment_identifier(deployment_id):
+    class MalformedProvider(FakeProvider):
+        async def deploy(self, config, *, environment, idempotency_key):
+            return deployment_id
+
+    store = FakeStore(attempt())
+    provider = MalformedProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-malformed-provider-id",
+    )
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert store.failed is not None
+    assert store.finished is None
+    assert provider.verified_id is None

@@ -6,6 +6,7 @@ This module never logs resolved secret values or raw provider exception text.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from collections.abc import Awaitable, Mapping
 from typing import Any, Protocol
@@ -15,6 +16,8 @@ from odei_api.services.mac_deployments import (
     MongoMacDeploymentStore,
 )
 from odei_api.services.mac_provider_readiness import provider_catalog
+
+_DEPLOYMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$")
 
 _SECRET_KEY = re.compile(
     r"(?:secret|password|passwd|token|api[_-]?key|access[_-]?key|private[_-]?key|"
@@ -65,6 +68,18 @@ class MacDeploymentWorker:
             r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}", worker_id
         ):
             raise ValueError("Worker identity is invalid")
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, int)
+            or not 15 <= lease_seconds <= 900
+        ):
+            raise ValueError("Worker lease must be between 15 and 900 seconds")
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 20
+        ):
+            raise ValueError("Worker max attempts must be between 1 and 20")
         if isinstance(operation_timeout_seconds, bool) or not isinstance(
             operation_timeout_seconds, int
         ) or not 1 <= operation_timeout_seconds <= 1800:
@@ -153,15 +168,40 @@ class MacDeploymentWorker:
         self, config: Mapping[str, Any], *, environment: str, provider: str,
         attempt_id: str,
     ) -> dict[str, Any]:
-        resolved: dict[str, Any] = {}
-        # A single deadline bounds the entire secret-resolution phase, not
-        # merely each individual adapter call. Heartbeats keep the lease alive
-        # only while the bounded operation remains within that deadline.
+        # Bound the entire recursive traversal and all secret lookups together.
         deadline = asyncio.get_running_loop().time() + self.operation_timeout_seconds
-        for key, value in config.items():
-            if _SECRET_KEY.search(key):
-                if not isinstance(value, str) or not value.startswith("secret://"):
-                    raise ValueError("Sensitive configuration must use a secret reference")
+        visited = 0
+        config_characters = 0
+
+        async def resolve_value(value: Any, *, key: str | None = None, depth: int = 0) -> Any:
+            nonlocal visited, config_characters
+            visited += 1
+            if visited > 2_000 or depth > 16:
+                raise ValueError("Deployment configuration exceeds its safe complexity limit")
+            if isinstance(key, str):
+                if len(key) > 256:
+                    raise ValueError("Deployment configuration key exceeds its size limit")
+                config_characters += len(key)
+            if isinstance(value, str):
+                config_characters += len(value)
+            if config_characters > 256_000:
+                raise ValueError("Deployment configuration exceeds its aggregate size limit")
+
+            is_secret_reference = isinstance(value, str) and value.startswith("secret://")
+            is_sensitive_key = key is not None and _SECRET_KEY.search(key) is not None
+            is_credential_group = (
+                isinstance(value, (Mapping, list))
+                and key is not None
+                and key.lower() in {
+                    "credentials", "provider_credentials", "database_credentials",
+                }
+            )
+            if is_sensitive_key and not is_secret_reference and not is_credential_group:
+                raise ValueError("Sensitive configuration must use a secret reference")
+
+            # Secret URIs are resolved wherever they occur, including array
+            # entries and innocuously named fields; never pass a URI through.
+            if is_secret_reference:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise TimeoutError("Secret resolution exceeded the operation deadline")
@@ -176,47 +216,118 @@ class MacDeploymentWorker:
                 )
                 if not isinstance(secret, str) or not secret or len(secret) > 16_384:
                     raise ValueError("Secret manager returned an invalid value")
-                resolved[key] = secret
-            else:
-                resolved[key] = value
+                config_characters += len(secret)
+                if config_characters > 256_000:
+                    raise ValueError("Resolved deployment configuration exceeds its aggregate size limit")
+                return secret
+
+            if isinstance(value, Mapping):
+                resolved: dict[str, Any] = {}
+                for child_key, child_value in value.items():
+                    if not isinstance(child_key, str):
+                        raise TypeError("Deployment configuration keys must be strings")
+                    resolved[child_key] = await resolve_value(
+                        child_value, key=child_key, depth=depth + 1,
+                    )
+                return resolved
+            if isinstance(value, list):
+                return [
+                    await resolve_value(item, depth=depth + 1)
+                    for item in value
+                ]
+            if value is None or isinstance(value, (bool, str)):
+                return value
+            if isinstance(value, int) and not isinstance(value, bool):
+                if not -(2**63) <= value <= (2**63 - 1):
+                    raise ValueError("Deployment configuration integer is outside the supported range")
+                return value
+            if isinstance(value, float):
+                if not math.isfinite(value):
+                    raise ValueError("Deployment configuration numbers must be finite")
+                return value
+            raise TypeError("Deployment configuration contains an unsupported value")
+
+        resolved = await resolve_value(config)
+        if not isinstance(resolved, dict):
+            raise TypeError("Deployment configuration must be an object")
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
-        attempt_id = str(attempt.get("_id", ""))
-        environment = str(attempt.get("environment", ""))
-        provider_name = str(attempt.get("provider", ""))
+        if not isinstance(attempt, Mapping):
+            raise MacDeploymentConflict("Claimed deployment attempt must be an object")
+        attempt_id = attempt.get("_id")
+        environment = attempt.get("environment")
+        provider_name = attempt.get("provider")
         revision_number = attempt.get("revision")
+        idempotency_key = attempt.get("idempotency_key")
+        deployment_id = attempt.get("provider_deployment_id")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
+        if (
+            not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", attempt_id)
+            or not isinstance(environment, str)
+            or environment not in {"development", "staging", "production"}
+            or not isinstance(provider_name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", provider_name)
+            or type(revision_number) is not int
+            or revision_number < 1
+            or not isinstance(idempotency_key, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", idempotency_key)
+            or (
+                deployment_id is not None
+                and (
+                    not isinstance(deployment_id, str)
+                    or not _DEPLOYMENT_ID.fullmatch(deployment_id)
+                )
+            )
+        ):
+            raise MacDeploymentConflict("Claimed deployment attempt contains invalid persisted fields")
         adapter = self.providers.get(provider_name)
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
-            deployment_id = attempt.get("provider_deployment_id")
             if deployment_id is None:
                 record = await self.environment_store.get(environment)
-                revision = next(
-                    (item for item in record.get("versions", [])
-                     if item.get("version") == revision_number),
-                    None,
-                )
-                if revision is None or revision.get("status") not in {"approved", "promoted"}:
+                if not isinstance(record, Mapping):
+                    raise ValueError("Persisted deployment environment record is invalid")
+                versions = record.get("versions")
+                if not isinstance(versions, list) or len(versions) > 500:
+                    raise ValueError("Persisted deployment revision collection is invalid")
+                matching_revisions: list[Mapping[str, Any]] = []
+                for item in versions:
+                    if (
+                        not isinstance(item, Mapping)
+                        or type(item.get("version")) is not int
+                        or item["version"] < 1
+                        or not isinstance(item.get("status"), str)
+                    ):
+                        raise ValueError("Persisted deployment revision is invalid")
+                    if item["version"] == revision_number:
+                        matching_revisions.append(item)
+                if len(matching_revisions) != 1:
+                    raise ValueError("Approved configuration revision is unavailable or ambiguous")
+                revision = matching_revisions[0]
+                if revision["status"] not in {"approved", "promoted"}:
                     raise ValueError("Approved configuration revision is no longer available")
+                revision_config = revision.get("config")
+                if not isinstance(revision_config, Mapping):
+                    raise ValueError("Approved deployment configuration must be an object")
                 config = await self._resolve_config(
-                    revision.get("config", {}), environment=environment,
+                    revision_config, environment=environment,
                     provider=provider_name, attempt_id=attempt_id,
                 )
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
                         adapter.deploy(
                             config, environment=environment,
-                            idempotency_key=str(attempt.get("idempotency_key", "")),
+                            idempotency_key=idempotency_key,
                         ),
                         attempt_id=attempt_id,
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                if not isinstance(deployment_id, str) or not _DEPLOYMENT_ID.fullmatch(deployment_id):
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,
