@@ -519,3 +519,52 @@ async def test_alert_observation_rejects_corrupt_persisted_history(corrupt_histo
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         }])
     assert collection.documents["corrupt-alert-history"]["version"] == 1
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event", [
+    None,
+    {},
+    {"action": "unknown", "actor": "system", "at": datetime.now(timezone.utc), "version": 1},
+    {"action": "resolve", "actor": [], "at": datetime.now(timezone.utc), "version": 1},
+    {"action": "resolve", "actor": "system", "at": None, "version": 1},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": True},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": 0},
+    {"action": "assign", "actor": "system", "at": datetime.now(timezone.utc), "version": 2, "assignee": []},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": 1, "unexpected": "field"},
+])
+async def test_incident_transition_rejects_malformed_history_entries(event):
+    collection = IncidentCollection()
+    collection.documents["corrupt-history-entry"] = {
+        "_id": "corrupt-history-entry", "version": 1, "status": "firing",
+        "history": [event], "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-history-entry", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+    assert collection.documents["corrupt-history-entry"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_observation_rejects_oversized_persisted_history():
+    collection = IncidentCollection()
+    valid_event = {
+        "action": "opened", "actor": "system",
+        "at": datetime.now(timezone.utc), "version": 1,
+    }
+    collection.documents["oversized-history"] = {
+        "_id": "oversized-history", "version": 1, "status": "firing",
+        "history": [valid_event] * 201, "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "oversized-history",
+            "severity": "warning",
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+
