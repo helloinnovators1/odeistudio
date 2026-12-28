@@ -202,6 +202,9 @@ class MacDeploymentWorker:
                 )
                 if not isinstance(secret, str) or not secret or len(secret) > 16_384:
                     raise ValueError("Secret manager returned an invalid value")
+                config_characters += len(secret)
+                if config_characters > 256_000:
+                    raise ValueError("Resolved deployment configuration exceeds its aggregate size limit")
                 return secret
 
             if isinstance(value, Mapping):
