@@ -144,3 +144,38 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("nested", [False, True])
+def test_non_finite_json_numbers_are_rejected_before_approval_or_side_effect(
+    non_finite, nested
+):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args) or "unexpected")
+    properties = (
+        {"metadata": {"type": "object", "properties": {"value": {"type": "number"}},
+                      "required": ["value"], "additionalProperties": False}}
+        if nested
+        else {"metadata": {"type": "number"}}
+    )
+    arguments = (
+        {"metadata": {"value": non_finite}}
+        if nested
+        else {"metadata": non_finite}
+    )
+    registry._tools["run_diagnostics"] = ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": properties,
+            "required": ["metadata"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "unexpected",
+    )
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("run_diagnostics", arguments)
+    assert calls == []
+    assert events == []
