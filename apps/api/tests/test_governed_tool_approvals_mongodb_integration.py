@@ -9,7 +9,10 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
-from odei_api.services.governed_tool_approvals import MongoGovernedToolApprovalStore
+from odei_api.services.governed_tool_approvals import (
+    GovernedToolApprovalConflict,
+    MongoGovernedToolApprovalStore,
+)
 
 
 @pytest.mark.asyncio
@@ -312,3 +315,74 @@ async def test_approval_store_rejects_malformed_invocation_and_expiry_before_dat
             approved_by_subject="approver",
             expires_in_seconds=True,
         )
+
+
+
+@pytest.mark.asyncio
+async def test_create_pending_rejects_corrupt_existing_expiry_without_replacing_record():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_tool_approval_corrupt_expiry_{uuid4().hex}"
+    database = client[database_name]
+    await database["projects"].insert_one({
+        "organization_id": "org-integration",
+        "project_id": "project-integration",
+        "status": "active",
+    })
+    collection = database["nexus_governed_tool_approvals"]
+    store = MongoGovernedToolApprovalStore(collection, client, database["projects"])
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await store.initialize()
+        existing_id = uuid4().hex
+        await collection.insert_one({
+            "_id": existing_id,
+            "approval_id": existing_id,
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "conversation_id": "conversation-integration",
+            "run_id": "run-integration",
+            "tool_name": "execution_run",
+            "tool_call_id": "call-corrupt-expiry",
+            "arguments_sha256": "a" * 64,
+            "requester_issuer": "https://identity.example.test/",
+            "requester_subject": "requester",
+            "approved_by_issuer": "https://identity.example.test/",
+            "approved_by_subject": "approver",
+            "status": "pending",
+            "version": 1,
+            "expires_at": "not-a-bson-datetime",
+        })
+
+        with pytest.raises(GovernedToolApprovalConflict, match="persisted approval record is malformed"):
+            await store.create_pending(
+                organization_id="org-integration",
+                project_id="project-integration",
+                conversation_id="conversation-integration",
+                run_id="run-integration",
+                tool_name="execution_run",
+                tool_call_id="call-corrupt-expiry",
+                arguments_sha256="a" * 64,
+                requester_issuer="https://identity.example.test/",
+                requester_subject="requester",
+                approved_by_issuer="https://identity.example.test/",
+                approved_by_subject="approver",
+            )
+
+        assert await collection.count_documents({
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "conversation_id": "conversation-integration",
+            "run_id": "run-integration",
+            "tool_call_id": "call-corrupt-expiry",
+        }) == 1
+        unchanged = await collection.find_one({"_id": existing_id})
+        assert unchanged["status"] == "pending"
+        assert unchanged["expires_at"] == "not-a-bson-datetime"
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
