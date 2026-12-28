@@ -211,6 +211,15 @@ class MongoMadIncidentStore:
         if current is None:
             raise MadIncidentNotFound("Incident does not exist")
         status = current.get("status")
+        stored_version = current.get("version")
+        if (
+            not isinstance(stored_version, int)
+            or isinstance(stored_version, bool)
+            or stored_version < 1
+            or not isinstance(status, str)
+            or status not in {"firing", "acknowledged", "resolved"}
+        ):
+            raise MadIncidentValidationError("Stored incident state is invalid")
         next_status = status
         updates: dict[str, Any] = {}
         if action == "acknowledge" and status == "firing":
