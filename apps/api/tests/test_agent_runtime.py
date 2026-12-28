@@ -404,9 +404,7 @@ def test_agent_runtime_never_dispatches_approval_required_tool_without_owner_app
             client,
             model="test-model",
             task="Run the Python diagnostics",
-            workspace_tools=ReadOnlyWorkspaceTools(
-                WorkspaceHandleRegistry(), "unused-workspace"
-            ),
+            workspace_tools=None,
             cloud_model_consent=True,
             governed_registry=governed,
         )
