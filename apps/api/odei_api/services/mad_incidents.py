@@ -18,6 +18,36 @@ _ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
 
+_HISTORY_ACTIONS = {"opened", "reopened", "alert_updated", *_ACTIONS}
+_HISTORY_FIELDS = {"action", "actor", "at", "version", "assignee"}
+_HISTORY_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
+
+
+def _valid_history(value: Any) -> bool:
+    """Validate bounded persisted history before mutation or operator exposure."""
+    if not isinstance(value, list) or len(value) > 200:
+        return False
+    for event in value:
+        if not isinstance(event, dict) or set(event) - _HISTORY_FIELDS:
+            return False
+        if (
+            not isinstance(event.get("action"), str)
+            or event["action"] not in _HISTORY_ACTIONS
+            or not isinstance(event.get("actor"), str)
+            or not _HISTORY_IDENTITY.fullmatch(event["actor"])
+            or not isinstance(event.get("at"), datetime)
+            or type(event.get("version")) is not int
+            or event["version"] < 1
+        ):
+            return False
+        if "assignee" in event and (
+            not isinstance(event["assignee"], str)
+            or not _HISTORY_IDENTITY.fullmatch(event["assignee"])
+        ):
+            return False
+    return True
+
+
 
 class MadIncidentConflict(ValueError):
     """The incident state or version changed before the requested transition."""
@@ -124,7 +154,7 @@ class MongoMadIncidentStore:
                     or current_status not in {"firing", "acknowledged", "resolved"}
                     or (
                         "history" in current
-                        and not isinstance(current.get("history"), list)
+                        and not _valid_history(current.get("history"))
                     )
                 ):
                     raise MadIncidentValidationError("Stored incident state is invalid")
@@ -224,7 +254,7 @@ class MongoMadIncidentStore:
             or status not in {"firing", "acknowledged", "resolved"}
             or (
                 "history" in current
-                and not isinstance(current.get("history"), list)
+                and not _valid_history(current.get("history"))
             )
         ):
             raise MadIncidentValidationError("Stored incident state is invalid")
