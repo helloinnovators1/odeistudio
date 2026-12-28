@@ -18,6 +18,38 @@ _ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
 _ACTIONS = {"acknowledge", "assign", "resolve", "reopen"}
 
+_HISTORY_ACTIONS = {"opened", "reopened", "alert_updated", *_ACTIONS}
+_HISTORY_FIELDS = {"action", "actor", "at", "version", "assignee"}
+_HISTORY_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
+
+
+def _valid_history(value: Any, *, expected_version: int) -> bool:
+    """Validate bounded persisted history and its aggregate version before use."""
+    if not isinstance(value, list) or not value or len(value) > 200:
+        return False
+    previous_version = 0
+    for event in value:
+        if not isinstance(event, dict) or set(event) - _HISTORY_FIELDS:
+            return False
+        if (
+            not isinstance(event.get("action"), str)
+            or event["action"] not in _HISTORY_ACTIONS
+            or not isinstance(event.get("actor"), str)
+            or not _HISTORY_IDENTITY.fullmatch(event["actor"])
+            or not isinstance(event.get("at"), datetime)
+            or type(event.get("version")) is not int
+            or event["version"] <= previous_version
+        ):
+            return False
+        previous_version = event["version"]
+        if "assignee" in event and (
+            not isinstance(event["assignee"], str)
+            or not _HISTORY_IDENTITY.fullmatch(event["assignee"])
+        ):
+            return False
+    return previous_version == expected_version
+
+
 
 class MadIncidentConflict(ValueError):
     """The incident state or version changed before the requested transition."""
@@ -47,6 +79,42 @@ class MongoMadIncidentStore:
         """Upsert alert observations, optionally in the caller's transaction."""
         if not isinstance(alerts, list) or len(alerts) > 100:
             raise MadIncidentValidationError("Alert batch size is invalid")
+
+        # Validate and normalize the complete batch before the first database
+        # write. Without this preflight, a malformed later item could leave
+        # earlier observations partially persisted when no transaction is used.
+        normalized_alerts: list[dict[str, str]] = []
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                raise MadIncidentValidationError("Alert entry is invalid")
+            incident_id = alert.get("deduplication_key")
+            if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
+                raise MadIncidentValidationError("Alert deduplication key is invalid")
+            alert_id = alert.get("id", incident_id)
+            if not isinstance(alert_id, str) or not _ALERT_ID.fullmatch(alert_id):
+                raise MadIncidentValidationError("Alert identifier is invalid")
+            severity = alert.get("severity")
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
+                raise MadIncidentValidationError("Alert severity is invalid")
+            raw_summary = alert.get("summary")
+            if not isinstance(raw_summary, str):
+                raise MadIncidentValidationError("Alert summary is invalid")
+            redacted_summary = redact_secrets(raw_summary)
+            summary = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", redacted_summary).split())
+            if not 1 <= len(summary) <= 500:
+                raise MadIncidentValidationError("Alert summary is invalid")
+            runbook = alert.get("runbook")
+            if not isinstance(runbook, str) or not _RUNBOOK.fullmatch(runbook) or ".." in runbook:
+                raise MadIncidentValidationError("Alert runbook is invalid")
+            normalized_alerts.append({
+                "deduplication_key": incident_id,
+                "id": alert_id,
+                "severity": severity,
+                "summary": summary,
+                "runbook": runbook,
+            })
+
+        alerts = normalized_alerts
         now = datetime.now(timezone.utc)
         session_options = {"session": session} if session is not None else {}
         for alert in alerts:
@@ -120,7 +188,12 @@ class MongoMadIncidentStore:
                     not isinstance(current_version, int)
                     or isinstance(current_version, bool)
                     or current_version < 1
+                    or not isinstance(current_status, str)
                     or current_status not in {"firing", "acknowledged", "resolved"}
+                    or (
+                        "history" in current
+                        and not _valid_history(current.get("history"), expected_version=current_version)
+                    )
                 ):
                     raise MadIncidentValidationError("Stored incident state is invalid")
 
@@ -210,6 +283,19 @@ class MongoMadIncidentStore:
         if current is None:
             raise MadIncidentNotFound("Incident does not exist")
         status = current.get("status")
+        stored_version = current.get("version")
+        if (
+            not isinstance(stored_version, int)
+            or isinstance(stored_version, bool)
+            or stored_version < 1
+            or not isinstance(status, str)
+            or status not in {"firing", "acknowledged", "resolved"}
+            or (
+                "history" in current
+                and not _valid_history(current.get("history"), expected_version=stored_version)
+            )
+        ):
+            raise MadIncidentValidationError("Stored incident state is invalid")
         next_status = status
         updates: dict[str, Any] = {}
         if action == "acknowledge" and status == "firing":

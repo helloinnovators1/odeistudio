@@ -1,5 +1,6 @@
 import asyncio
 from copy import deepcopy
+from datetime import datetime, timezone
 
 import pytest
 
@@ -217,7 +218,7 @@ async def test_alert_observation_retries_after_concurrent_operator_transition():
                 current["status"] = "acknowledged"
                 current["version"] += 1
                 current["history"].append({
-                    "action": "acknowledged", "actor": "operator-1",
+                    "action": "acknowledge", "actor": "operator-1",
                     "at": current["updated_at"], "version": current["version"],
                 })
             return await super().update_one(query, update, session=session)
@@ -241,7 +242,7 @@ async def test_alert_observation_retries_after_concurrent_operator_transition():
     assert incident["version"] == 3
     assert incident["severity"] == "critical"
     assert [event["action"] for event in incident["history"]] == [
-        "opened", "acknowledged", "alert_updated",
+        "opened", "acknowledge", "alert_updated",
     ]
 
 
@@ -391,5 +392,293 @@ async def test_incident_transition_rejects_non_string_action_without_type_error(
     with pytest.raises(MadIncidentValidationError, match="action"):
         await store.transition(
             incident_id="missing-incident", action=action,
+            actor="operator-1", expected_version=1,
+        )
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_status", [None, 1, [], {}, {"status": "firing"}])
+async def test_alert_observation_rejects_non_string_persisted_status(corrupt_status):
+    collection = IncidentCollection()
+    collection.documents["corrupt-incident-state"] = {
+        "_id": "corrupt-incident-state",
+        "version": 1,
+        "status": corrupt_status,
+        "severity": "warning",
+        "summary": "Existing summary.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.corrupt_state",
+            "deduplication_key": "corrupt-incident-state",
+            "severity": "critical",
+            "summary": "New observation.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_status", [None, 1, [], {}, {"status": "firing"}, "unknown"])
+async def test_incident_transition_rejects_corrupt_persisted_status(corrupt_status):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-state"] = {
+        "_id": "corrupt-transition-state",
+        "version": 1,
+        "status": corrupt_status,
+        "assignee": None,
+        "history": [],
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-state", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_version", [None, True, 0, -1, 1.5, "1"])
+async def test_incident_transition_rejects_corrupt_persisted_version(corrupt_version):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-version"] = {
+        "_id": "corrupt-transition-version",
+        "version": corrupt_version,
+        "status": "firing",
+        "assignee": None,
+        "history": [],
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-version", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_history", [None, "not-a-list", 7, {"event": "opened"}])
+async def test_incident_transition_rejects_corrupt_persisted_history(corrupt_history):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-history"] = {
+        "_id": "corrupt-transition-history",
+        "version": 1,
+        "status": "firing",
+        "history": corrupt_history,
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-history", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+    assert collection.documents["corrupt-transition-history"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_transition_initializes_missing_legacy_history():
+    collection = IncidentCollection()
+    collection.documents["legacy-transition-history"] = {
+        "_id": "legacy-transition-history",
+        "version": 1,
+        "status": "firing",
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    incident = await store.transition(
+        incident_id="legacy-transition-history", action="resolve",
+        actor="operator-1", expected_version=1,
+    )
+    assert incident["status"] == "resolved"
+    assert incident["history"][-1]["action"] == "resolve"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrupt_history", [None, "not-a-list", 7, {"event": "opened"}])
+async def test_alert_observation_rejects_corrupt_persisted_history(corrupt_history):
+    collection = IncidentCollection()
+    collection.documents["corrupt-alert-history"] = {
+        "_id": "corrupt-alert-history",
+        "version": 1,
+        "status": "firing",
+        "history": corrupt_history,
+        "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "corrupt-alert-history",
+            "severity": "warning",
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+    assert collection.documents["corrupt-alert-history"]["version"] == 1
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event", [
+    None,
+    {},
+    {"action": "unknown", "actor": "system", "at": datetime.now(timezone.utc), "version": 1},
+    {"action": "resolve", "actor": [], "at": datetime.now(timezone.utc), "version": 1},
+    {"action": "resolve", "actor": "system", "at": None, "version": 1},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": True},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": 0},
+    {"action": "assign", "actor": "system", "at": datetime.now(timezone.utc), "version": 2, "assignee": []},
+    {"action": "resolve", "actor": "system", "at": datetime.now(timezone.utc), "version": 1, "unexpected": "field"},
+])
+async def test_incident_transition_rejects_malformed_history_entries(event):
+    collection = IncidentCollection()
+    collection.documents["corrupt-history-entry"] = {
+        "_id": "corrupt-history-entry", "version": 1, "status": "firing",
+        "history": [event], "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-history-entry", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+    assert collection.documents["corrupt-history-entry"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("versions", [[2, 1], [1, 1], [1, 3, 2]])
+async def test_incident_transition_rejects_non_monotonic_persisted_history_versions(versions):
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["non-monotonic-history"] = {
+        "_id": "non-monotonic-history",
+        "version": 3,
+        "status": "firing",
+        "history": [
+            {"action": "opened", "actor": "system", "at": now, "version": version}
+            for version in versions
+        ],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="non-monotonic-history", action="resolve",
+            actor="operator-1", expected_version=3,
+        )
+    assert collection.documents["non-monotonic-history"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_observation_rejects_oversized_persisted_history():
+    collection = IncidentCollection()
+    valid_event = {
+        "action": "opened", "actor": "system",
+        "at": datetime.now(timezone.utc), "version": 1,
+    }
+    collection.documents["oversized-history"] = {
+        "_id": "oversized-history", "version": 1, "status": "firing",
+        "history": [valid_event] * 201, "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "oversized-history",
+            "severity": "warning",
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+
+
+
+@pytest.mark.asyncio
+async def test_incident_store_prevalidates_entire_alert_batch_before_any_write():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+    invalid = {
+        "id": "mad.execution.invalid",
+        "deduplication_key": "execution-invalid",
+        "severity": "critical",
+        "summary": "Invalid later alert.",
+        "runbook": "../outside/runbook.md",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="runbook"):
+        await store.record_alerts([valid, invalid])
+
+    assert collection.documents == {}
+
+
+@pytest.mark.asyncio
+async def test_incident_store_rejects_non_object_later_alert_before_any_write():
+    collection = IncidentCollection()
+    store = MongoMadIncidentStore(collection)
+    valid = {
+        "id": "mad.execution.queue_backlog",
+        "deduplication_key": "execution-queue-backlog",
+        "severity": "warning",
+        "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+    }
+
+    with pytest.raises(MadIncidentValidationError, match="entry"):
+        await store.record_alerts([valid, None])
+
+    assert collection.documents == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history_versions,stored_version", [
+    ([1], 2),
+    ([1, 2], 3),
+    ([2, 3], 4),
+])
+async def test_incident_transition_rejects_history_that_does_not_reach_document_version(
+    history_versions, stored_version,
+):
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["history-version-mismatch"] = {
+        "_id": "history-version-mismatch",
+        "version": stored_version,
+        "status": "firing",
+        "history": [
+            {"action": "opened" if index == 0 else "alert_updated",
+             "actor": "system", "at": now, "version": version}
+            for index, version in enumerate(history_versions)
+        ],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="history-version-mismatch", action="resolve",
+            actor="operator-1", expected_version=stored_version,
+        )
+    assert collection.documents["history-version-mismatch"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_incident_transition_rejects_present_but_empty_history():
+    collection = IncidentCollection()
+    collection.documents["empty-present-history"] = {
+        "_id": "empty-present-history", "version": 1, "status": "firing",
+        "history": [], "updated_at": None,
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="empty-present-history", action="resolve",
             actor="operator-1", expected_version=1,
         )
