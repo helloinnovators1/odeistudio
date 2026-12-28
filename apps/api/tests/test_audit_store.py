@@ -149,3 +149,25 @@ async def test_audit_store_accepts_started_lifecycle_outcome():
         metadata={"message_count": 1},
     )
     assert event["outcome"] == "started"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_number", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("nested", [False, True])
+async def test_audit_store_rejects_non_finite_metadata_numbers(invalid_number, nested):
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "user-1",
+        "action": "organization.membership.read",
+        "target_type": "organization",
+        "target_id": "org-1",
+        "outcome": "success",
+        "request_id": "req-non-finite",
+    }
+    metadata = {"outer": {"measurement": invalid_number}} if nested else {"measurement": invalid_number}
+    with pytest.raises(AuditEventValidationError, match="finite"):
+        await store.append(**base, metadata=metadata)
+    assert collection.documents == []
