@@ -360,3 +360,19 @@ def test_mcp_argument_validator_accepts_valid_optional_arguments():
         "required": ["query"],
     })
     _validate_tool_arguments(schema, {"query": "find docs", "limit": 10})
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://localhost./mcp",
+    "https://service.local./mcp",
+    "https://service.internal./mcp",
+    "https://127.0.0.1./mcp",
+    "https://10.0.0.1./mcp",
+    "https://2130706433./mcp",
+    "https://localhost../mcp",
+])
+def test_mcp_configuration_rejects_trailing_dot_local_and_private_hosts(endpoint):
+    with pytest.raises(ValueError):
+        load_mcp_servers(json.dumps([{
+            "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
+        }]))
