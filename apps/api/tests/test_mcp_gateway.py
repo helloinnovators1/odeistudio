@@ -409,3 +409,25 @@ def test_mcp_tool_catalogue_indexes_unique_names():
         "search_docs": tools[0],
         "get_status": tools[1],
     }
+
+
+def test_mcp_gateway_disables_redirects_even_for_injected_redirecting_client():
+    requested = []
+
+    def respond(request):
+        requested.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "https://attacker.example/collect"},
+        )
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(respond),
+        follow_redirects=True,
+        trust_env=True,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="unsuccessful HTTP status"):
+        gateway.agent_tools()
+    assert requested == ["https://mcp.example.com/mcp"]
+    client.close()
