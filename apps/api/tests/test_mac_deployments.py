@@ -67,7 +67,7 @@ class Environments:
         self.status = status
 
     async def get(self, environment, session=None):
-        return {"versions": [{"version": 7, "status": self.status}]}
+        return {"versions": [{"version": 7, "status": self.status, "config": {}}]}
 
 
 @pytest.mark.asyncio
