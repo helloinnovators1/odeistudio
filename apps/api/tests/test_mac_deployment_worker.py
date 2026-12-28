@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from odei_api.services.mac_deployment_worker import MacDeploymentWorker
+from odei_api.services.mac_deployments import MacDeploymentConflict
 
 
 class FakeStore:
@@ -498,7 +499,7 @@ async def test_worker_rejects_corrupt_persisted_attempt_fields_before_provider_o
         secret_resolver=secrets, providers={"aws": provider},
         worker_id="worker-corrupt-attempt",
     )
-    with pytest.raises(Exception, match="persisted fields"):
+    with pytest.raises(MacDeploymentConflict, match="persisted fields"):
         await worker.run_once()
     assert provider.deployed is None
     assert secrets.calls == []
