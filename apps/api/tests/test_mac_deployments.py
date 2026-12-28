@@ -221,3 +221,33 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_finish_and_failure_summaries_are_redacted_before_persistence():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    completed = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="redaction-finish-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=completed["_id"], worker_id="worker-1")
+    finished = await store.finish(
+        attempt_id=completed["_id"], worker_id="worker-1", verified=False,
+        provider_deployment_id="deployment-redacted",
+        result_summary="Provider returned token ghp_abcdefghijklmnopqrstuvwxyz123456",
+    )
+    assert "ghp_abcdefghijklmnopqrstuvwxyz123456" not in finished["result_summary"]
+    assert "[REDACTED]" in finished["result_summary"]
+
+    failed = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="redaction-fail-1234", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=failed["_id"], worker_id="worker-2")
+    failure = await store.fail(
+        attempt_id=failed["_id"], worker_id="worker-2",
+        reason="Provider rejected request with token ghp_abcdefghijklmnopqrstuvwxyz123456",
+    )
+    assert "ghp_abcdefghijklmnopqrstuvwxyz123456" not in failure["result_summary"]
+    assert "[REDACTED]" in failure["result_summary"]
