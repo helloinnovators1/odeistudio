@@ -98,7 +98,7 @@ class MongoMadIncidentStore:
             if not isinstance(raw_summary, str):
                 raise MadIncidentValidationError("Alert summary is invalid")
             redacted_summary = redact_secrets(raw_summary)
-            summary = " ".join(re.sub(r"[\\x00-\\x1f\\x7f]+", " ", redacted_summary).split())
+            summary = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", redacted_summary).split())
             if not 1 <= len(summary) <= 500:
                 raise MadIncidentValidationError("Alert summary is invalid")
             runbook = alert.get("runbook")
