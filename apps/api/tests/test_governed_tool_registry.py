@@ -144,3 +144,55 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+def test_non_finite_numeric_arguments_fail_before_audit_or_handler():
+    import math
+
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="set_threshold", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"threshold": {"type": "number", "minimum": 0, "maximum": 10}},
+            "required": ["threshold"], "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+
+    for value in (math.nan, math.inf, -math.inf):
+        with pytest.raises(GovernedToolError, match="invalid type"):
+            registry.execute("set_threshold", {"threshold": value})
+
+    assert calls == []
+    assert events == []
+
+
+def test_non_finite_nested_values_are_rejected_as_noncanonical_json():
+    import math
+
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_metadata", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"metadata": {"type": "object"}},
+            "required": ["metadata"], "additionalProperties": False,
+        },
+        handler=lambda _: "must not run",
+        approval_required=False,
+    ))
+
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_metadata", {"metadata": {"score": math.nan}})
