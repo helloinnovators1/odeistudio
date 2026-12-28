@@ -44,6 +44,23 @@ Relevant open implementation candidates observed in the same audit include PR #5
 
 Workstreams may proceed concurrently when their code ownership and dependency boundaries do not conflict. Shared files and stacked feature branches must be serialized or explicitly reconciled to avoid lost updates and incompatible assumptions.
 
+
+## Exact-head CI reconciliation — 2026-12-28
+
+The following statuses were fetched from GitHub for the PR heads at this audit. These are point-in-time observations; re-fetch before merge/release decisions.
+
+| PR | Exact head | Workflow evidence observed | Remaining caveat |
+|---|---|---|---|
+| #512 MCP catalogue/schema/transport hardening | `48d877d8ddf23d75160c45c209d1366ba0f981e5` | API CI, Security Scanning and API Container Build: success | DNS rebinding and connection-time private/link-local/metadata egress enforcement remain deployment network-policy gates. |
+| #519 durable NEXUS dispatch ledger | `2cfc21bcf248960b5690b2a562ce4b386ed37e85` | API CI, Security Scanning and API Container Build: success | Persistence primitive only; not integrated into the stateless live model/tool loop or authenticated approval UI. Keep write tools disabled. |
+| #525 companion patch validation | `8a15be50465cf04a8a7f1056321a800ee697ada4` | Push-triggered API CI and Security Scanning: success | PR is stacked on the DOMPurify security branch; no PR-triggered run was returned for the inspected head. Confirm inherited web/desktop acceptance and dependency stack before integration. |
+| #541 audit metadata validation | `5b27727de5d270b2820b6079b6ef1e87605b7af4` | API CI, Security Scanning and API Container Build: success | Desktop Release remains in progress; the rerun macOS packaging job was in progress at this snapshot. |
+| #542 execution-capability approval classification | `a8076ae0e7e99c971e9c6583f9ff5025bf28f25e` | API CI, Security Scanning, API Container Build and Desktop Release: success | This preserves the stateless read-only boundary; it does not complete durable dispatch integration. |
+| #543 monetization / partner ROI | `61d1307c848d9c4dae513c6655d12a6f3247a56d` | Documentation PR | Proposal only; no billing, wallet, ROI engine or payout implementation. |
+| #544 ecosystem continuation register | `c2cb43101a82ab09069d154f9f1f4e791633dd38` | Security Scanning in progress; Desktop Release queued | New documentation PR; do not claim checks complete until exact-head workflows finish. |
+
+A passing workflow is not equivalent to issue acceptance, independent review, protected-main merge, staging acceptance or production readiness. Stacked branches must be reconciled against their dependency chain before integration.
+
 ## Engineering operating rules
 
 1. **Mainline is the integration baseline.** Start new work from current `main` unless a documented feature-stack dependency requires otherwise. Record the exact base SHA.
