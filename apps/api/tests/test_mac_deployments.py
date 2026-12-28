@@ -221,3 +221,60 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("versions", [
+    None,
+    {},
+    [{"version": True, "status": "approved", "config": {}}],
+    [{"version": 7, "status": [], "config": {}}],
+    [{"version": 7, "status": "approved", "config": []}],
+    [
+        {"version": 7, "status": "approved", "config": {}},
+        {"version": 7, "status": "promoted", "config": {}},
+    ],
+    [
+        {"version": 6, "status": "approved", "config": {}},
+        {"version": 7, "status": "approved", "config": {}},
+        "corrupt-unselected-revision",
+    ],
+])
+async def test_deployment_request_rejects_corrupt_persisted_revision_history(versions):
+    class CorruptEnvironments:
+        async def get(self, environment, session=None):
+            return {"versions": versions}
+
+    store = MongoMacDeploymentStore(Attempts(), CorruptEnvironments())
+    with pytest.raises(MacDeploymentError, match="Persisted environment"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="aws",
+            idempotency_key="corrupt-request-123", actor="oidc-operator",
+        )
+
+
+@pytest.mark.asyncio
+async def test_deployment_request_rejects_registrar_only_provider_before_queueing():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    with pytest.raises(MacDeploymentError, match="not a deployment target"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="namecheap",
+            idempotency_key="registrar-request-123", actor="oidc-operator",
+        )
+    assert attempts.items == {}
+
+
+@pytest.mark.asyncio
+async def test_deployment_request_rejects_non_mapping_environment_record():
+    class CorruptEnvironments:
+        async def get(self, environment, session=None):
+            return ["not", "an", "environment"]
+
+    store = MongoMacDeploymentStore(Attempts(), CorruptEnvironments())
+    with pytest.raises(MacDeploymentError, match="environment record"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="aws",
+            idempotency_key="record-request-123", actor="oidc-operator",
+        )
