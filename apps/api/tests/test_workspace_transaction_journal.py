@@ -498,3 +498,54 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+def test_pending_revalidates_corrupt_persisted_manifest_before_recovery(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "6" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("src/main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('[{"patch":{"path":"../escape","operation":"delete","base_sha256":null,'
+             '"result_sha256":null,"content":null},"before":"secret"}]', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_receipt_rejects_corrupt_json_and_non_object_values(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "7" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ("not-json", transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("receipt", [None, [], "text", {"value": float("nan")}])
+def test_finish_rejects_non_object_or_non_finite_receipts(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "8" * 64, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with pytest.raises(ValueError, match="receipt"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
