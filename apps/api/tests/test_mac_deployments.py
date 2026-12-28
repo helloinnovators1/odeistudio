@@ -278,3 +278,28 @@ async def test_deployment_request_rejects_non_mapping_environment_record():
             environment="staging", version=7, provider="aws",
             idempotency_key="record-request-123", actor="oidc-operator",
         )
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("method", "kwargs"), [
+    ("heartbeat", {"attempt_id": "invalid", "worker_id": "worker-1"}),
+    ("record_provider_deployment", {
+        "attempt_id": "invalid", "worker_id": "worker-1",
+        "provider_deployment_id": "deployment-1",
+    }),
+    ("finish", {
+        "attempt_id": "a" * 32, "worker_id": "bad worker", "verified": True,
+        "provider_deployment_id": "deployment-1", "result_summary": "verified",
+    }),
+    ("fail", {"attempt_id": "invalid", "worker_id": "worker-1", "reason": "failed"}),
+    ("get", {"attempt_id": "invalid"}),
+])
+async def test_worker_ledger_rejects_malformed_attempt_and_worker_identity_before_database(method, kwargs):
+    class NeverUsedAttempts:
+        def __getattr__(self, name):
+            async def fail_if_called(*_args, **_kwargs):
+                raise AssertionError(f"database method {name} must not be called")
+            return fail_if_called
+
+    store = MongoMacDeploymentStore(NeverUsedAttempts(), Environments())
+    with pytest.raises(MacDeploymentError, match="identity is invalid"):
+        await getattr(store, method)(**kwargs)
