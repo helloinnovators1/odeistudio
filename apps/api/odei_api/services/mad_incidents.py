@@ -47,7 +47,7 @@ def _valid_history(value: Any) -> bool:
             or not _HISTORY_IDENTITY.fullmatch(event["assignee"])
         ):
             return False
-    return True
+    return previous_version == expected_version
 
 
 
@@ -192,7 +192,7 @@ class MongoMadIncidentStore:
                     or current_status not in {"firing", "acknowledged", "resolved"}
                     or (
                         "history" in current
-                        and not _valid_history(current.get("history"))
+                        and not _valid_history(current.get("history"), expected_version=current_version)
                     )
                 ):
                     raise MadIncidentValidationError("Stored incident state is invalid")
@@ -292,7 +292,7 @@ class MongoMadIncidentStore:
             or status not in {"firing", "acknowledged", "resolved"}
             or (
                 "history" in current
-                and not _valid_history(current.get("history"))
+                and not _valid_history(current.get("history"), expected_version=stored_version)
             )
         ):
             raise MadIncidentValidationError("Stored incident state is invalid")
