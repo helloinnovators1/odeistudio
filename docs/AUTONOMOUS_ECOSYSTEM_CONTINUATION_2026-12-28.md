@@ -177,3 +177,33 @@ Exact head: `31568abf61be04d34859a66c9b410a162c3b89c0`.
 - Issue #175 records the current CI state and keeps the shipped-bundle sanitizer proof as a separate mandatory gate.
 
 These are repository/CI updates only. No protected-main merge, production deployment, production database mutation, financial collection, beneficiary onboarding or live payout occurred.
+
+
+
+## Latest autonomous continuation delta — 2026-12-28 (evening)
+
+This section supersedes earlier point-in-time rows above where their exact heads or workflow states differ.
+
+### Security dependency correction
+- PR #328's latest branch includes a direct `dompurify: ^3.5.2` dependency and matching lockfile entry, in addition to the Monaco vendor replacement script. The lockfile now resolves `node_modules/dompurify` to 3.5.2.
+- The same dependency/lock correction was carried into the stacked #543, #544 and #546 branches so their own push audits do not keep evaluating the stale Monaco dependency graph.
+- This is a remediation candidate, not yet an accepted audit pass on the latest head. Exact-head Security Scanning/API CI runs were queued or pending when recorded below. Do not suppress `npm audit` or treat an earlier branch's result as proof for a newer commit.
+- PR #328's prior exact-head Desktop Release run `52387607283` subsequently completed Linux, macOS and Windows packaging successfully. Its newer dependency-lock head is being revalidated in fresh workflows.
+
+### New parallel implementation candidates
+- [PR #545 — NEXUS runtime approval-boundary regression](https://github.com/helloinnovators1/odeistudio/pull/545): adds a test against the live `run_nexus_agent` path proving an unapproved execution-capability call stops before the handler, audit side effects and a second provider request. Exact head `17c1548f55dbaaaa5afa0cc1f765c47490dc4e39`; API CI, Security Scanning and API Container Build passed on that exact head. Test-only; it does not complete durable approval issuance, continuation, dispatch-time consumption or recovery.
+- [PR #546 — deterministic partner-return calculator](https://github.com/helloinnovators1/odeistudio/pull/546): adds a pure calculation primitive using integer minor units, versioned immutable snapshots, basis-point arithmetic, caps and strict validation. It is stacked on #543. It does not create balances, collect funds, issue payables or execute payouts. The branch's latest dependency-alignment commits require fresh exact-head validation.
+
+### Current safety gates
+- Keep NEXUS write-capable tools disabled until authenticated owner approval, encrypted durable continuation, atomic one-use dispatch consumption, restart recovery and end-to-end worker verification are integrated and tested together.
+- Keep partner finance in calculation/simulation scope until agreements, reconciled settled inputs, double-entry accounting, legal/tax review, licensed provider approval, beneficiary verification and operational controls are accepted.
+- Keep protected-main merge, production deployment, production database mutation, secret rotation and live money movement behind their respective independent safeguards.
+
+### Latest exact-head validation queue
+- PR #328 latest dependency-alignment head: `e3a2eeea777a7af670cf2f1403c9ce20da8b4aaf`; push API CI and Security Scanning pending, PR API CI/Security/Desktop Release queued at the time of this update.
+- PR #543 dependency-alignment head: `223007e4668ceb3657b2e4df22cc856b428b9b29`; push API CI/Security and PR API CI/Security queued or pending.
+- PR #544 dependency-alignment head: `491950f3d368f2fb542a99d1fe4b0336f56bf411`; push API CI/Security and PR API CI/Security queued or pending.
+- PR #545 exact head above: API CI, Security Scanning and API Container Build passed.
+- PR #546 dependency-alignment head: `76e32a7c4a226beaf2b1cedaa8907eeaf9099cea`; push API CI/Security pending; PR checks for the earlier pre-alignment head are not evidence for this newer head.
+
+Re-fetch all runs before changing any row to passed. Pending, queued, cancelled and empty-job runs remain non-passing states.
