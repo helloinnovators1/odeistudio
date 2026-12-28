@@ -487,6 +487,10 @@ async def test_worker_rejects_structured_value_under_scalar_secret_key():
     ("idempotency_key", None),
     ("idempotency_key", "short"),
     ("provider_deployment_id", {}),
+    ("provider_deployment_id", ""),
+    ("provider_deployment_id", " deployment-123"),
+    ("provider_deployment_id", "deployment-123\n"),
+    ("provider_deployment_id", "deployment-123\x00"),
 ])
 async def test_worker_rejects_corrupt_persisted_attempt_fields_before_provider_or_secret_calls(field, value):
     queued = attempt()
