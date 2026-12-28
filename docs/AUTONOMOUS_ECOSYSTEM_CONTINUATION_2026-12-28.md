@@ -1,0 +1,83 @@
+# Autonomous Ecosystem Engineering Continuation — 2026-12-28
+
+**Status:** Active coordination register; not a completion certificate.  
+**Repository:** `helloinnovators1/odeistudio`  
+**Product identity:** ODEI Studio / NEXUS, an African-built AI-native development operating system (AI-DOS).  
+**Production posture:** NO-GO until the applicable production-readiness gates are independently evidenced.
+
+## Purpose
+
+Coordinate the remaining planned, partial and in-progress ODEI modules as a parallel engineering programme. This register is intended to prevent duplicate implementation, stale status claims, lost branch work and unsafe cross-module integration. It supplements—not replaces—the canonical module catalog, issue acceptance criteria, PR review requirements and production-readiness documents.
+
+## Repository audit snapshot
+
+A GitHub search on 2026-12-28 returned the first 100 open pull-request results for this repository (the query was capped at 100, so this is a lower bound, not a complete PR count). The results span current security fixes, feature stacks, older compatibility branches and documentation. The open-issue search returned active acceptance work including issues #63, #87, #88, #89, #170 and #269.
+
+The canonical module catalog and roadmap still identify their status snapshots as 2026-12-03 / 2026-11-29. Those dated inventories are useful baseline evidence but are not a verified 2026-12-28 module-count or completion report. Reconcile their status against current main, exact PR heads, issue acceptance criteria and exact-head CI before changing module counts.
+
+### Current evidence anchors
+
+- [Issue #88 — NEXUS governed agent tool loop and automated verification/repair](https://github.com/helloinnovators1/odeistudio/issues/88): end-to-end plan, approval, worker dispatch, durable continuation, patch review/apply, fresh snapshot, test evidence and bounded repair.
+- [Issue #87 — durable multi-file companion transactions and crash recovery](https://github.com/helloinnovators1/odeistudio/issues/87): transaction journal, before-images, atomic replacement, rollback, restart recovery and Windows/POSIX parity.
+- [Issue #89 — parallel agents, worktrees, durable jobs and resumable sessions](https://github.com/helloinnovators1/odeistudio/issues/89): independent worktrees, conflict resolution, durable worker hosting and resumable sessions.
+- [Issue #170 — project deletion, companion lease and GridFS recovery](https://github.com/helloinnovators1/odeistudio/issues/170): deletion fencing, drain, durable companion write barrier, snapshot integrity and restart-safe cleanup.
+- [Issue #269 — Actions runs pending with zero jobs](https://github.com/helloinnovators1/odeistudio/issues/269): scheduling/control-plane diagnosis; do not weaken required checks or infer success from an empty job list.
+- [Issue #63 — protected-main required checks and review gates](https://github.com/helloinnovators1/odeistudio/issues/63): validate required-check behavior and independent review without bypassing rulesets.
+
+Relevant open implementation candidates observed in the same audit include PR #512 (MCP trust-boundary and URL validation), #525 (companion patch operation validation), #541 (audit metadata validation), #542 (NEXUS execution-capability approval classification), and #543 (monetization and partner ROI framework). These are examples, not a complete inventory. Confirm each live head and workflow status before relying on it.
+
+## Parallel workstreams and dependency order
+
+| Workstream | Primary scope | Required evidence / blocking dependencies |
+|---|---|---|
+| NEXUS governed agent lifecycle | Tool registry, capability policy, owner approval, encrypted durable continuation, atomic one-use consumption, worker dispatch, verification, bounded repair and audit | Issue #88 end-to-end journey; cross-worker replay/race/restart tests; no write-capable tool exposure before gates pass |
+| Companion transactional writes | Multi-file manifests, hash-bound approval, journal, before-images, atomic staging/commit, rollback and recovery | Issue #87 crash injection at every persistence boundary; Windows/POSIX path and reparse/symlink parity |
+| Durable parallel agents | Worktrees, dependency-aware jobs, worker leases, conflict isolation, checkpoint/resume and cancellation | Issue #89 restart/lease/duplicate/concurrency tests; preserve project and tenant fences |
+| Repository and execution lifecycle | Snapshot provenance, GridFS intents, project deletion drain, worker fencing and artifact retention | Issue #170; no deletion enablement until all writers and workers are fenced and recovery is proven |
+| MCP and external tools | Tenant/subject/project grants, schema binding, quotas, revocation, output trust labels and connection-time egress policy | Existing MCP work must be reconciled; application URL checks do not replace DNS-aware network egress enforcement |
+| ODID, tenancy and authorization | Production issuer/audience/JWKS contract, organization membership, project roles, route-by-route isolation and audit | Live staging issuer contract, negative tenant tests, credential lifecycle and independent review |
+| MAC and infrastructure providers | Provider-neutral capability discovery, vault references, environment approvals, deployment ledger, receipts, rollback and provider reconciliation | Test provider adapters and failure/replay behavior; Vercel, Namecheap and Bluehost roles must remain distinct and accurately represented |
+| MAD and operations | Real telemetry, incident lifecycle, alert delivery, SLOs, operator access and recovery runbooks | Fault-injected alert/incident tests, privacy-safe metrics and on-call/restore drills |
+| IDE, desktop and local companion | Full editor/workspace UX, governed chat/approval panel, signed installers, IPC hardening and device compatibility | Authenticated browser E2E, accessibility, visual regression and target-device acceptance |
+| CI, security and release engineering | Exact-head workflows, dependency remediation, branch rules, required-check correctness and supply-chain controls | No bypass; resolve zero-job scheduling separately from code failures; independent review |
+| Monetization and partner finance | Plans, entitlements, usage metering, billing ledger, partner agreements, ROI statements and regulated-PSP payout adapters | PR #543 is documentation only; inspect existing billing code before implementation; no custody or live money movement without legal/provider/finance gates |
+
+Workstreams may proceed concurrently when their code ownership and dependency boundaries do not conflict. Shared files and stacked feature branches must be serialized or explicitly reconciled to avoid lost updates and incompatible assumptions.
+
+## Engineering operating rules
+
+1. **Mainline is the integration baseline.** Start new work from current `main` unless a documented feature-stack dependency requires otherwise. Record the exact base SHA.
+2. **One owner per conflicting path.** Do not create parallel PRs that edit the same security-critical file without coordinating the base and intended replacement.
+3. **Preserve unique work.** Compare commits and changed files before closing, superseding, rebasing or deleting any branch/PR. Do not force-push shared work.
+4. **Fix code with tests.** Each behavioral change includes focused regression tests, failure/denial/boundary cases and applicable integration tests.
+5. **Verify exact heads.** Report CI only for the exact current head SHA. Queued, pending, cancelled, skipped or zero-job runs are not passes.
+6. **Update canonical docs with behavior.** Synchronize API contracts, module catalog, roadmap, security notes and runbooks when implementation changes. Keep dated historical snapshots clearly labeled.
+7. **Keep modules honest.** Planned, partial, merged, CI-verified, staging-accepted and production-ready are distinct states.
+8. **No silent security downgrade.** Preserve tenant isolation, explicit consent, approval, audit, sandboxing, egress restrictions and privacy boundaries.
+9. **No secret or production mutation.** Do not expose or rotate credentials, change production traffic, mutate production databases, or alter live infrastructure from a code-only task.
+10. **No uncontrolled financial activity.** Do not initiate real-money transfers, issue stored value, custody funds, promise investment returns or activate regulated financial services. Partner ROI calculation and payout automation require signed agreements, verified beneficiaries, supported licensed providers, reconciled funds and jurisdiction-specific legal/finance approval.
+11. **No automatic protected-main merge.** Open/update PRs and remediate checks autonomously; protected-main merge remains subject to the repository's independent review and required status checks.
+12. **Report blockers, not guesses.** If a dependency requires unavailable account settings, secrets, device access, legal approval, external provider onboarding or GitHub Support, document the exact blocker and continue independent work.
+
+## Immediate execution order
+
+1. Reconcile active PR heads and exact-head workflow states; identify superseded or conflicting branches without deleting unique work.
+2. Prioritize NEXUS approval-to-dispatch/recovery and companion transactional-write safety because they gate autonomous write capability.
+3. Continue parallel-job, project lifecycle and GridFS recovery work without enabling destructive project deletion.
+4. Close MCP grant, schema, output-trust and network-egress gaps before broad external-tool exposure.
+5. Advance ODID staging, MAC/MAD operational integration, provider adapters, desktop/browser acceptance and accessibility in parallel where independent.
+6. Build monetization foundations only after inspecting existing billing/usage/entitlement code; keep the partner finance proposal in PR #543 separate from implemented payment capability.
+7. Refresh the module catalog and production-readiness report from verified merged code and exact-head evidence; never infer progress from PR titles.
+
+## Completion reporting template
+
+For every workstream, record:
+
+- **Implemented:** exact files and behavior present on the branch or mainline.
+- **Tests:** commands/jobs, results and exact commit SHA.
+- **Open gaps:** acceptance criteria not yet satisfied.
+- **Dependencies:** named provider/account/device/legal/review dependency.
+- **Next action:** smallest safe, independently actionable increment.
+- **Release state:** draft PR, review-ready, merged, staging-accepted or production-accepted.
+
+**This register records the coordination approach and audit findings only. It does not claim that the listed modules are complete, that all branches have been reconciled, or that production is ready.**
