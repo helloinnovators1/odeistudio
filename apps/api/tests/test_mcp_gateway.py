@@ -251,3 +251,23 @@ def test_mcp_tool_output_is_bounded_after_untrusted_framing():
     assert output.endswith("[END UNTRUSTED MCP TOOL OUTPUT]")
     assert "[output truncated]" in output
     client.close()
+
+
+@pytest.mark.parametrize("arguments", [
+    {"query": float("nan")},
+    {"query": float("inf")},
+    {"query": object()},
+    {"query": "x" * 16_385},
+    [],
+])
+def test_mcp_call_rejects_noncanonical_or_oversized_arguments_before_network_io(arguments):
+    def unexpected_request(_request):
+        raise AssertionError("invalid tool arguments must be rejected before network I/O")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(unexpected_request), trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError):
+        gateway.call_tool("docs", "search_docs", arguments)
+    client.close()
