@@ -77,7 +77,7 @@ class McpServerConfig:
         # resolver may still map them to loopback/private destinations.
         # Reject numeric-only host syntax unless it parsed as a canonical IP.
         legacy_numeric_host = re.fullmatch(
-            r"(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\\.(?:0[xX][0-9a-fA-F]+|[0-9]+))*",
+            r"(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\.(?:0[xX][0-9a-fA-F]+|[0-9]+))*",
             hostname,
         )
         if address is None and legacy_numeric_host:
