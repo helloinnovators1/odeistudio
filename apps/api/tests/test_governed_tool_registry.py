@@ -279,3 +279,47 @@ def test_malformed_approval_identifier_is_rejected_before_consumption(approval_i
         registry.execute("run_diagnostics", args, approval=_approval(args, approval_id=approval_id))
     assert attempts == []
 
+
+
+@pytest.mark.parametrize("issuer", [
+    "",
+    "https://",
+    "https:///issuer",
+    "http://identity.example",
+    "https://user@identity.example",
+    "https://user:password@identity.example",
+    "https://identity.example?tenant=one",
+    "https://identity.example#fragment",
+    "https://identity.example:bad",
+    "https://identity.example:99999",
+    " https://identity.example",
+    "https://identity.example\\\\@attacker.example",
+])
+def test_governed_registry_rejects_malformed_or_ambiguous_issuer_uris(issuer):
+    with pytest.raises(ValueError, match="actor issuer"):
+        GovernedToolRegistry(
+            mode="agent",
+            organization_id="org-1",
+            project_id="project-1",
+            actor_issuer=issuer,
+            actor_subject="user-1",
+            audit_sink=lambda _event: None,
+        )
+
+
+@pytest.mark.parametrize("issuer", [
+    "https://identity.example",
+    "https://identity.example/",
+    "https://identity.example/tenant/oidc",
+    "https://identity.example:8443/issuer",
+])
+def test_governed_registry_accepts_valid_https_issuer_uris(issuer):
+    registry = GovernedToolRegistry(
+        mode="agent",
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer=issuer,
+        actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    assert registry._actor_issuer == issuer
