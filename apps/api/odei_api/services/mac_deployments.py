@@ -14,6 +14,8 @@ from uuid import uuid4
 
 from pymongo import ASCENDING, DESCENDING
 
+from odei_api.services.secret_redaction import redact_secrets
+
 _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
@@ -272,7 +274,7 @@ class MongoMacDeploymentStore:
             {"$set": {
                 "state": state, "lease_expires_at": None, "verified": verified,
                 "provider_deployment_id": provider_deployment_id,
-                "result_summary": result_summary.strip(),
+                "result_summary": redact_secrets(result_summary.strip())[:500],
                 "finished_at": now, "updated_at": now,
             }},
             return_document=True,
@@ -290,7 +292,7 @@ class MongoMacDeploymentStore:
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
              "lease_expires_at": {"$gt": now}},
-            {"$set": {"state": "failed", "lease_expires_at": None, "result_summary": reason.strip(),
+            {"$set": {"state": "failed", "lease_expires_at": None, "result_summary": redact_secrets(reason.strip())[:500],
                       "verified": False, "finished_at": now, "updated_at": now}},
             return_document=True,
         )
