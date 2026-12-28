@@ -141,12 +141,12 @@ _FAILED_EXECUTIONS_ALERT_COUNT = 5
 def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     """Derive deterministic operational alerts from validated aggregate telemetry only."""
     if not isinstance(metrics, dict):
-        raise ValueError("MAD metrics must be an object")
+        raise TypeError("MAD metrics must be an object")
     workers = metrics.get("workers", {})
     queue = metrics.get("queue", {})
     executions = metrics.get("executions_24h", {})
     if not isinstance(workers, dict) or not isinstance(queue, dict) or not isinstance(executions, dict):
-        raise ValueError("MAD metric sections must be objects")
+        raise TypeError("MAD metric sections must be objects")
     observed_at = metrics.get("observed_at")
     if observed_at is not None and not isinstance(observed_at, str):
         raise ValueError("MAD observed_at must be a string")
