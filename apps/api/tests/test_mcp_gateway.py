@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
+    _index_tool_catalogue,
     _strict_tool_schema,
     load_mcp_servers,
 )
@@ -389,3 +390,22 @@ def test_mcp_configuration_rejects_idna_dot_variants_for_local_and_private_hosts
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
         }]))
+
+
+@pytest.mark.parametrize("catalogue", [
+    [{"name": "search_docs"}, {"name": "search_docs"}],
+    [{"name": ""}],
+    [{"name": 7}],
+    ["not-an-object"],
+])
+def test_mcp_tool_catalogue_rejects_malformed_or_duplicate_names(catalogue):
+    with pytest.raises(McpGatewayError, match="catalogue"):
+        _index_tool_catalogue(catalogue)
+
+
+def test_mcp_tool_catalogue_indexes_unique_names():
+    tools = [{"name": "search_docs"}, {"name": "get_status"}]
+    assert _index_tool_catalogue(tools) == {
+        "search_docs": tools[0],
+        "get_status": tools[1],
+    }
