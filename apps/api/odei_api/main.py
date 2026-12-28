@@ -30,6 +30,7 @@ from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import MongoExecutionRunStore
 from odei_api.services.github_app import GitHubAppInstallationClient
+from odei_api.services.governed_tool_approvals import MongoGovernedToolApprovalStore
 from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
@@ -179,6 +180,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await merge_approval_store.initialize()
             application.state.repository_merge_approval_store = merge_approval_store
+            governed_tool_approval_store = MongoGovernedToolApprovalStore(
+                application.state.mongo_database["nexus_governed_tool_approvals"],
+                client,
+                application.state.mongo_database["projects"],
+            )
+            await governed_tool_approval_store.initialize()
+            application.state.governed_tool_approval_store = governed_tool_approval_store
             parallel_job_store = MongoParallelJobStore(
                 application.state.mongo_database["nexus_parallel_jobs"],
                 application.state.mongo_database["nexus_parallel_job_groups"],
@@ -212,6 +220,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
+            application.state.governed_tool_approval_store = None
             application.state.parallel_job_store = None
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
