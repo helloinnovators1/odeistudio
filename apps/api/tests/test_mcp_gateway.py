@@ -376,3 +376,16 @@ def test_mcp_configuration_rejects_trailing_dot_local_and_private_hosts(endpoint
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
         }]))
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://localhost。/mcp",
+    "https://service.local。/mcp",
+    "https://127.0.0.1。/mcp",
+    "https://10.0.0.1。/mcp",
+])
+def test_mcp_configuration_rejects_idna_dot_variants_for_local_and_private_hosts(endpoint):
+    with pytest.raises(ValueError):
+        load_mcp_servers(json.dumps([{
+            "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
+        }]))
