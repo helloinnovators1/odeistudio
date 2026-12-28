@@ -65,7 +65,8 @@ def test_side_effecting_tool_requires_scope_bound_one_use_approval():
 @pytest.mark.parametrize("changes", [
     {"project_id": "other"}, {"actor_subject": "other"},
     {"tool_name": "delete_workspace"}, {"arguments_sha256": "0" * 64},
-    {"expires_at": 0},
+    {"expires_at": 0}, {"expires_at": float("nan")}, {"expires_at": float("inf")},
+    {"expires_at": True}, {"expires_at": "tomorrow"}, {"approval_id": " "},
 ])
 def test_approval_is_bound_to_identity_scope_tool_and_exact_arguments(changes):
     calls = []
