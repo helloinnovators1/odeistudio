@@ -72,6 +72,12 @@ async def test_audit_store_rejects_invalid_identity_action_outcome_and_timestamp
     for override in (
         {"organization_id": "../other"},
         {"actor_issuer": "http://identity.example.test/"},
+        {"actor_issuer": "https://"},
+        {"actor_issuer": "https://user:password@identity.example.test/"},
+        {"actor_issuer": "https://identity.example.test:99999/"},
+        {"actor_issuer": "https://identity.example.test/path?query=1"},
+        {"actor_issuer": "https://identity.example.test/\\\n"},
+        {"actor_issuer": "https://identity.example.test/\\\\evil"},
         {"action": "Not An Action"},
         {"outcome": "unknown"},
         {"occurred_at": datetime(2026, 11, 20)},
