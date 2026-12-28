@@ -171,6 +171,9 @@ def test_non_finite_numeric_arguments_fail_before_audit_or_handler():
         with pytest.raises(GovernedToolError, match="invalid type"):
             registry.execute("set_threshold", {"threshold": value})
 
+    with pytest.raises(GovernedToolError, match="exceeds the allowed maximum"):
+        registry.execute("set_threshold", {"threshold": 10 ** 1000})
+
     assert calls == []
     assert events == []
 
