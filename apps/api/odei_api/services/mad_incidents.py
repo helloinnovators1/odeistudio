@@ -50,6 +50,14 @@ def _valid_history(value: Any, *, expected_version: int) -> bool:
     return previous_version == expected_version
 
 
+def _valid_incident_timestamps(document: dict[str, Any]) -> bool:
+    """Reject malformed persisted timestamps while tolerating legacy omissions."""
+    for field in ("first_seen_at", "last_seen_at", "updated_at"):
+        value = document.get(field)
+        if value is not None and not isinstance(value, datetime):
+            return False
+    return True
+
 
 class MadIncidentConflict(ValueError):
     """The incident state or version changed before the requested transition."""
@@ -190,6 +198,7 @@ class MongoMadIncidentStore:
                     or current_version < 1
                     or not isinstance(current_status, str)
                     or current_status not in {"firing", "acknowledged", "resolved"}
+                    or not _valid_incident_timestamps(current)
                     or (
                         "history" in current
                         and not _valid_history(current.get("history"), expected_version=current_version)
@@ -290,6 +299,7 @@ class MongoMadIncidentStore:
             or stored_version < 1
             or not isinstance(status, str)
             or status not in {"firing", "acknowledged", "resolved"}
+            or not _valid_incident_timestamps(current)
             or (
                 "history" in current
                 and not _valid_history(current.get("history"), expected_version=stored_version)
