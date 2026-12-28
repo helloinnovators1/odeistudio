@@ -97,10 +97,10 @@ class McpServerConfig:
         )
         if address is None and legacy_numeric_host:
             raise ValueError("MCP endpoint cannot use a non-canonical numeric host")
-        if address is not None and (
-            address.is_private or address.is_loopback or address.is_link_local
-            or address.is_multicast or address.is_reserved or address.is_unspecified
-        ):
+        if address is not None and not address.is_global:
+            # Reject the full set of non-global special-purpose ranges, including
+            # shared carrier-grade NAT space (100.64.0.0/10), not only the
+            # traditional private/loopback/link-local classifications.
             raise ValueError("MCP endpoint cannot target a non-public IP address")
         if not isinstance(allowed, list) or not 1 <= len(allowed) <= _MAX_TOOLS_PER_SERVER:
             raise ValueError("MCP allowed_tools must contain 1 to 64 tool names")
