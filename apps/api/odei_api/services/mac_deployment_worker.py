@@ -153,15 +153,31 @@ class MacDeploymentWorker:
         self, config: Mapping[str, Any], *, environment: str, provider: str,
         attempt_id: str,
     ) -> dict[str, Any]:
-        resolved: dict[str, Any] = {}
-        # A single deadline bounds the entire secret-resolution phase, not
-        # merely each individual adapter call. Heartbeats keep the lease alive
-        # only while the bounded operation remains within that deadline.
+        # Bound the entire recursive traversal and all secret lookups together.
         deadline = asyncio.get_running_loop().time() + self.operation_timeout_seconds
-        for key, value in config.items():
-            if _SECRET_KEY.search(key):
-                if not isinstance(value, str) or not value.startswith("secret://"):
-                    raise ValueError("Sensitive configuration must use a secret reference")
+        visited = 0
+
+        async def resolve_value(value: Any, *, key: str | None = None, depth: int = 0) -> Any:
+            nonlocal visited
+            visited += 1
+            if visited > 2_000 or depth > 16:
+                raise ValueError("Deployment configuration exceeds its safe complexity limit")
+
+            is_secret_reference = isinstance(value, str) and value.startswith("secret://")
+            is_sensitive_key = key is not None and _SECRET_KEY.search(key) is not None
+            is_credential_group = (
+                isinstance(value, (Mapping, list))
+                and key is not None
+                and key.lower() in {
+                    "credentials", "provider_credentials", "database_credentials",
+                }
+            )
+            if is_sensitive_key and not is_secret_reference and not is_credential_group:
+                raise ValueError("Sensitive configuration must use a secret reference")
+
+            # Secret URIs are resolved wherever they occur, including array
+            # entries and innocuously named fields; never pass a URI through.
+            if is_secret_reference:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise TimeoutError("Secret resolution exceeded the operation deadline")
@@ -176,9 +192,27 @@ class MacDeploymentWorker:
                 )
                 if not isinstance(secret, str) or not secret or len(secret) > 16_384:
                     raise ValueError("Secret manager returned an invalid value")
-                resolved[key] = secret
-            else:
-                resolved[key] = value
+                return secret
+
+            if isinstance(value, Mapping):
+                resolved: dict[str, Any] = {}
+                for child_key, child_value in value.items():
+                    if not isinstance(child_key, str):
+                        raise TypeError("Deployment configuration keys must be strings")
+                    resolved[child_key] = await resolve_value(
+                        child_value, key=child_key, depth=depth + 1,
+                    )
+                return resolved
+            if isinstance(value, list):
+                return [
+                    await resolve_value(item, depth=depth + 1)
+                    for item in value
+                ]
+            return value
+
+        resolved = await resolve_value(config)
+        if not isinstance(resolved, dict):
+            raise TypeError("Deployment configuration must be an object")
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
