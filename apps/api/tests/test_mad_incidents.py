@@ -682,3 +682,48 @@ async def test_incident_transition_rejects_present_but_empty_history():
             incident_id="empty-present-history", action="resolve",
             actor="operator-1", expected_version=1,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["first_seen_at", "last_seen_at", "updated_at"])
+async def test_alert_observation_rejects_corrupt_persisted_incident_timestamp(field):
+    collection = IncidentCollection()
+    collection.documents["corrupt-incident-timestamp"] = {
+        "_id": "corrupt-incident-timestamp",
+        "version": 1,
+        "status": "firing",
+        "assignee": None,
+        "updated_at": datetime.now(timezone.utc),
+        field: "not-a-bson-datetime",
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.record_alerts([{
+            "id": "mad.execution.corrupt_timestamp",
+            "deduplication_key": "corrupt-incident-timestamp",
+            "severity": "warning",
+            "summary": "Observation must fail closed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+    assert collection.documents["corrupt-incident-timestamp"][field] == "not-a-bson-datetime"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["first_seen_at", "last_seen_at", "updated_at"])
+async def test_incident_transition_rejects_corrupt_persisted_incident_timestamp(field):
+    collection = IncidentCollection()
+    collection.documents["corrupt-transition-timestamp"] = {
+        "_id": "corrupt-transition-timestamp",
+        "version": 1,
+        "status": "firing",
+        "assignee": None,
+        "updated_at": datetime.now(timezone.utc),
+        field: "not-a-bson-datetime",
+    }
+    store = MongoMadIncidentStore(collection)
+    with pytest.raises(MadIncidentValidationError, match="Stored incident state"):
+        await store.transition(
+            incident_id="corrupt-transition-timestamp", action="resolve",
+            actor="operator-1", expected_version=1,
+        )
+    assert collection.documents["corrupt-transition-timestamp"][field] == "not-a-bson-datetime"
