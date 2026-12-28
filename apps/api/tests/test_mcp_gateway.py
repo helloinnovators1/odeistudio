@@ -243,3 +243,31 @@ def test_mcp_gateway_rejects_unsupported_optional_properties():
             "properties": {"optional_filter": {"type": "object"}},
             "required": [],
         })
+
+
+
+def test_mcp_gateway_fails_closed_when_configured_without_runtime_egress_proxy(monkeypatch):
+    monkeypatch.delenv("NEXUS_MCP_EGRESS_PROXY_URL", raising=False)
+    with pytest.raises(McpGatewayError, match="NEXUS_MCP_EGRESS_PROXY_URL"):
+        McpGateway(config())
+
+
+@pytest.mark.parametrize("proxy_url", [
+    "http://proxy.example.com:8080",
+    "https://user:password@proxy.example.com",
+    "https://proxy.example.com/path?token=secret",
+    "https://proxy.example.com/path#fragment",
+    "https://proxy.example.com:invalid",
+])
+def test_mcp_gateway_rejects_unsafe_egress_proxy_configuration(proxy_url):
+    from odei_api.services.mcp_gateway import _validate_egress_proxy_url
+
+    with pytest.raises(McpGatewayError):
+        _validate_egress_proxy_url(proxy_url)
+
+
+def test_mcp_gateway_accepts_explicit_https_egress_proxy(monkeypatch):
+    monkeypatch.setenv("NEXUS_MCP_EGRESS_PROXY_URL", "https://egress-proxy.example.net:8443")
+    gateway = McpGateway(config())
+    assert gateway.configured is True
+    gateway.close()
