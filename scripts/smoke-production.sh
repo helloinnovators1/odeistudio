@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://zurios.vercel.app}"
+BASE_URL="${BASE_URL:-}"
+: "${BASE_URL:?Set BASE_URL to the verified ODEI production host}"
 BASE_URL="${BASE_URL%/}"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -17,11 +18,7 @@ fetch_type() {
   curl --silent --show-error --output /dev/null --write-out '%{content_type}' "$BASE_URL$path"
 }
 
-root_html="$(curl --fail --silent --show-error "$BASE_URL/")" || fail "Zuri OS root is unavailable"
-grep -q '<title>Zuri OS</title>' <<<"$root_html" || fail "root route no longer serves Zuri OS"
-pass "Zuri OS root remains intact"
-
-app_html="$(curl --fail --silent --show-error "$BASE_URL/odeistudio")" || fail "ODEI route is unavailable"
+app_html="$(curl --fail --silent --show-error "$BASE_URL/odeistudio")" || fail "ODEI Studio route is unavailable"
 grep -Eq '<title>ODEI Studio( Window)?</title>' <<<"$app_html" || fail "ODEI route does not serve ODEI Studio"
 js_path="$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' <<<"$app_html" | head -n 1)"
 css_path="$(sed -n 's/.*href="\([^"]*\.css\)".*/\1/p' <<<"$app_html" | head -n 1)"
