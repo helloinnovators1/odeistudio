@@ -16,7 +16,6 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   }));
 
   await page.route(`${issuer}/authorize**`, async (route) => {
-    authorizationRequests += 1;
     const authorization = new URL(route.request().url());
     expect(authorization.searchParams.get("response_type")).toBe("code");
     expect(authorization.searchParams.get("code_challenge_method")).toBe("S256");
@@ -157,6 +156,7 @@ test("ODID provider-denied callback clears PKCE state and returns a safe error",
     }),
   }));
   await page.route(`${issuer}/authorize**`, async (route) => {
+    authorizationRequests += 1;
     const authorization = new URL(route.request().url());
     const state = authorization.searchParams.get("state");
     expect(state).toBeTruthy();
