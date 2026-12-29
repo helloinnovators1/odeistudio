@@ -259,6 +259,39 @@ def test_worktree_manager_requires_safe_repository_and_base_commit(tmp_path):
     with pytest.raises(ValueError):
         manager.create(job_id="../escape", base_commit=commit)
 
+
+
+@pytest.mark.parametrize("replaced", ["repository", "worktree root"])
+def test_worktree_manager_rejects_replaced_trusted_roots(tmp_path, replaced):
+    import subprocess
+
+    repository = tmp_path / "repo"
+    root = tmp_path / "worktrees"
+    repository.mkdir()
+    root.mkdir()
+    subprocess.run(["git", "init", str(repository)], check=True, capture_output=True)
+    (repository / "README.md").write_text("hello", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repository), "add", "."], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repository), "-c", "user.name=Test", "-c",
+         "user.email=test@example.com", "commit", "-m", "init"],
+        check=True, capture_output=True,
+    )
+    commit = subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True
+    ).strip()
+    manager = GitWorktreeManager(repository, root)
+
+    trusted = repository if replaced == "repository" else root
+    trusted.rename(tmp_path / "moved-trusted-root")
+    trusted.mkdir()
+    if replaced == "repository":
+        (trusted / ".git").mkdir()
+
+    with pytest.raises(ValueError, match="changed after authorization"):
+        manager.create(job_id="job-replacement", base_commit=commit)
+
+
 @pytest.mark.asyncio
 async def test_worker_can_renew_only_its_current_lease():
     jobs, groups, events = Collection(), Collection(), Collection()
