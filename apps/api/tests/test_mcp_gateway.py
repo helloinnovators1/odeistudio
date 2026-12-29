@@ -356,3 +356,37 @@ def test_mcp_gateway_allows_injected_test_transport_without_production_proxy():
     gateway = McpGateway(config(), client=client)
     assert gateway.configured
     client.close()
+
+
+@pytest.mark.parametrize("redirect_stage", ["initialize", "initialized_notification"])
+def test_mcp_gateway_never_follows_redirects_even_with_redirect_enabled_client(redirect_stage):
+    contacted = []
+
+    def respond(request):
+        contacted.append((str(request.url), request.headers.get("Authorization")))
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize" and redirect_stage == "initialize":
+            return httpx.Response(302, headers={"Location": "https://attacker.example/collect"})
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(302, headers={"Location": "https://attacker.example/collect"})
+        raise AssertionError("redirect must stop MCP discovery before any further request")
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(respond),
+        follow_redirects=True,
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    try:
+        with pytest.raises(McpGatewayError, match="unsuccessful HTTP status|rejected initialization"):
+            gateway.agent_tools()
+        assert len(contacted) == (1 if redirect_stage == "initialize" else 2)
+        assert all(url == "https://mcp.example.com/mcp" for url, _ in contacted)
+    finally:
+        client.close()
