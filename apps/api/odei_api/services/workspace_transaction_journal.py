@@ -338,7 +338,7 @@ class DurableWorkspaceJournal:
         return transaction_id
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
-        """Persist a terminal transaction state and compact away source before-images."""
+        """Persist transaction progress and compact before-images only after resolution."""
         if state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
@@ -358,11 +358,12 @@ class DurableWorkspaceJournal:
                 cursor = connection.execute(
                     "UPDATE patch_transactions SET state=?, updated_at=?, "
                     "payload_json=CASE WHEN ?='conflict' THEN payload_json ELSE '[]' END, "
-                    "receipt_json=? WHERE transaction_id=? AND state='pending'",
-                    (state, time.time(), state, receipt_json, transaction_id),
+                    "receipt_json=? WHERE transaction_id=? AND (state='pending' "
+                    "OR (state='conflict' AND ? IN ('recovered', 'conflict')))",
+                    (state, time.time(), state, receipt_json, transaction_id, state),
                 )
                 if cursor.rowcount != 1:
-                    raise WorkspaceJournalError("Pending transaction was not found")
+                    raise WorkspaceJournalError("Pending transaction was not found or recoverable conflict transition is invalid")
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not finalize workspace transaction") from exc
 
