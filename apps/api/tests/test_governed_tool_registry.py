@@ -242,3 +242,32 @@ def test_malformed_approval_identifier_is_rejected(approval_id):
             approval=_approval(args, approval_id=approval_id),
         )
     assert events == []
+
+def test_failed_durable_consumer_burns_local_approval_without_retry():
+    consumer_calls = []
+    handler_calls = []
+    audit_events = []
+
+    def unavailable(approval):
+        consumer_calls.append(approval.approval_id)
+        raise RuntimeError("temporary approval-store outage")
+
+    registry, _ = _registry(
+        lambda args: handler_calls.append(args),
+        audit=audit_events.append,
+        consume=unavailable,
+    )
+    args = {"profile": "python"}
+    approval = _approval(args)
+
+    for _ in range(2):
+        with pytest.raises(
+            GovernedToolError, match="approval could not be verified or consumed"
+        ):
+            registry.execute("run_diagnostics", args, approval=approval)
+
+    # A failed durable consume is fail-closed and cannot be retried locally
+    # with the same one-use approval identifier.
+    assert consumer_calls == ["approval-1"]
+    assert handler_calls == []
+    assert audit_events == []
