@@ -176,9 +176,11 @@ def _validate_mcp_arguments(schema: dict[str, Any], arguments: Any) -> None:
         )
         if not valid:
             raise McpGatewayError("MCP tool argument has an invalid type or non-finite value")
-        if expected == "string":
-            if len(value) < specification.get("minLength", 0) or len(value) > specification.get("maxLength", 2048):
-                raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if expected == "string" and (
+            len(value) < specification.get("minLength", 0)
+            or len(value) > specification.get("maxLength", 2048)
+        ):
+            raise McpGatewayError("MCP tool string argument is outside its allowed length")
         if expected in {"integer", "number"}:
             if "minimum" in specification and value < specification["minimum"]:
                 raise McpGatewayError("MCP tool numeric argument is below its allowed minimum")
@@ -201,22 +203,19 @@ def _bounded_json_argument_size(value: Any) -> int:
         nodes += 1
         if nodes > 10_000 or depth > 64:
             raise McpGatewayError("MCP tool arguments exceed structural limits")
-        if isinstance(current, dict):
+        if isinstance(current, (dict, list)):
             identity = id(current)
             if identity in active:
                 raise McpGatewayError("MCP tool arguments contain a reference cycle")
-            if any(not isinstance(key, str) for key in current):
-                raise McpGatewayError("MCP tool argument object keys must be strings")
+            if isinstance(current, dict):
+                if any(not isinstance(key, str) for key in current):
+                    raise McpGatewayError("MCP tool argument object keys must be strings")
+                children = current.values()
+            else:
+                children = current
             active.add(identity)
             stack.append((current, depth, True))
-            stack.extend((item, depth + 1, False) for item in current.values())
-        elif isinstance(current, list):
-            identity = id(current)
-            if identity in active:
-                raise McpGatewayError("MCP tool arguments contain a reference cycle")
-            active.add(identity)
-            stack.append((current, depth, True))
-            stack.extend((item, depth + 1, False) for item in current)
+            stack.extend((item, depth + 1, False) for item in children)
         elif current is None or isinstance(current, (str, bool, int)):
             continue
         elif isinstance(current, float) and math.isfinite(current):
