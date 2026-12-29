@@ -312,3 +312,25 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+test("IDE activity rail supports keyboard activation for workspace views and NEXUS", async ({ page }) => {
+  await page.goto("/?window=ide");
+
+  const search = page.locator('.activity-rail button[aria-label="Search workspace files"]');
+  await search.focus();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.ide-explorer-toolbar button[aria-label="Search view"]'))
+    .toHaveAttribute("aria-pressed", "true");
+
+  const sourceControl = page.locator('.activity-rail button[aria-label="Source control status"]');
+  await sourceControl.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator('.ide-explorer-toolbar button[aria-label="Source Control view"]'))
+    .toHaveAttribute("aria-pressed", "true");
+
+  const nexus = page.locator('.activity-rail button[aria-label="Open Agents and NEXUS"]');
+  await nexus.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
+});
