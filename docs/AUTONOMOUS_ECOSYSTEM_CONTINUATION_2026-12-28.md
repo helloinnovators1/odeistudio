@@ -724,3 +724,11 @@ All listed PRs remain open/draft and unmerged. Exact-head workflow success is sc
 7. #269: continue exact workflow-ID tracking; pending runs with zero jobs are not passes.
 
 Production remains **NO-GO**. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, spending, financial operation, destructive deletion or write-capable NEXUS enablement was performed.
+
+
+### Monaco browser acceptance result — 2026-12-29
+
+- PR #564 head `3a3cc57fca22bebed7f11f21ed56badce87dd4d7`: API CI 8/8 and Security Scanning 5/5 passed. Web logs confirm the vendored Monaco sanitizer was replaced with npm DOMPurify 3.5.2, local Monaco runtime/editor API/worker chunks were emitted, 20 Vitest files / 138 tests and 6 patch-script Node tests passed, and the pre-existing Playwright suite passed 27/27.
+- PR #567 head `169a4a6e87d6251986fbd5bf6932e2fef4dc5e81`: API CI 8/8 and Security Scanning 5/5 passed. The new read-only Companion-to-Monaco browser journey passed; total Playwright suite 28/28. It asserts the editor renders source text and rejects external Monaco loader/editor requests.
+- PR #567 is stacked on #564 and both remain Draft/open/unmerged. Browser render/self-hosted loading is now evidenced; direct adversarial-payload execution of Monaco's internal patched sanitizer remains outstanding before #175 can close.
+
