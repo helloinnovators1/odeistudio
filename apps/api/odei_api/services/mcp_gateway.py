@@ -271,6 +271,8 @@ class McpGateway:
         )
         self._owns_client = client is None
         self._lock = threading.Lock()
+        self._initialize_lock = threading.Lock()
+        self._session_lock = threading.Lock()
         self._next_id = 0
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
@@ -296,8 +298,10 @@ class McpGateway:
             "Content-Type": "application/json",
             "MCP-Protocol-Version": "2025-03-26",
         }
-        if server.server_id in self._sessions:
-            headers["Mcp-Session-Id"] = self._sessions[server.server_id]
+        with self._session_lock:
+            session_id = self._sessions.get(server.server_id)
+        if session_id is not None:
+            headers["Mcp-Session-Id"] = session_id
         if server.bearer_token_env:
             token = os.environ.get(server.bearer_token_env, "")
             if not token or len(token) > 8192 or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
@@ -335,7 +339,8 @@ class McpGateway:
         if session_id:
             if len(session_id) > 256 or any(ord(ch) < 33 or ord(ch) > 126 for ch in session_id):
                 raise McpGatewayError("MCP session identifier is invalid")
-            self._sessions[server.server_id] = session_id
+            with self._session_lock:
+                self._sessions[server.server_id] = session_id
         if body.get("jsonrpc") != "2.0" or body.get("id") != payload["id"]:
             raise McpGatewayError("MCP server response did not match the request")
         if body.get("error") is not None:
@@ -346,30 +351,33 @@ class McpGateway:
         return result
 
     def _initialize(self, server: McpServerConfig) -> None:
-        if server.server_id in self._initialized:
-            return
-        result = self._rpc(server, "initialize", {
-            "protocolVersion": "2025-03-26",
-            "capabilities": {},
-            "clientInfo": {"name": "ODEI NEXUS", "version": "1"},
-        })
-        if result.get("protocolVersion") != "2025-03-26":
-            raise McpGatewayError("MCP server negotiated an unsupported protocol version")
-        payload = {"jsonrpc": "2.0", "method": "notifications/initialized"}
-        try:
-            with self._client.stream(
-                "POST", server.endpoint, headers=self._headers(server), json=payload,
-            ) as response:
-                if response.status_code not in {200, 202, 204}:
-                    raise McpGatewayError("MCP server rejected initialization")
-                for chunk in response.iter_bytes():
-                    if chunk:
-                        raise McpGatewayError("MCP notification unexpectedly returned a body")
-        except McpGatewayError:
-            raise
-        except httpx.HTTPError as exc:
-            raise McpGatewayError("MCP initialization failed safely") from exc
-        self._initialized.add(server.server_id)
+        # Initialization is a per-gateway session transition. Serialize it so
+        # concurrent first tool calls cannot create competing server sessions.
+        with self._initialize_lock:
+            if server.server_id in self._initialized:
+                return
+            result = self._rpc(server, "initialize", {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "ODEI NEXUS", "version": "1"},
+            })
+            if result.get("protocolVersion") != "2025-03-26":
+                raise McpGatewayError("MCP server negotiated an unsupported protocol version")
+            payload = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+            try:
+                with self._client.stream(
+                    "POST", server.endpoint, headers=self._headers(server), json=payload,
+                ) as response:
+                    if response.status_code not in {200, 202, 204}:
+                        raise McpGatewayError("MCP server rejected initialization")
+                    for chunk in response.iter_bytes():
+                        if chunk:
+                            raise McpGatewayError("MCP notification unexpectedly returned a body")
+            except McpGatewayError:
+                raise
+            except httpx.HTTPError as exc:
+                raise McpGatewayError("MCP initialization failed safely") from exc
+            self._initialized.add(server.server_id)
 
     def agent_tools(self) -> list[dict[str, Any]]:
         """Fetch and expose only configured allowlisted MCP tools."""
