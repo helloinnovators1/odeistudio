@@ -230,6 +230,10 @@ def _crash_during_forward_batch_after_apply(
 
     def apply_then_terminate(grant, item):
         nonlocal calls
+        # The journal prepare step must already be durable before the first
+        # filesystem mutation is attempted.
+        if crash_after == 0:
+            os._exit(76)
         result = original_apply(grant, item)
         calls += 1
         if calls == crash_after:
@@ -248,7 +252,7 @@ def _crash_during_forward_batch_after_apply(
     os._exit(77)
 
 
-@pytest.mark.parametrize("crash_after", [1, 2, 3])
+@pytest.mark.parametrize("crash_after", [0, 1, 2, 3])
 def test_forward_batch_process_death_recovers_every_applied_prefix(tmp_path, crash_after):
     """A fresh process must roll back any prefix after abrupt forward-apply death."""
     project = tmp_path / "project"
@@ -270,6 +274,15 @@ def test_forward_batch_process_death_recovers_every_applied_prefix(tmp_path, cra
         worker.join(10)
         raise AssertionError("forward batch crash-injection child did not terminate")
     assert worker.exitcode == 76
+
+    if crash_after == 0:
+        # No filesystem operation ran, but the prepared write-ahead record
+        # must already exist and remain pending for startup recovery.
+        with sqlite3.connect(journal_path) as connection:
+            state = connection.execute(
+                "SELECT state FROM patch_transactions"
+            ).fetchone()[0]
+        assert state == "pending"
 
     # The durable journal must exist before any mutation. The observed tree is
     # exactly the prefix that the child completed before abrupt process death.
