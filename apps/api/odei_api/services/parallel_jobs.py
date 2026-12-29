@@ -574,14 +574,40 @@ class GitWorktreeManager:
             raise ValueError("repository and worktree root cannot be symbolic links")
         self.repository = repository_path.resolve(strict=True)
         self.root = root_path.resolve(strict=True)
-        if not (self.repository / ".git").exists() or not self.root.is_dir() or self.repository == self.root:
+        if (
+            not (self.repository / ".git").exists()
+            or not self.repository.is_dir()
+            or not self.root.is_dir()
+            or self.repository == self.root
+        ):
             raise ValueError("repository must be a Git worktree and root must be separate")
+        repository_info = self.repository.stat()
+        root_info = self.root.stat()
+        self._repository_identity = (repository_info.st_dev, repository_info.st_ino)
+        self._root_identity = (root_info.st_dev, root_info.st_ino)
+
+    def _assert_roots_unchanged(self) -> None:
+        for path, identity, label in (
+            (self.repository, self._repository_identity, "repository"),
+            (self.root, self._root_identity, "worktree root"),
+        ):
+            try:
+                info = path.lstat()
+            except OSError as exc:
+                raise ValueError(f"trusted {label} is no longer available") from exc
+            if (
+                stat.S_ISLNK(info.st_mode)
+                or not stat.S_ISDIR(info.st_mode)
+                or (info.st_dev, info.st_ino) != identity
+            ):
+                raise ValueError(f"trusted {label} changed after authorization")
 
     def create(self, *, job_id: str, base_commit: str) -> Path:
+        self._assert_roots_unchanged()
         _identifier(job_id, "job_id")
         if not re.fullmatch(r"[a-f0-9]{40,64}", base_commit):
             raise ValueError("base_commit must be a full Git object ID")
-        target = (self.root / job_id).resolve()
+        target = self.root / job_id
         if target.parent != self.root or target.exists() or target.is_symlink():
             raise ValueError("worktree target is not a fresh child of the trusted root")
         result = subprocess.run(
@@ -593,6 +619,7 @@ class GitWorktreeManager:
         return target
 
     def remove(self, worktree: str | Path) -> None:
+        self._assert_roots_unchanged()
         target = Path(worktree)
         if target.is_symlink() or target.resolve(strict=True).parent != self.root:
             raise ValueError("worktree is outside the trusted root")
