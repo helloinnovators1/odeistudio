@@ -2,7 +2,9 @@
 
 This module does not collect money, hold balances, create payable obligations,
 or invoke payment providers. All amounts are integer minor units in one ISO
-4217 currency per calculation. Provider settlement and legal approval remain
+4217 currency per calculation. Callers must validate ISO 4217 membership and
+supply amounts at that currency's minor-unit exponent; this module validates
+only the uppercase three-letter token. Provider settlement and legal approval remain
 separate prerequisites for any future payout integration.
 """
 from __future__ import annotations
@@ -73,7 +75,7 @@ def calculate_partner_return(inputs: PartnerReturnInputs) -> PartnerReturnSnapsh
     if not isinstance(inputs, PartnerReturnInputs):
         raise PartnerFinanceValidationError("inputs must be PartnerReturnInputs")
     if not isinstance(inputs.currency, str) or not _CURRENCY.fullmatch(inputs.currency):
-        raise PartnerFinanceValidationError("currency must be an uppercase three-letter ISO code")
+        raise PartnerFinanceValidationError("currency must be an uppercase three-letter currency token")
 
     amount_fields = (
         "settled_receipts_minor",
