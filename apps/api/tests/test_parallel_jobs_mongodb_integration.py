@@ -1,6 +1,7 @@
 """Replica-set integration tests for NEXUS parallel job orchestration."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -286,6 +287,96 @@ async def test_parallel_job_lease_uses_database_clock_under_worker_clock_skew(
                     worker_id="clock-skew-worker", lease_token=claimed.lease_token,
                     expected_version=claimed.version, outcome="completed",
                 )
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "operation", ["heartbeat", "checkpoint", "retry", "finish", "cancellation"],
+)
+async def test_expired_worker_mutations_lose_to_concurrent_mongodb_reclaim(operation):
+    """Expired workers cannot race a new claimant using a skewed client clock."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_parallel_reclaim_race_{uuid4().hex}"
+    database = client[database_name]
+    organization_id = f"org-{uuid4().hex}"
+    project_id = f"project-{uuid4().hex}"
+    await database["projects"].insert_one({
+        "organization_id": organization_id,
+        "project_id": project_id,
+        "status": "active",
+    })
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    try:
+        await jobs.initialize()
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id,
+            group_id="reclaim-race-group",
+            jobs=[{"job_id": "reclaim-race-job"}],
+        )
+        expired_owner = await jobs.claim_next(worker_id="expired-owner")
+        assert expired_owner is not None
+        await database["nexus_parallel_jobs"].update_one(
+            {"organization_id": organization_id, "job_id": expired_owner.id},
+            {"$set": {"lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+
+        async def attempt_expired_mutation():
+            try:
+                if operation == "heartbeat":
+                    await jobs.heartbeat(
+                        organization_id=organization_id, job_id=expired_owner.id,
+                        worker_id="expired-owner", lease_token=expired_owner.lease_token,
+                    )
+                elif operation == "checkpoint":
+                    await jobs.checkpoint(
+                        organization_id=organization_id, job_id=expired_owner.id,
+                        worker_id="expired-owner", lease_token=expired_owner.lease_token,
+                        expected_version=expired_owner.version, checkpoint={"step": 1},
+                    )
+                elif operation == "retry":
+                    await jobs.retry(
+                        organization_id=organization_id, job_id=expired_owner.id,
+                        worker_id="expired-owner", lease_token=expired_owner.lease_token,
+                        expected_version=expired_owner.version,
+                    )
+                elif operation == "finish":
+                    await jobs.finish(
+                        organization_id=organization_id, job_id=expired_owner.id,
+                        worker_id="expired-owner", lease_token=expired_owner.lease_token,
+                        expected_version=expired_owner.version, outcome="completed",
+                    )
+                else:
+                    await jobs.cancellation_requested(
+                        organization_id=organization_id, job_id=expired_owner.id,
+                        worker_id="expired-owner", lease_token=expired_owner.lease_token,
+                    )
+            except ParallelJobConflict as exc:
+                return exc
+            return None
+
+        mutation_result, replacement = await asyncio.gather(
+            attempt_expired_mutation(),
+            jobs.claim_next(worker_id="replacement-owner"),
+        )
+        assert isinstance(mutation_result, ParallelJobConflict)
+        assert replacement is not None
+        assert replacement.worker_id == "replacement-owner"
+        assert replacement.lease_token != expired_owner.lease_token
+        assert replacement.version > expired_owner.version
+        assert await jobs.get_claimed(
+            organization_id=organization_id, project_id=project_id,
+            job_id=expired_owner.id, worker_id="expired-owner",
+            lease_token=expired_owner.lease_token,
+        ) is None
     finally:
         await client.drop_database(database_name)
         await client.close()
