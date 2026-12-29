@@ -170,14 +170,14 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
 async def test_parallel_job_payload_rejects_non_finite_numbers(value):
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
-    with pytest.raises(ValueError, match="finite JSON"):
+    with pytest.raises(ValueError, match="bounded canonical JSON"):
         await store.create_group(
             organization_id="org", project_id="project", group_id="finite-payload",
             jobs=[{"job_id": "job", "payload": {"nested": {"score": value}}}],
         )
     assert jobs.rows == {}
     assert groups.rows == {}
-    assert events.rows == []
+    assert events.events == []
 
 
 @pytest.mark.asyncio
@@ -197,7 +197,7 @@ async def test_parallel_job_payload_rejects_excessive_nesting_before_persistence
         )
     assert jobs.rows == {}
     assert groups.rows == {}
-    assert events.rows == []
+    assert events.events == []
 
 
 @pytest.mark.asyncio
@@ -212,7 +212,7 @@ async def test_parallel_job_payload_rejects_oversized_arrays_before_persistence(
         )
     assert jobs.rows == {}
     assert groups.rows == {}
-    assert events.rows == []
+    assert events.events == []
 
 
 @pytest.mark.asyncio
