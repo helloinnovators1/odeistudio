@@ -22,6 +22,8 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_RECEIPT_BYTES = 64 * 1024
+MAX_JOURNAL_PAYLOAD_BYTES = MAX_TOTAL_BYTES * 6 + MAX_FILES * 4096
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -35,6 +37,44 @@ CREATE TABLE IF NOT EXISTS patch_transactions (
 CREATE INDEX IF NOT EXISTS patch_transactions_root_state
     ON patch_transactions(root_key, state, created_at);
 """
+
+
+
+def _reject_non_finite_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON constant: {value}")
+
+
+def _parse_finite_json_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("JSON number is outside the finite float range")
+    return parsed
+
+
+def _reject_duplicate_json_object_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _strict_json_loads(value: Any, *, max_bytes: int) -> Any:
+    """Decode bounded UTF-8 JSON without ambiguous keys or non-finite numbers."""
+    if not isinstance(value, str):
+        raise ValueError("Persisted JSON must be UTF-8 text")
+    try:
+        if len(value.encode("utf-8")) > max_bytes:
+            raise ValueError("Persisted JSON exceeds its size limit")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Persisted JSON is not valid UTF-8 text") from exc
+    return json.loads(
+        value,
+        parse_constant=_reject_non_finite_json_constant,
+        parse_float=_parse_finite_json_float,
+        object_pairs_hook=_reject_duplicate_json_object_keys,
+    )
 
 
 class WorkspaceJournalError(RuntimeError):
@@ -265,7 +305,13 @@ class DurableWorkspaceJournal:
 
         if aggregate_bytes > MAX_TOTAL_BYTES:
             raise ValueError("Journal transaction exceeds the aggregate before-image and patch limit")
-        return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+        payload_json = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+        try:
+            if len(payload_json.encode("utf-8")) > MAX_JOURNAL_PAYLOAD_BYTES:
+                raise ValueError("Journal transaction exceeds its serialized payload limit")
+        except UnicodeEncodeError as exc:
+            raise ValueError("Journal payload must be valid UTF-8") from exc
+        return payload_json
 
     def prepare(
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
@@ -331,7 +377,9 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                payload = _strict_json_loads(
+                    row["payload_json"], max_bytes=MAX_JOURNAL_PAYLOAD_BYTES
+                )
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
                 patches: list[dict[str, Any]] = []
@@ -345,7 +393,7 @@ class DurableWorkspaceJournal:
                 # SQLite corruption or local tampering must not bypass path/hash/size checks.
                 self._validate_payload(patches, before_images)
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            except (TypeError, ValueError, json.JSONDecodeError, RecursionError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
 
@@ -373,43 +421,13 @@ class DurableWorkspaceJournal:
         if state != "pending" and row["receipt_json"] is None:
             raise WorkspaceJournalError("Terminal workspace transaction receipt is missing")
 
-        def reject_non_finite_constant(value: str) -> None:
-            raise ValueError(f"Non-finite JSON constant: {value}")
-
-        def parse_finite_float(value: str) -> float:
-            parsed = float(value)
-            if not math.isfinite(parsed):
-                raise ValueError("JSON number is outside the finite float range")
-            return parsed
-
-        def reject_duplicate_object_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-            result: dict[str, Any] = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError(f"Duplicate JSON object key: {key}")
-                result[key] = value
-            return result
-
         raw_receipt = row["receipt_json"]
-        if raw_receipt is not None:
-            if not isinstance(raw_receipt, str):
-                raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
-            try:
-                if len(raw_receipt.encode("utf-8")) > 64 * 1024:
-                    raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
-            except UnicodeEncodeError as exc:
-                raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         try:
             receipt = (
-                json.loads(
-                    raw_receipt,
-                    parse_constant=reject_non_finite_constant,
-                    parse_float=parse_finite_float,
-                    object_pairs_hook=reject_duplicate_object_keys,
-                )
+                _strict_json_loads(raw_receipt, max_bytes=MAX_RECEIPT_BYTES)
                 if raw_receipt is not None else None
             )
-        except (TypeError, ValueError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        except (TypeError, ValueError, json.JSONDecodeError, RecursionError) as exc:
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if (state == "pending" and receipt is not None) or (
             state != "pending" and not isinstance(receipt, dict)
