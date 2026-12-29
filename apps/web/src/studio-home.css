@@ -156,3 +156,11 @@
     display: none;
   }
 }
+
+
+/* The compact mobile sidebar is a bottom navigation row, not a collapsible rail. */
+@media (max-width: 650px) {
+  .studio-sidebar-shortcuts button[aria-label="Toggle sidebar"] {
+    display: none;
+  }
+}
