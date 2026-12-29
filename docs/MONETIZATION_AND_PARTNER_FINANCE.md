@@ -262,6 +262,18 @@ Each provider adapter must document:
 ### Provider availability caution
 Provider availability is country-, product-, entity- and date-specific. Historical research identified limitations in assuming Stripe Connect or PayPal Payouts are directly available to a Uganda-based entity. Revalidate current official eligibility and contractual terms before choosing either. The Bank of Uganda's payment systems/provider information and the relevant national regulators are starting points, not substitutes for legal diligence. Do not claim any provider integration is live until credentials, production approval and end-to-end settlement tests prove it.
 
+### Provider qualification checklist
+Before selecting an adapter, record and verify:
+- Eligibility for an ODEI legal entity incorporated in Uganda, including underwriting and supported business categories.
+- Supported collection and payout products separately; a checkout gateway is not automatically a partner-disbursement provider.
+- Country-by-country recipient coverage, supported mobile-money networks, banks, currencies and cross-border routes.
+- FX conversion source/spread, fees, transaction and daily limits, settlement windows, reversals and chargeback handling.
+- Beneficiary verification, name matching, KYB/KYC allocation, sanctions screening and data-controller/processor responsibilities.
+- Webhook signature verification, replay protection, idempotency semantics, reconciliation exports and dispute APIs.
+- Provider licensing/authorization, contractual permission for the intended funding or revenue-share flow, sandbox quality and operational support.
+
+Do not promise Stripe Connect, PayPal Payouts, MTN Mobile Money, Airtel Money or another named rail until the exact ODEI entity, product, destination country and transaction type have been confirmed by the provider and counsel. Keep provider adapters replaceable and keep payment execution separate from the ROI calculation engine.
+
 ### Payout statuses
 `draft -> calculated -> validated -> authorized -> submitted -> processing -> settled`
 Alternative terminal/exception states: `rejected`, `failed`, `returned`, `reversed`, `cancelled`, `on_hold`, `disputed`.
@@ -366,6 +378,16 @@ Research and validate at least:
 
 Uganda's National Payment Systems Act and securities/collective investment framework are material starting points. Their application depends on actual activities and structure; do not assume that calling a contribution a “support package” removes regulatory obligations. Verify current law and regulator guidance from official sources. A licensed payment partner does not automatically authorize ODEI to conduct regulated activity itself.
 
+#### Uganda-first diligence items
+The following are specific issues to verify with qualified Ugandan counsel and the relevant regulator before designing or offering a product:
+- The National Payment Systems Act, 2020 and Bank of Uganda oversight framework govern payment services, payment systems and payment instruments. ODEI must not assume it can operate a payment service, issue stored value or custody partner funds; use an appropriately licensed provider where lawful and keep ODEI's own activity within its authorized role.
+- Confirm statutory transaction-record retention, customer privacy and reporting obligations for the actual regulated entity and service. The payment-services framework may impose long retention periods; confirm the applicable ten-year record rule, scope and responsible party against the current consolidated law before implementing retention policy.
+- Public offers, securities, collective investment arrangements, debt and equity fundraising may trigger Capital Markets Authority and other corporate/securities requirements. Do not market an ROI package or investment solicitation publicly until its legal classification, issuer eligibility, disclosures and approvals are determined.
+- A private-placement label does not itself create an exemption; confirm investor eligibility, notification, disclosure and transfer restrictions.
+- Verify company authority, income tax, VAT, withholding, foreign exchange, AML/CFT, KYC/KYB, sanctions, data protection, consumer protection and cross-border transfer requirements for each country in which ODEI or a partner operates.
+
+The following official/legal starting points are listed in the source register. They are not a legal opinion, and the relevant versions and application must be checked at implementation time.
+
 ## 14. Unit economics and financial planning
 
 Before setting public prices or contribution tiers, build a documented financial model:
@@ -380,6 +402,16 @@ Before setting public prices or contribution tiers, build a documented financial
 - Best/base/worst-case forecasts with assumptions and sensitivity analysis.
 
 Pricing should be validated against actual customer research and willingness to pay, not copied blindly from competitors. Do not publish invented market share, pricing benchmarks or return projections.
+
+### Pricing validation workflow
+1. Segment individual builders, teams, agencies, enterprises, education and public-sector buyers.
+2. Interview target customers and test willingness to pay for verified workflows, governance, reliability, support and deployment choices.
+3. Benchmark comparable developer tools and AI coding products using current official pricing, included usage, overages, seats, enterprise controls and deployment options.
+4. Measure cost per successful task, including model/provider inference, execution compute, storage, indexing, observability, support and payment processing.
+5. Model contribution margin and sensitivity for light, median, heavy and abusive usage.
+6. Run controlled pilots with explicit limits, transparent terms and a published grandfathering/change policy.
+7. Track activation, paid conversion, expansion, retention, churn, gross margin, support cost, refunds and collection failures.
+8. Revalidate prices and usage limits at least quarterly and whenever model/provider economics or market conditions materially change.
 
 ## 15. Implementation roadmap — parallel engineering programme
 
@@ -490,7 +522,15 @@ Use official, current primary sources wherever possible. The prior strategy disc
 - Bank of Uganda — payment systems and provider/regulatory information: https://www.bou.or.ug/
 - Uganda Revenue Authority — tax and withholding guidance: https://www.ura.go.ug/
 - Uganda Capital Markets Authority — securities and collective investment guidance: https://cmauganda.co.ug/
-- Uganda legal texts — verify current National Payment Systems and securities legislation through official government sources.
+- Uganda National Payment Systems Act, 2020 (ULII legal text): https://ulii.org/en/akn/ug/act/2020/15/eng%402023-12-31
+- Bank of Uganda, National Payment Systems Oversight Framework (2025): https://bou.or.ug/uploads/Revised_BOU_National_Payment_Systems_Oversight_Framework_2025_698b3e9745.pdf
+- Uganda Capital Markets Authority Act (ULII legal text): https://ulii.org/en/akn/ug/act/statute/1996/1/eng%402023-12-31
+- Uganda CMA, prospectus approval and public-offer guidance: https://cmauganda.co.ug/2021/11/01/cma-statement-on-approval-of-prospectuses-for-public-offers/
+- Uganda CMA issuer guidance: https://cmauganda.co.ug/issuers/
+- BCG, SaaS pricing and agentic AI (2026): https://www.bcg.com/publications/2026/saas-pricing-must-change-for-agentic-ai
+- Linux Foundation Research, 2026 Commercial Open Source Software Survey: https://www.linuxfoundation.org/hubfs/Research%20Reports/LFResearch_COSSReport_102926.pdf
+- PayPal Uganda account/partner-bank feature notes: https://www.paypal.com/ug/cshelp/article/what-is-the-third-party-partner-service--help1010
+- PayPal Payouts country feature matrix: https://developer.paypal.com/payouts/supported-features/
 - Stripe global availability and Connect eligibility: https://stripe.com/global
 - PayPal Payouts country eligibility: https://developer.paypal.com/docs/payouts/standard/reference/country-feature/
 - Competitor and market research must include current official pricing/product documentation and independently dated customer/market evidence.
