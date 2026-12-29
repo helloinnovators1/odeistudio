@@ -364,13 +364,30 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
+        state = row["state"]
+        if state not in {"pending", "committed", "recovered", "conflict"}:
+            raise WorkspaceJournalError("Workspace transaction state is corrupt")
+        if state == "pending" and row["receipt_json"] is not None:
+            raise WorkspaceJournalError("Pending workspace transaction receipt is corrupt")
+        if state != "pending" and row["receipt_json"] is None:
+            raise WorkspaceJournalError("Terminal workspace transaction receipt is missing")
+
+        def reject_non_finite_constant(value: str) -> None:
+            raise ValueError(f"Non-finite JSON constant: {value}")
+
         try:
-            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+            receipt = (
+                json.loads(
+                    row["receipt_json"],
+                    parse_constant=reject_non_finite_constant,
+                )
+                if row["receipt_json"] is not None else None
+            )
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if receipt is not None and not isinstance(receipt, dict):
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
-        return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
+        return {"transaction_id": transaction_id, "state": state, "receipt": receipt}
 
     def close(self) -> None:
         """Connections are short-lived; provided for lifecycle symmetry."""
