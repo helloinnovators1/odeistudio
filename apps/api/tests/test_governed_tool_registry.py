@@ -260,14 +260,16 @@ def test_failed_durable_consumer_burns_local_approval_without_retry():
     args = {"profile": "python"}
     approval = _approval(args)
 
-    for _ in range(2):
-        with pytest.raises(
-            GovernedToolError, match="approval could not be verified or consumed"
-        ):
-            registry.execute("run_diagnostics", args, approval=approval)
+    with pytest.raises(
+        GovernedToolError, match="approval could not be verified or consumed"
+    ):
+        registry.execute("run_diagnostics", args, approval=approval)
 
-    # A failed durable consume is fail-closed and cannot be retried locally
-    # with the same one-use approval identifier.
+    # The first ambiguous durable-consume failure burns the local identifier.
+    # A second attempt is rejected before it can retry the backend.
+    with pytest.raises(GovernedToolError, match="already been consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
     assert consumer_calls == ["approval-1"]
     assert handler_calls == []
     assert audit_events == []
