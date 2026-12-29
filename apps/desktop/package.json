@@ -87,6 +87,9 @@
     "email": "hello.innovators1@gmail.com"
   },
   "overrides": {
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    },
     "minimatch": "^11.0.9",
     "node-gyp": "^13.2.0",
     "app-builder-lib": {
