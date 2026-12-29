@@ -394,3 +394,22 @@ def test_mcp_gateway_never_follows_redirects_even_with_redirect_enabled_client(r
         assert all(url == "https://mcp.example.com/mcp" for url, _ in contacted)
     finally:
         client.close()
+
+def test_mcp_gateway_owned_client_ignores_environment_proxy_and_uses_trusted_proxy(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("odei_api.services.mcp_gateway.httpx.Client", FakeClient)
+    gateway = McpGateway(config(), egress_proxy="http://127.0.0.1:3128")
+    try:
+        assert captured["trust_env"] is False
+        assert captured["proxy"] == "http://127.0.0.1:3128"
+        assert captured["follow_redirects"] is False
+    finally:
+        gateway.close()
