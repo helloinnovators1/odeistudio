@@ -636,8 +636,7 @@ def test_durable_workspace_lease_rejects_noncanonical_root_before_lock_file_crea
     lease_directory = tmp_path / "workspace-leases"
     lease = DurableWorkspaceLease(lease_directory, timeout_seconds=0.1)
 
-    with pytest.raises(ValueError, match="Workspace lease root identity is invalid"):
-        with lease.acquire(root_key):
-            pytest.fail("invalid root identity acquired a workspace lease")
+    with pytest.raises(ValueError, match="Workspace lease root identity is invalid"), lease.acquire(root_key):
+        pytest.fail("invalid root identity acquired a workspace lease")
 
     assert list(lease_directory.glob("*.sqlite3")) == []
