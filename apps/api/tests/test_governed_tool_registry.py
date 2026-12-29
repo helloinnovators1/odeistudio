@@ -273,3 +273,34 @@ def test_failed_durable_consumer_burns_local_approval_without_retry():
     assert consumer_calls == ["approval-1"]
     assert handler_calls == []
     assert audit_events == []
+
+def test_durable_consumer_rejection_burns_local_approval_without_side_effects():
+    consumer_calls = []
+    handler_calls = []
+    audit_events = []
+
+    def reject(approval):
+        consumer_calls.append(approval.approval_id)
+        return False
+
+    registry, _ = _registry(
+        lambda args: handler_calls.append(args),
+        audit=audit_events.append,
+        consume=reject,
+    )
+    args = {"profile": "python"}
+    approval = _approval(args)
+
+    with pytest.raises(
+        GovernedToolError, match="approval could not be verified or consumed"
+    ):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    # A negative durable-consumer result is ambiguous from the caller's
+    # perspective too; do not retry or let this approval reach a handler.
+    with pytest.raises(GovernedToolError, match="already been consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    assert consumer_calls == ["approval-1"]
+    assert handler_calls == []
+    assert audit_events == []
