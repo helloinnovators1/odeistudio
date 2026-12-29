@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ODEI Monaco sanitizer acceptance fixture</title>
+  </head>
+  <body>
+    <main id="output"></main>
+    <script type="module">
+      import DOMPurify from "monaco-editor/base/browser/dompurify/dompurify.js";
+
+      window.__odeiSanitizerExecuted = false;
+      const dirty = [
+        '<img src="x" onerror="window.__odeiSanitizerExecuted = true">',
+        '<svg onload="window.__odeiSanitizerExecuted = true"></svg>',
+        '<a href="javascript:window.__odeiSanitizerExecuted = true">unsafe link</a>',
+      ].join("");
+      const clean = DOMPurify.sanitize(dirty);
+      const output = document.querySelector("#output");
+      output.innerHTML = clean;
+
+      document.body.dataset.sanitizerVersion = DOMPurify.version;
+      document.body.dataset.unsafeAttributes = String(Boolean(output.querySelector("[onerror], [onload]")));
+      document.body.dataset.unsafeHref = String(
+        [...output.querySelectorAll("a")].some((link) =>
+          (link.getAttribute("href") || "").trim().toLowerCase().startsWith("javascript:"),
+        ),
+      );
+      document.body.dataset.xssExecuted = String(window.__odeiSanitizerExecuted === true);
+    </script>
+  </body>
+</html>
