@@ -252,6 +252,29 @@ Financial reporting must distinguish forecasts, accrued calculations, approved p
 
 Partner confidentiality, personal data, customer information, source code and security-sensitive details remain subject to appropriate access and privacy controls.
 
+
+### 8.1. How partner outcomes and ROI are measured
+
+Any return-on-investment (ROI) calculation must follow the signed agreement and a documented measurement plan. Providing support does not automatically create a repayment, equity, revenue-share or financial-return entitlement.
+
+For a non-return grant, donation or sponsorship, ODEI may report programme outcomes and attributable impact, but must not label those outcomes as a cash ROI or imply that the contribution will be repaid. For a commercial or revenue-share agreement, any financial entitlement must be computed only from the contractually eligible, verified and settled source amounts after the agreement's permitted deductions, reserves, caps, taxes and allocation rules. Gross bookings, pipeline, projected annual recurring revenue, company valuation, unsettled invoices and unverified wallet balances are not distributable cash.
+
+Where the parties agree to an operational or impact ROI measure, the measurement plan should state:
+- The baseline and counterfactual (what would likely have happened without the contribution).
+- The measurement period, scope, units and authoritative data sources.
+- Which outcomes are attributable to the partner and how shared contributions are allocated.
+- The treatment of implementation costs, ongoing operating costs, FX, taxes, refunds and reversals.
+- The calculation owner, reviewer, evidence retention and correction process.
+
+A simple operational ROI ratio may be expressed as:
+
+`(verified attributable benefit - agreed total cost) / agreed total cost`
+
+This ratio is meaningful only when the benefit and cost use comparable, evidenced values and the parties have approved the attribution method. In-kind compute, engineering time, devices, research or distribution should be reported separately from cash; any valuation requires an agreed, supportable valuation basis and must not be presented as funds received or as a payable.
+
+Partner statements must distinguish **actual settled**, **accrued**, **forecast**, **in-kind valued**, and **unrealized** amounts. Show the source period, agreement version, calculation version, currency and FX basis, material deductions, allocation method and reconciliation status. Corrections must create traceable adjustments rather than silently rewriting prior statements. No ROI, repayment, revenue, commercial outcome or investment performance is promised or guaranteed.
+
+
 ## 9. Governance, risk and responsible development
 
 Partnerships must strengthen—not weaken—ODEI's safety and trust commitments.
