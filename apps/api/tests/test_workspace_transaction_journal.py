@@ -703,3 +703,81 @@ def test_receipt_rejects_oversized_or_excessively_nested_persisted_json(
 
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+def test_pending_rejects_duplicate_keys_in_persisted_manifest(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(database) as connection:
+        raw = connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()[0]
+        corrupted = raw.replace(
+            '"path":"main.py"', '"path":"other.py","path":"main.py"', 1
+        )
+        assert corrupted != raw
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (corrupted, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="Pending workspace journal record is corrupt"):
+        journal.pending(root_key)
+
+
+@pytest.mark.parametrize("corrupted_payload,max_bytes", [
+    (" " * 65, 64),
+    ("[" * 1100 + "0" + "]" * 1100, 5000),
+    (b"\xff", 64),
+])
+def test_pending_rejects_oversized_nested_or_non_text_payload(
+    tmp_path, monkeypatch, corrupted_payload, max_bytes,
+):
+    import sqlite3
+
+    from odei_api.services import workspace_transaction_journal as journal_module
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    monkeypatch.setattr(journal_module, "MAX_JOURNAL_PAYLOAD_BYTES", max_bytes)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (sqlite3.Binary(corrupted_payload) if isinstance(corrupted_payload, bytes) else corrupted_payload, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="Pending workspace journal record is corrupt"):
+        journal.pending(root_key)
+
+
+def test_prepare_rejects_serialized_payload_over_limit_before_journal_write(
+    tmp_path, monkeypatch,
+):
+    import sqlite3
+
+    from odei_api.services import workspace_transaction_journal as journal_module
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    monkeypatch.setattr(journal_module, "MAX_JOURNAL_PAYLOAD_BYTES", 64)
+
+    with pytest.raises(ValueError, match="serialized payload limit"):
+        journal.prepare(
+            "1" * 64, [_patch("main.py", "before", "after")], ["before"]
+        )
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM patch_transactions"
+        ).fetchone()[0] == 0
