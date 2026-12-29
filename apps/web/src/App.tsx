@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import MonacoEditor from "@monaco-editor/react";
-import "./monaco-runtime";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+const MonacoEditor = lazy(() => import("./MonacoEditorRuntime"));
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
@@ -807,7 +806,7 @@ export default function App() {
               </form>
               {browserToolsOpen && <div className="browser-tools-note" role="status">Browser developer tools are provided by the host browser. Press F12 or Ctrl+Shift+I to inspect this tab.</div>}
               {window.odeiDesktop?.browser ? <div ref={browserSurfaceRef} className="browser-frame native-browser-surface" aria-label="Native Chromium browser surface" /> : <iframe key={browserReloadKey} title="Embedded browser preview" src={browserUrl} className="browser-frame" referrerPolicy="no-referrer" sandbox="allow-forms allow-scripts allow-popups" />}
-            </section> : activeTab ? <MonacoEditor
+            </section> : activeTab ? <Suspense fallback={<div className="editor-welcome">Loading editor…</div>}><MonacoEditor
               height="100%"
               path={activeTab.path}
               language={languageForPath(activeTab.path)}
@@ -825,7 +824,7 @@ export default function App() {
                 contextmenu: false,
                 domReadOnly: true,
               }}
-            /> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
+            /></Suspense> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
           </div>
           <section className="bottom-panel">
             <div className="bottom-tabs">
