@@ -732,13 +732,13 @@ def test_pending_rejects_duplicate_keys_in_persisted_manifest(tmp_path):
         journal.pending(root_key)
 
 
-@pytest.mark.parametrize("corrupted_payload", [
-    " " * 65,
-    "[" * 1100 + "0" + "]" * 1100,
-    sqlite3.Binary(b"\\xff") if False else b"\\xff",
+@pytest.mark.parametrize("corrupted_payload,max_bytes", [
+    (" " * 65, 64),
+    ("[" * 1100 + "0" + "]" * 1100, 5000),
+    (b"\\xff", 64),
 ])
 def test_pending_rejects_oversized_nested_or_non_text_payload(
-    tmp_path, monkeypatch, corrupted_payload,
+    tmp_path, monkeypatch, corrupted_payload, max_bytes,
 ):
     import sqlite3
     from odei_api.services import workspace_transaction_journal as journal_module
@@ -749,7 +749,7 @@ def test_pending_rejects_oversized_nested_or_non_text_payload(
     transaction_id = journal.prepare(
         root_key, [_patch("main.py", "before", "after")], ["before"]
     )
-    monkeypatch.setattr(journal_module, "MAX_JOURNAL_PAYLOAD_BYTES", 64)
+    monkeypatch.setattr(journal_module, "MAX_JOURNAL_PAYLOAD_BYTES", max_bytes)
     with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
@@ -763,6 +763,7 @@ def test_pending_rejects_oversized_nested_or_non_text_payload(
 def test_prepare_rejects_serialized_payload_over_limit_before_journal_write(
     tmp_path, monkeypatch,
 ):
+    import sqlite3
     from odei_api.services import workspace_transaction_journal as journal_module
 
     database = tmp_path / "journal.sqlite3"
