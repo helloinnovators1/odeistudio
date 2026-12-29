@@ -495,3 +495,16 @@ The corrected PR #558 head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9` now has fr
 - Security Scanning `52390355721`: all 5 jobs passed (CodeQL, secret scanning, Python/web/desktop dependency audits).
 - Push API CI `52390338184` and Security Scanning `52390337642` also passed.
 - PR remains draft/open/unmerged, stacked on #542. The regression proves an unapproved execution-capability request is blocked before handler/audit/provider follow-up. It does not complete authenticated approval issuance, encrypted durable continuation, atomic one-use dispatch consumption or restart recovery. Keep write-capable tools disabled.
+
+
+## Repository indexing hardening increment — 2026-12-29
+
+### PR #559 — bound NEXUS repository regex execution
+- Branch: `fix/nexus-index-regex-timeout-20261229`.
+- Exact head: `6f972e9c9a03e68084a40f4458d645b89d82ba15`, based directly on current `main` at PR creation.
+- Replaces stdlib regex matching in `RepositoryIndex.search()` with the already-declared `regex` dependency and a 20 ms timeout per line. A timeout is translated into `RepositoryIndexError`; literal search, case sensitivity, result limits and provenance are preserved.
+- Adds a regression test for pathological nested alternation `(a|aa)+$` against a long near-match.
+- Push API CI `52516177741` and Security Scanning `52516177684` are pending and currently report zero materialized jobs. No CI pass is claimed; re-query exact-head workflows and investigate zero-job behavior under issue #269 if it persists.
+- PR #559 remains draft/open/unmerged. This is one bounded-search hardening increment for issue #86, not completion of repository indexing, multi-language symbol analysis, stale provenance, tenant isolation, or retrieval-quality acceptance.
+
+No branch protection, production deployment, production database, NEXUS write capability, or project deletion controls were changed.
