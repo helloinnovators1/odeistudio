@@ -313,7 +313,6 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("Provider deployment identifier is invalid")
         if not isinstance(result_summary, str) or not 1 <= len(result_summary.strip()) <= 500:
             raise MacDeploymentError("A bounded result summary is required")
-        now = datetime.now(timezone.utc)
         state = "succeeded" if verified else "verification_failed"
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
@@ -336,7 +335,6 @@ class MongoMacDeploymentStore:
         _validate_attempt_identity(attempt_id, worker_id)
         if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
             raise MacDeploymentError("A bounded failure reason is required")
-        now = datetime.now(timezone.utc)
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
              "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]}},
