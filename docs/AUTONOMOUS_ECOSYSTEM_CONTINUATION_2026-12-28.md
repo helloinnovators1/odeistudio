@@ -540,3 +540,13 @@ No branch protection, production deployment, production database, NEXUS write ca
 ### Partnership prospectus ROI clarification — 2026-12-29
 - PR #555 head `20d2d4793a6c2489c529fd1598a31d2c848a742a` adds evidence-based partner ROI/outcome measurement: signed-agreement entitlements, settled cash vs gross/unsettled values, baseline/counterfactual and attribution, separate in-kind valuation, actual/accrued/forecast/unrealized reporting, and traceable statement corrections. No return or performance is promised.
 - Security Scanning push run `52522135554` and PR run `52522145913` were queued at the latest poll. No result claimed.
+
+### PR #559 corrected-head security/build validation — 2026-12-29
+- Exact head `623b50220f09b210cf72c0bc8f6aff2a12928912`: Security Scanning PR run `52522201058` passed all 5 jobs, including the post-retarget Web dependency audit, CodeQL, secret scanning and Python/Desktop audits. API Container Build `52522201131` passed.
+- API CI PR run `52522200972` created all 8 jobs; desktop-security and production-smoke passed while web, MongoDB integration and Linux/Windows Python matrix jobs were still running at latest poll. No full API CI pass claimed.
+- The corrected test-only commit fixed the over-escaped whitespace pattern. This exact head is now the acceptance target.
+
+### PR #554/#555 stacked finance branch synchronization — 2026-12-29
+- Updated parent finance branch `docs/monetization-partner-finance-strategy` with the exact `apps/web/package.json` and `apps/web/package-lock.json` content from PR #328's patched dependency base (`9f54d16d2dbc3335cd0ee16ed5aff2af8f51aa9e`, `a7764fe6e42c94db1c21a79f80fc1295e781ed2e`). This makes the stacked #555 merge-ref dependency graph inherit patched DOMPurify instead of 3.4.17 without suppressing the audit.
+- Parent PR #554 exact-head API CI `52522415211` and Security Scanning `52522415141` have jobs created and queued/in progress; no pass claimed.
+- PR #555 prospectus/index head `c21ee1f5096d219e57ceca59da1b800fd9ea1c87` now inherits the synchronized parent branch. Security Scanning PR run `52522445842` was queued at latest poll; no result claimed.
