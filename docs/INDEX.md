@@ -7,6 +7,14 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Execution artifact lease-binding remediation (2026-12-02)](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md) — exact worker lease, tenant/project/task/run binding, drain-safe authorization and required fault/race tests.
 - [Project lifecycle writer audit (2026-12-02)](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md) — critical artifact-write fencing finding, audited call sites and #86 deletion gates.
 
+## Partnerships and finance
+
+- [Ecosystem monetization and partner ROI strategy](MONETIZATION_AND_PARTNER_FINANCE.md) — commercial pathways, support packages, partner contribution treatment, transparent ROI and autonomous finance safeguards.
+- [Partner finance engineering specification](PARTNER_FINANCE_ENGINEERING_SPEC.md) — proposed data contracts, calculation and payout lifecycle, controls, audit and acceptance gates.
+- [ODEI ecosystem partnership prospectus](ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md) — external-facing invitation, participation pathways, support packages, evidence-based ROI reporting and due-diligence boundaries.
+
+These documents describe proposals and discussion materials; they do not establish approved prices, an investment offer, live billing, custody, wallets or payout readiness. Validate legal, tax, provider and implementation status before any external commitment.
+
 ## Desktop distribution
 
 - [Delivery register and offline handoff](DELIVERY_REGISTER_OFFLINE.md) — repository deliverables, latest CI evidence, lifecycle priorities, offline boundaries and release gates.
