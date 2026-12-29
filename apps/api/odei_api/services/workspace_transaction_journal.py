@@ -39,7 +39,6 @@ CREATE INDEX IF NOT EXISTS patch_transactions_root_state
 """
 
 
-
 def _reject_non_finite_json_constant(value: str) -> None:
     raise ValueError(f"Non-finite JSON constant: {value}")
 
