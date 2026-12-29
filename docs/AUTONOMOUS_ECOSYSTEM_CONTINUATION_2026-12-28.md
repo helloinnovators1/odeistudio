@@ -430,3 +430,10 @@ Neither PR is merged. No production deployment, database mutation, production ac
 
 - PR #556 current head `48a0ee87ab07df2319d4cc2badbdf3beee888abd`: API CI `52495615375` is running (Linux Python 3.12 passed; MongoDB, Linux Python 3.10, Windows 3.10/3.12, web and smoke jobs remain in progress); Security Scanning `52495615205` is queued with no jobs yet; API Container Build `52495615316` passed. Do not claim overall CI success until every required job completes.
 - PR #557 current head `bf692737cd63a317270ff1df254898c2ff341371`: API CI `52495766706` is pending with no jobs materialized; Security Scanning `52495766760` is pending with no jobs materialized; API Container Build `52495766741` is queued with its job queued. No exact-head pass is claimed.
+
+
+## CI progress update — 2026-12-29 (latest observed)
+
+- PR #556 head `48a0ee87ab07df2319d4cc2badbdf3beee888abd`: API CI `52495615375` has passed Linux Python 3.12 and 3.10, MongoDB integration, production smoke and desktop-security jobs. Web and both Windows Python matrix jobs remain in progress. API Container Build `52495615316` passed. Security Scanning `52495615205` remains queued with no jobs materialized. Overall required checks are not complete.
+- PR #557 head `bf692737cd63a317270ff1df254898c2ff341371`: API CI `52495766706` jobs are queued; API Container Build `52495766741` job is queued; Security Scanning `52495766760` has CodeQL in progress and the other jobs queued. No overall pass is claimed.
+- Register history: #556/#557 work and earlier CI/test corrections are recorded in this file. Latest register update commit is being added after this snapshot.
