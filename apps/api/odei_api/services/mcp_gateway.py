@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -152,6 +153,87 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
 
+def _validate_mcp_arguments(schema: dict[str, Any], arguments: Any) -> None:
+    """Validate tool arguments against the exact narrowed schema exposed to NEXUS."""
+    if not isinstance(arguments, dict):
+        raise McpGatewayError("MCP tool arguments must be an object")
+    properties = schema["properties"]
+    required = schema["required"]
+    if set(arguments) - set(properties):
+        raise McpGatewayError("MCP tool arguments contain unsupported fields")
+    if set(required) - set(arguments):
+        raise McpGatewayError("MCP tool arguments are missing required fields")
+
+    for name, value in arguments.items():
+        specification = properties[name]
+        expected = specification["type"]
+        valid = (
+            (expected == "string" and isinstance(value, str))
+            or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value)))
+            or (expected == "boolean" and isinstance(value, bool))
+        )
+        if not valid:
+            raise McpGatewayError("MCP tool argument has an invalid type or non-finite value")
+        if expected == "string":
+            if len(value) < specification.get("minLength", 0) or len(value) > specification.get("maxLength", 2048):
+                raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if expected in {"integer", "number"}:
+            if "minimum" in specification and value < specification["minimum"]:
+                raise McpGatewayError("MCP tool numeric argument is below its allowed minimum")
+            if "maximum" in specification and value > specification["maximum"]:
+                raise McpGatewayError("MCP tool numeric argument exceeds its allowed maximum")
+        if "enum" in specification and value not in specification["enum"]:
+            raise McpGatewayError("MCP tool argument is not an allowed enum value")
+
+
+def _bounded_json_argument_size(value: Any) -> int:
+    """Reject non-JSON values, cycles and pathological nesting before serialization."""
+    stack = [(value, 0, False)]
+    active: set[int] = set()
+    nodes = 0
+    while stack:
+        current, depth, leaving = stack.pop()
+        if leaving:
+            active.remove(id(current))
+            continue
+        nodes += 1
+        if nodes > 10_000 or depth > 64:
+            raise McpGatewayError("MCP tool arguments exceed structural limits")
+        if isinstance(current, dict):
+            identity = id(current)
+            if identity in active:
+                raise McpGatewayError("MCP tool arguments contain a reference cycle")
+            if any(not isinstance(key, str) for key in current):
+                raise McpGatewayError("MCP tool argument object keys must be strings")
+            active.add(identity)
+            stack.append((current, depth, True))
+            stack.extend((item, depth + 1, False) for item in current.values())
+        elif isinstance(current, list):
+            identity = id(current)
+            if identity in active:
+                raise McpGatewayError("MCP tool arguments contain a reference cycle")
+            active.add(identity)
+            stack.append((current, depth, True))
+            stack.extend((item, depth + 1, False) for item in current)
+        elif current is None or isinstance(current, (str, bool, int)):
+            continue
+        elif isinstance(current, float) and math.isfinite(current):
+            continue
+        else:
+            raise McpGatewayError("MCP tool arguments contain a non-JSON value")
+    try:
+        encoded = json.dumps(
+            value, allow_nan=False, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8", errors="strict")
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise McpGatewayError("MCP tool arguments are not valid bounded JSON") from exc
+    if len(encoded) > 16_384:
+        raise McpGatewayError("MCP tool arguments exceed the size limit")
+    return len(encoded)
+
+
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
 
@@ -171,6 +253,7 @@ class McpGateway:
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
         self._tool_schema_digests: dict[tuple[str, str], str] = {}
+        self._tool_schemas: dict[tuple[str, str], dict[str, Any]] = {}
 
     @property
     def configured(self) -> bool:
@@ -303,6 +386,9 @@ class McpGateway:
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
+                self._tool_schemas[(server.server_id, tool_name)] = json.loads(
+                    json.dumps(schema, separators=(",", ":"))
+                )
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
@@ -320,8 +406,11 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
-            raise McpGatewayError("MCP tool arguments exceed the size limit")
+        schema = self._tool_schemas.get((server_id, tool_name))
+        if schema is None:
+            raise McpGatewayError("MCP tool schema has not been discovered for this session")
+        _validate_mcp_arguments(schema, arguments)
+        _bounded_json_argument_size(arguments)
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
         if not isinstance(current, list):
