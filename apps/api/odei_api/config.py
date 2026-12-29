@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     github_app_id: int | None = Field(default=None, ge=1)
     github_app_private_key_b64: SecretStr | None = None
     nexus_mcp_servers_json: str = Field(default="", max_length=65_536)
+    nexus_mcp_egress_proxy_url: str = Field(default="", max_length=2_048)
 
     @model_validator(mode="after")
     def validate_configuration(self):
@@ -104,9 +105,28 @@ class Settings(BaseSettings):
             raise ValueError("MAD_METRICS_TOKEN must contain at least 32 ASCII characters")
         from odei_api.services.mcp_gateway import load_mcp_servers
         try:
-            load_mcp_servers(self.nexus_mcp_servers_json)
+            mcp_servers = load_mcp_servers(self.nexus_mcp_servers_json)
         except ValueError as exc:
             raise ValueError("NEXUS_MCP_SERVERS_JSON is invalid") from exc
+        if mcp_servers and not self.nexus_mcp_egress_proxy_url.strip():
+            raise ValueError(
+                "NEXUS_MCP_EGRESS_PROXY_URL is required when MCP servers are configured"
+            )
+        if self.nexus_mcp_egress_proxy_url.strip():
+            try:
+                proxy = urlsplit(self.nexus_mcp_egress_proxy_url.strip())
+                proxy_port = proxy.port
+            except ValueError as exc:
+                raise ValueError("NEXUS_MCP_EGRESS_PROXY_URL is invalid") from exc
+            if (
+                proxy.scheme not in {"http", "https"} or not proxy.hostname
+                or proxy.username or proxy.password or proxy.query or proxy.fragment
+                or proxy.path not in {"", "/"}
+                or (proxy_port is not None and not 1 <= proxy_port <= 65535)
+            ):
+                raise ValueError(
+                    "NEXUS_MCP_EGRESS_PROXY_URL must be an explicit HTTP(S) proxy origin"
+                )
         if self.patch_approval_key_id is not None and (
             not self.patch_approval_key_id.isascii()
             or not self.patch_approval_key_id

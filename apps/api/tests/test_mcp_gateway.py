@@ -6,6 +6,9 @@ import pytest
 from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
+    _bounded_json_argument_size,
+    _strict_tool_schema,
+    _validate_mcp_arguments,
     load_mcp_servers,
 )
 
@@ -169,4 +172,187 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
+    client.close()
+
+
+
+def test_mcp_tool_schema_preserves_and_validates_optional_primitive_properties():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+
+    assert set(schema["properties"]) == {"query", "limit"}
+    assert schema["required"] == ["query"]
+    assert schema["properties"]["limit"]["minimum"] == 1
+    assert schema["properties"]["limit"]["maximum"] == 20
+
+
+@pytest.mark.parametrize("optional_property", [
+    ("bad-name", {"type": "string"}),
+    ("nested", {"type": "object"}),
+    ("untyped", {}),
+    ("items", {"type": "array"}),
+])
+def test_mcp_tool_schema_rejects_invalid_optional_properties(optional_property):
+    name, spec = optional_property
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {name: spec},
+            "required": [],
+        })
+
+
+@pytest.mark.parametrize("bound", [float("inf"), float("-inf"), float("nan")])
+def test_mcp_tool_schema_rejects_non_finite_numeric_bounds(bound):
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"limit": {"type": "number", "maximum": bound}},
+            "required": [],
+        })
+
+
+def test_mcp_tool_schema_rejects_non_finite_enum_values():
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"ratio": {"type": "number", "enum": [1.0, float("inf")]}},
+            "required": [],
+        })
+
+def test_mcp_tool_arguments_are_checked_against_discovered_schema():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 10},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+            "enabled": {"type": "boolean"},
+        },
+        "required": ["query"],
+    })
+    _validate_mcp_arguments(schema, {"query": "release", "limit": 3, "enabled": True})
+    for invalid in (
+        None,
+        {},
+        {"query": 42},
+        {"query": "x" * 11},
+        {"query": "release", "limit": True},
+        {"query": "release", "limit": 6},
+        {"query": "release", "enabled": 1},
+        {"query": "release", "unexpected": True},
+    ):
+        with pytest.raises(McpGatewayError):
+            _validate_mcp_arguments(schema, invalid)
+
+
+def test_mcp_tool_argument_json_budget_rejects_cycles_depth_nonfinite_and_oversize():
+    assert _bounded_json_argument_size({"query": "safe"}) > 0
+
+    cyclic = []
+    cyclic.append(cyclic)
+    with pytest.raises(McpGatewayError, match="cycle"):
+        _bounded_json_argument_size({"items": cyclic})
+
+    deeply_nested = []
+    cursor = deeply_nested
+    for _ in range(66):
+        child = []
+        cursor.append(child)
+        cursor = child
+    with pytest.raises(McpGatewayError, match="structural"):
+        _bounded_json_argument_size({"items": deeply_nested})
+
+    with pytest.raises(McpGatewayError, match="non-JSON"):
+        _bounded_json_argument_size({"ratio": float("nan")})
+    with pytest.raises(McpGatewayError, match="size limit"):
+        _bounded_json_argument_size({"query": "x" * 16_385})
+
+
+def test_mcp_gateway_rejects_invalid_call_arguments_before_network_dispatch():
+    methods = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        methods.append(method)
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string", "maxLength": 10}},
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True},
+                }]},
+            })
+        raise AssertionError("invalid arguments must not reach tools/call")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    gateway.agent_tools()
+    before_call = list(methods)
+    with pytest.raises(McpGatewayError, match="invalid type"):
+        gateway.call_tool("docs", "search_docs", {"query": 7})
+    assert methods == before_call
+    client.close()
+
+@pytest.mark.parametrize(("property_type", "enum_values"), [
+    ("string", [1]),
+    ("integer", [True]),
+    ("number", [False]),
+    ("boolean", [1]),
+])
+def test_mcp_tool_schema_rejects_enum_values_with_mismatched_primitive_types(
+    property_type, enum_values,
+):
+    with pytest.raises(McpGatewayError, match="enum values do not match"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {
+                "value": {"type": property_type, "enum": enum_values},
+            },
+            "required": [],
+        })
+
+
+
+
+def test_mcp_gateway_fails_closed_without_proxy_for_owned_network_client():
+    with pytest.raises(McpGatewayError, match="trusted DNS-aware egress proxy"):
+        McpGateway(config())
+
+
+def test_mcp_gateway_accepts_explicit_trusted_proxy_for_owned_client():
+    gateway = McpGateway(config(), egress_proxy="http://127.0.0.1:3128")
+    try:
+        assert gateway.configured
+    finally:
+        gateway.close()
+
+
+def test_mcp_gateway_allows_injected_test_transport_without_production_proxy():
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(503)
+        ),
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    assert gateway.configured
     client.close()
