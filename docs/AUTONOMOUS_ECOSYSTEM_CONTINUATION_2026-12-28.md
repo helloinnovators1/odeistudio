@@ -532,3 +532,11 @@ No branch protection, production deployment, production database, NEXUS write ca
 - Added test `test_bounded_regex_search_preserves_literal_and_case_insensitive_behavior` in commit `d7446a42eba8967f66cce3e17ff9505cf9250121`, covering unchanged literal search, case-insensitive regex semantics and expected line result.
 - Previous head `e9360e1a53806fbb8e6e14eecbdfd001ffdf26ed`: API CI `52521293314` passed 8/8 and API Container Build `52521293267` passed. Security Scanning `52521293274` failed Web dependency audit because its run began before PR #559 was retargeted to PR #328's patched dependency branch; Python audit, CodeQL, secret scanning and desktop audit passed.
 - Fresh post-retarget exact-head runs for `d7446a42eba8967f66cce3e17ff9505cf9250121`: API CI `52521950517`, API Container Build `52521950502`, Security Scanning `52521950518`. Jobs were created and queued/in progress at the latest poll. Re-query all three; no result claimed yet.
+
+### PR #559 semantic-preservation test correction — 2026-12-29
+- On head `d7446a42eba8967f66cce3e17ff9505cf9250121`, post-retarget Web dependency audit passed and API Container Build passed. Security scanning's remaining CodeQL and other jobs were in progress. API test matrix exposed a newly added test-fixture error: the regex pattern was over-escaped and therefore did not match whitespace; Linux and Windows Python 3.12 reported the same assertion failure.
+- Corrected the fixture to the intended regex whitespace token in commit `623b50220f09b210cf72c0bc8f6aff2a12928912`. The correction is test-only. Fresh exact-head API CI, Security Scanning and Container Build are required; no corrected-head pass claimed.
+
+### Partnership prospectus ROI clarification — 2026-12-29
+- PR #555 head `20d2d4793a6c2489c529fd1598a31d2c848a742a` adds evidence-based partner ROI/outcome measurement: signed-agreement entitlements, settled cash vs gross/unsettled values, baseline/counterfactual and attribution, separate in-kind valuation, actual/accrued/forecast/unrealized reporting, and traceable statement corrections. No return or performance is promised.
+- Security Scanning push run `52522135554` and PR run `52522145913` were queued at the latest poll. No result claimed.
