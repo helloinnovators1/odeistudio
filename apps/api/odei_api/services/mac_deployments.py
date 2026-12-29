@@ -283,7 +283,6 @@ class MongoMacDeploymentStore:
             ord(char) < 32 for char in provider_deployment_id
         ):
             raise MacDeploymentError("Provider deployment identifier is invalid")
-        now = datetime.now(timezone.utc)
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
              "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]},
