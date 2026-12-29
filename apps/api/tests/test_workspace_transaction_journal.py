@@ -266,6 +266,51 @@ def test_conflicted_transaction_keeps_recovery_payload_and_scoped_receipt(tmp_pa
     }
     assert journal.receipt("f" * 64, transaction_id) is None
 
+
+
+def test_conflicted_transaction_can_be_rechecked_and_recovered(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id, state="conflict",
+        receipt={"recovery_conflicts": ["main.py"]},
+    )
+
+    # A later recovery pass may discover that the external conflict was
+    # resolved. It must be able to finalize the retained write-ahead record.
+    journal.finish(
+        transaction_id, state="recovered",
+        receipt={"recovered": True, "restored_paths": []},
+    )
+
+    assert journal.pending(root_key) == []
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": "recovered",
+        "receipt": {"recovered": True, "restored_paths": []},
+    }
+
+
+def test_conflicted_transaction_cannot_be_relabelled_as_committed(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id, state="conflict",
+        receipt={"recovery_conflicts": ["main.py"]},
+    )
+
+    with pytest.raises(WorkspaceJournalError, match="recoverable conflict"):
+        journal.finish(transaction_id, state="committed", receipt={"ok": True})
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id)["state"] == "conflict"
+
 def test_journal_rejects_casefolded_duplicate_paths_and_traversal(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     first = _patch("src/Main.py", "old", "new")
