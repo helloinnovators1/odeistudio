@@ -261,6 +261,24 @@ def test_mad_alerts_do_not_fire_for_healthy_platform_or_malformed_queue_time():
     assert evaluate_mad_alerts(malformed) == []
 
 
+@pytest.mark.parametrize("bad_count", ["not-a-number", True, -1, 1.5, float("nan"), float("inf")])
+def test_mad_alerts_ignore_malformed_or_non_integer_aggregate_counters(bad_count):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": "2026-11-22T12:00:00+00:00",
+        "workers": {"state": "degraded", "fresh": bad_count},
+        "queue": {
+            "queued": bad_count,
+            "active": bad_count,
+            "oldest_queued_at": "2026-11-22T11:00:00+00:00",
+        },
+        "executions_24h": {"failed": bad_count},
+    }
+    # Invalid counters must not crash the operator metrics path or manufacture alerts.
+    assert evaluate_mad_alerts(metrics) == []
+
+
 class AuditEventStore:
     def __init__(self):
         self.events = []
