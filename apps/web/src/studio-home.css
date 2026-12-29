@@ -110,3 +110,57 @@
   .studio-home-content{width:calc(100% - 18px)}
   .studio-nav-item{font-size:9px}
 }
+
+
+/* The desktop workspace rail can collapse without removing navigation state. */
+@media (min-width: 651px) {
+  .studio-home-layout.sidebar-collapsed {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-home-sidebar {
+    padding-inline: 8px;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-sidebar-shortcuts {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding-inline: 0;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-sidebar-shortcuts span {
+    display: none;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-home-nav {
+    gap: 8px;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-nav-item {
+    justify-content: center;
+    padding-inline: 4px;
+    font-size: 0;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-nav-item > span {
+    width: auto;
+    font-size: 16px;
+  }
+
+  .studio-home-layout.sidebar-collapsed .studio-sidebar-section,
+  .studio-home-layout.sidebar-collapsed .studio-history-list,
+  .studio-home-layout.sidebar-collapsed .studio-connect-github,
+  .studio-home-layout.sidebar-collapsed .studio-getting-started,
+  .studio-home-layout.sidebar-collapsed .studio-sidebar-footer {
+    display: none;
+  }
+}
+
+
+/* The compact mobile sidebar is a bottom navigation row, not a collapsible rail. */
+@media (max-width: 650px) {
+  .studio-sidebar-shortcuts button[aria-label="Toggle sidebar"] {
+    display: none;
+  }
+}
