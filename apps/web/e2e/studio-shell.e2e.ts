@@ -325,30 +325,53 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
     ) externalMonacoRequests.push(request.url());
   });
 
+  const corsHeaders = {
+    "access-control-allow-origin": "http://127.0.0.1:3002",
+    "access-control-allow-headers": "authorization,content-type",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+  };
   await page.route(companionOrigin + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    const json = (payload: unknown) => route.fulfill({
+      status: 200,
+      headers: corsHeaders,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
+    });
     if (url.pathname === "/health") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "ok" }) });
+      await json({ status: "ok" });
     } else if (url.pathname === "/v1/pair" && request.method() === "POST") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
-        access_token: "playwright-companion-token", token_type: "Bearer", expires_in: 3600,
+      await json({
+        access_token: "playwright-companion-token",
+        token_type: "Bearer",
+        expires_in: 3600,
         permissions: ["workspace:read"],
-      }) });
+      });
     } else if (url.pathname === "/v1/workspaces") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ workspaces: [
+      await json({ workspaces: [
         { workspace_id: "workspace-1", name: "Monaco Acceptance", access: "read-only" },
-      ] }) });
+      ] });
     } else if (url.pathname === "/v1/workspaces/workspace-1/files") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ files: [
-        { path: "src/hello.ts", size: 36 },
-      ] }) });
-    } else if (url.pathname === "/v1/workspaces/workspace-1/file" && url.searchParams.get("path") === "src/hello.ts") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ content: "export const greeting = 'ODEI Monaco';\n" }) });
+      await json({ files: [{ path: "src/hello.ts", size: 37 }] });
+    } else if (
+      url.pathname === "/v1/workspaces/workspace-1/file" &&
+      url.searchParams.get("path") === "src/hello.ts"
+    ) {
+      await json({ content: "export const greeting = 'ODEI Monaco';\n" });
     } else if (url.pathname === "/v1/session/revoke") {
-      await route.fulfill({ status: 204, body: "" });
+      await route.fulfill({ status: 204, headers: corsHeaders });
     } else {
-      await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "Unexpected companion test request" }) });
+      await route.fulfill({
+        status: 404,
+        headers: corsHeaders,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Unexpected companion test request" }),
+      });
     }
   });
 
