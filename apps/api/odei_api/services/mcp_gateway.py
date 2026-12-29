@@ -135,7 +135,7 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 if value_type != "string" or isinstance(candidate, bool) or not isinstance(candidate, int) or candidate < 0:
                     raise McpGatewayError("MCP tool string bound is invalid")
             elif key in {"minimum", "maximum"}:
-                if value_type not in {"integer", "number"} or isinstance(candidate, bool) or not isinstance(candidate, (int, float)) or not math.isfinite(candidate):
+                if value_type not in {"integer", "number"} or isinstance(candidate, bool) or not isinstance(candidate, (int, float)) or (isinstance(candidate, float) and not math.isfinite(candidate)):
                     raise McpGatewayError("MCP tool numeric bound is invalid")
             elif (
                 not isinstance(candidate, list) or len(candidate) > 32
@@ -144,7 +144,7 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                         (value_type == "string" and isinstance(entry, str))
                         or (value_type == "boolean" and isinstance(entry, bool))
                         or (value_type == "integer" and isinstance(entry, int) and not isinstance(entry, bool))
-                        or (value_type == "number" and isinstance(entry, (int, float)) and not isinstance(entry, bool) and math.isfinite(entry))
+                        or (value_type == "number" and isinstance(entry, (int, float)) and not isinstance(entry, bool) and (not isinstance(entry, float) or math.isfinite(entry)))
                     )
                     for entry in candidate
                 )
@@ -185,7 +185,7 @@ def _validate_tool_arguments(schema: dict[str, Any], arguments: Any) -> dict[str
             (value_type == "string" and isinstance(value, str))
             or (value_type == "boolean" and isinstance(value, bool))
             or (value_type == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (value_type == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value))
+            or (value_type == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and (not isinstance(value, float) or math.isfinite(value)))
         )
         if not valid_type:
             raise McpGatewayError("MCP tool argument has an invalid primitive type")
