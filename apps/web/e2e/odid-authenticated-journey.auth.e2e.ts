@@ -16,6 +16,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   }));
 
   await page.route(`${issuer}/authorize**`, async (route) => {
+    authorizationRequests += 1;
     const authorization = new URL(route.request().url());
     expect(authorization.searchParams.get("response_type")).toBe("code");
     expect(authorization.searchParams.get("code_challenge_method")).toBe("S256");
@@ -144,6 +145,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
 });
 
 test("ODID provider-denied callback clears PKCE state and returns a safe error", async ({ page }) => {
+  let authorizationRequests = 0;
   await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -178,7 +180,8 @@ test("ODID provider-denied callback clears PKCE state and returns a safe error",
   // The callback handler removes the one-time transaction before handling
   // provider errors; retrying must begin a fresh authorization transaction.
   await page.getByRole("button", { name: "Sign in with ODID" }).click();
-  await expect(page).toHaveURL(/identity\.example\.test\/authorize/);
+  await expect.poll(() => authorizationRequests).toBe(2);
+  await expect(page.getByRole("alert")).toContainText("ODID authorization was not completed.");
 });
 
 test("ODID callback state mismatch is rejected in the browser before token exchange", async ({ page }) => {
