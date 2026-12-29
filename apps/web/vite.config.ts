@@ -7,7 +7,7 @@ function resolvedModulePath(specifier: string): string {
     throw new Error(`Expected a file URL while resolving ${specifier}`);
   }
   const pathname = decodeURIComponent(resolved.pathname);
-  return /^[A-Za-z]:\\//.test(pathname.slice(1)) ? pathname.slice(1) : pathname;
+  return pathname.startsWith("/") && /^[A-Za-z]:/.test(pathname.slice(1)) ? pathname.slice(1) : pathname;
 }
 
 function verifyMonacoDomPurifyBuildGraph(): Plugin {
