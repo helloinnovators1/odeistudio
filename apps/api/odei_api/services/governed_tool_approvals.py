@@ -165,10 +165,20 @@ class MongoGovernedToolApprovalStore:
                         invocation, session=active_session,
                     )
                     if existing is not None:
+                        existing_expiry = existing.get("expires_at")
+                        existing_version = existing.get("version")
                         if (
-                            existing.get("status") == "pending"
-                            and existing.get("expires_at") <= now
+                            not isinstance(existing_expiry, datetime)
+                            or type(existing_version) is not int
+                            or existing_version < 1
+                            or existing.get("status") != "pending"
                         ):
+                            raise GovernedToolApprovalError(
+                                "Persisted approval record is malformed"
+                            )
+                        if existing_expiry.tzinfo is None:
+                            existing_expiry = existing_expiry.replace(tzinfo=timezone.utc)
+                        if existing_expiry <= now:
                             await self._approvals.update_one(
                                 {
                                     "_id": existing["_id"],
@@ -358,7 +368,25 @@ class MongoGovernedToolApprovalStore:
         }).sort("dispatch_lease_expires_at", ASCENDING).limit(limit)
         stale = await cursor.to_list(length=limit)
         recovered = 0
+        malformed = 0
         for item in stale:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("_id"), str)
+                or not _APPROVAL_ID.fullmatch(item["_id"])
+                or not isinstance(item.get("organization_id"), str)
+                or not _IDENTIFIER.fullmatch(item["organization_id"])
+                or not isinstance(item.get("project_id"), str)
+                or not _IDENTIFIER.fullmatch(item["project_id"])
+                or type(item.get("version")) is not int
+                or item["version"] < 1
+                or not isinstance(item.get("dispatch_lease_expires_at"), datetime)
+            ):
+                # Do not guess a tenant/project fence or CAS version for corrupt
+                # persisted records. Continue the batch, then surface an error so
+                # the recovery loop emits an operator-visible warning.
+                malformed += 1
+                continue
             async with self._client.start_session() as session:
                 async def recover(active_session: Any, item: dict[str, Any] = item) -> int:
                     await fence_project_write(
@@ -395,4 +423,8 @@ class MongoGovernedToolApprovalStore:
                     return result.modified_count
 
                 recovered += await session.with_transaction(recover)
+        if malformed:
+            raise GovernedToolApprovalError(
+                f"{malformed} malformed dispatch recovery record(s) require operator review"
+            )
         return recovered

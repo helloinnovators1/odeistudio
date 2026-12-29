@@ -43,6 +43,7 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.nexus_approval_recovery import run_governed_tool_approval_recovery
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -80,6 +81,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     client = None
     database_name = None
     snapshot_retention_task = None
+    governed_tool_approval_recovery_task = None
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
     mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
@@ -187,6 +189,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await governed_tool_approval_store.initialize()
             application.state.governed_tool_approval_store = governed_tool_approval_store
+            governed_tool_approval_recovery_task = asyncio.create_task(
+                run_governed_tool_approval_recovery(governed_tool_approval_store),
+                name="odei-nexus-governed-tool-approval-recovery",
+            )
             parallel_job_store = MongoParallelJobStore(
                 application.state.mongo_database["nexus_parallel_jobs"],
                 application.state.mongo_database["nexus_parallel_job_groups"],
@@ -227,6 +233,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_artifact_store = None
         yield
     finally:
+        if governed_tool_approval_recovery_task is not None:
+            governed_tool_approval_recovery_task.cancel()
+            try:
+                await governed_tool_approval_recovery_task
+            except asyncio.CancelledError:
+                pass
         if snapshot_retention_task is not None:
             snapshot_retention_task.cancel()
             try:
