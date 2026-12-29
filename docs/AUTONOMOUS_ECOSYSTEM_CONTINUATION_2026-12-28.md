@@ -424,3 +424,9 @@ Neither PR is merged. No production deployment, database mutation, production ac
 - Initial PR #557 API CI on `2301ebcec5b15849ba3766271abd30f3a9034bfc` reported 659 passed, 26 skipped, 1 failed. The failure was a test-fixture expectation, not an implementation exception: an extremely large minimum is correctly clamped to the gateway's existing maximum bound and therefore becomes inconsistent.
 - The test now uses an extremely large maximum (which should narrow to 1,000,000) and separately verifies a huge model argument is rejected by range validation without leaking `OverflowError`.
 - Current PR #557 head: `bf692737cd63a317270ff1df254898c2ff341371`. No exact-head workflow run has yet appeared; do not treat the earlier run as validation of this corrected head.
+
+
+## Exact-head CI refresh — 2026-12-29
+
+- PR #556 current head `48a0ee87ab07df2319d4cc2badbdf3beee888abd`: API CI `52495615375` is running (Linux Python 3.12 passed; MongoDB, Linux Python 3.10, Windows 3.10/3.12, web and smoke jobs remain in progress); Security Scanning `52495615205` is queued with no jobs yet; API Container Build `52495615316` passed. Do not claim overall CI success until every required job completes.
+- PR #557 current head `bf692737cd63a317270ff1df254898c2ff341371`: API CI `52495766706` is pending with no jobs materialized; Security Scanning `52495766760` is pending with no jobs materialized; API Container Build `52495766741` is queued with its job queued. No exact-head pass is claimed.
