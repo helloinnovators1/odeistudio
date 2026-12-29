@@ -366,3 +366,12 @@ Latest PR #527 head: `598be83ea18e8d489260f471a4e2a3a442074ace`. API CI push run
 ### Next consolidation action
 
 Complete a section-level diff of #543's strategy and engineering specification against #554. Port only genuinely unique research or contract requirements onto the #554 line with source/provenance preserved; then decide whether #543 can be closed as superseded. Keep #543 open until that review and #555's dependency chain are complete.
+
+
+### Finance documentation stack — latest source and CI clarification
+
+- PR #554 latest head is `ac9cf076191e60c92f91a11577867a7ff16acb34`, based on #328's remediation branch. It now includes the Uganda-first compliance diligence, provider qualification and pricing validation additions in the strategy, plus detailed agreement, contribution, ledger, FX, beneficiary, payout, webhook and recovery invariants in the engineering specification.
+- PR #554 push Security Scanning run `52471583013` was pending with no jobs materialized at the latest poll. No exact-head result is claimed.
+- PR #555 remains head `9cd9f8b4991a9b5a274a3add576834719da9b368`, based on the #554 branch. Its previously completed Security Scanning run `52471314364` failed the Web dependency audit, but the downloaded job log shows it checked out stale merge commit `fd1a63f` with the old #554 base head `3d505cdf5d0ab0bbff9d78f571769f8061071a5a`. It therefore does not validate the subsequently retargeted/advanced #554 dependency chain. A fresh post-base-update merge-context check is still required; do not mark #555 green or treat the stale failure as proof of the new base's status.
+- The #555 Security Scanning run did pass Desktop/Python dependency audits, secret scanning and CodeQL; only Web dependency audit failed on that stale merge context. Desktop Release from the earlier run was still queued/running at the last observed poll.
+- #543 remains open as the source branch while #554/#555 complete review and exact-head validation. No unique strategy or prospectus content was discarded. No finance implementation or live money movement is claimed.
