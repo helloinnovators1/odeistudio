@@ -81,7 +81,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     snapshot_retention_task = None
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
-    mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
+    mcp_gateway = McpGateway(
+        load_mcp_servers(settings.nexus_mcp_servers_json),
+        egress_proxy=settings.nexus_mcp_egress_proxy_url.strip() or None,
+    )
     application.state.nexus_mcp_gateway = mcp_gateway
     application.state.github_app_client = GitHubAppInstallationClient(
         app_id=settings.github_app_id,
