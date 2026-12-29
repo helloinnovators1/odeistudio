@@ -565,3 +565,36 @@ def test_finish_rejects_non_finite_receipt_values(tmp_path):
         journal.finish(
             transaction_id, state="committed", receipt={"value": float("nan")}
         )
+
+
+@pytest.mark.parametrize("terminal_state", ["committed", "recovered", "conflict"])
+def test_terminal_journal_state_cannot_be_rewritten(tmp_path, terminal_state):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    original_receipt = {"state": terminal_state}
+    journal.finish(transaction_id, state=terminal_state, receipt=original_receipt)
+
+    with pytest.raises(WorkspaceJournalError, match="Pending transaction was not found"):
+        journal.finish(
+            transaction_id,
+            state="committed" if terminal_state != "committed" else "recovered",
+            receipt={"state": "rewritten"},
+        )
+
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": terminal_state,
+        "receipt": original_receipt,
+    }
+
+
+@pytest.mark.parametrize("transaction_id", [None, [], {}, "", "x" * 129])
+def test_finish_rejects_invalid_transaction_ids_before_database_update(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"ok": True}
+        )
