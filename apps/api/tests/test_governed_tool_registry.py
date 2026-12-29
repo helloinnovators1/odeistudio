@@ -195,7 +195,21 @@ def test_tool_registration_rejects_malformed_schema_constraints(specification):
 
 
 def test_tool_argument_digest_rejects_excessive_json_nesting():
-    registry, _ = _registry(lambda _: "must not execute")
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    calls = []
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object", "properties": {"payload": {"type": "object"}},
+            "required": ["payload"], "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "unsafe",
+        approval_required=False,
+    ))
     nested = {}
     cursor = nested
     for _ in range(1200):
@@ -203,7 +217,8 @@ def test_tool_argument_digest_rejects_excessive_json_nesting():
         cursor["child"] = child
         cursor = child
     with pytest.raises(GovernedToolError, match="canonical JSON"):
-        registry.execute("run_diagnostics", {"profile": nested})
+        registry.execute("inspect_payload", {"payload": nested})
+    assert calls == []
 
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
