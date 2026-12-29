@@ -239,7 +239,16 @@ class GovernedToolRegistry:
                 if approval.approval_id in self._consumed:
                     raise GovernedToolError("approval has already been consumed")
                 self._consumed.add(approval.approval_id)
-            if not self._approval_consumer(approval):
+            try:
+                consumed = self._approval_consumer(approval)
+            except Exception as exc:
+                # The durable approval store may fail for many reasons. Do not
+                # leak connector/database details into the model-facing error,
+                # and never continue to audit or execute the handler.
+                raise GovernedToolError(
+                    "approval could not be verified or consumed"
+                ) from exc
+            if not consumed:
                 raise GovernedToolError("approval could not be verified or consumed")
 
         event = {
