@@ -254,3 +254,51 @@ Continue refreshing exact-head evidence and working independently on the remaini
 - Receipt reads fail closed on malformed JSON or non-object values; receipt writes reject non-object and non-finite/non-JSON content.
 - Regression tests cover tampered traversal manifests, malformed receipts and NaN.
 - No workflow run was returned for this exact head at the latest check; no CI pass is claimed. PR remains draft/open and non-mergeable against its current stacked base. Broader crash/restart, rollback, reparse-point and platform fault-injection acceptance remains open.
+
+
+
+## Autonomous programme verification refresh — 2026-12-29
+
+This section supersedes earlier point-in-time workflow rows above where exact heads differ. Status was re-fetched from GitHub for the exact PR head SHAs listed below.
+
+### Exact-head workflow evidence
+
+| PR | Exact head | PR-event workflow result | Interpretation / remaining acceptance |
+|---|---|---|---|
+| #328 desktop / Monaco remediation | `e3a2eeea777a7af670cf2f1403c9ce20da8b4aaf` | API CI: success; Security Scanning: success; Desktop Release: success | CI and Linux/Windows/macOS packaging accepted for this head. Issue #175's actual shipped Monaco sanitizer/runtime proof remains separate. Keep draft until the remaining artifact/browser proof and review are satisfied. |
+| #543 monetization / partner finance | `58d717d44544e5fabb1b1303c8072ba364ff9320` | API CI: success; Security Scanning: success | Documentation and proposed finance architecture only. No billing, live ledger, custody or payouts. The branch now also contains an external partnership prospectus; see `docs/ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md`. |
+| #544 continuation register | `02041f7d7764de3f2d012db26f8e30fdc076c586` | API CI: success; Security Scanning: success | Register is a coordination document, not a module completion certificate. |
+| #547 MCP argument validation | `97dd7b5dcb69ada539e8587d2b9b85685ab557e0` | API CI: success; Security Scanning: success; API Container Build: success | Strict discovered-schema validation is covered. Does not satisfy network egress enforcement. |
+| #548 MCP egress proxy requirement | `672647c05d714123fecd95f8836a52250b8287d8` | API CI: success; Security Scanning: success; API Container Build: success | Application now requires an explicit HTTPS proxy configuration. Actual proxy/network enforcement (DNS rebinding, destination filtering, metadata/private-address denial, IPv4/IPv6 and CONNECT policy) remains unproven and blocks production MCP enablement. |
+| #549 repository-index secret scanner | `8dff782f6cb212950be6399567decdeebccde917` | API CI: success; Security Scanning: success; API Container Build: success | Additional credential-pattern exclusion tests pass. This remains defense-in-depth, not a substitute for repository secret scanning or credential incident response. |
+| #550 governed-tool finite JSON validation | `ad077706282b2697b06ad418e018712ae43e52cc` | API CI: success; Security Scanning: success; API Container Build: success | Non-finite values are rejected before governed dispatch/digest use. Does not enable write-capable tools. |
+| #551 collapsible workspace navigation | `e2b00c9c4319997dd1387e778ff0954463e44f26` | API CI: success; Security Scanning: failure; Desktop Release: failure | Failure jobs were the known inherited Web DOMPurify audit and Linux/Windows node-gyp packaging steps. PR has been retargeted to #328's remediation branch; new exact-head checks are required after the base change. |
+| #552 persistent IDE editor text size | `4e900fa2d5af3bc2818cb2ce01c741835dee9713` | API CI: success; Security Scanning: success | One bounded Settings preference; full Settings acceptance remains open. |
+| #553 persistent IDE word wrap | `c1b6e9e1a309e029094b9e26c063348a8ac59b26` | API CI: success; Security Scanning: success | One bounded Settings preference; full Settings acceptance remains open. |
+| #554 monetization / partner finance duplicate candidate | `3d505cdf5d0ab0bbff9d78f571769f8061071a5a` | Security Scanning: failure (Web dependency audit); no green exact-head result | Appears to duplicate the monetization/engineering-spec scope already developed in #543. Compare complete file diffs and preserve any unique work before deciding whether to close or consolidate. Do not claim green. |
+
+A workflow result is tied to its exact commit and event. Retargeting a PR changes the merge context; prior green checks are not evidence for the new base. PR #551's previous failure is not a feature-code failure, but its new merge-context workflows must still pass.
+
+### Current parallel execution priorities
+
+1. **NEXUS governed write lifecycle (critical):** finish the real model/tool-loop integration of authenticated owner approval, encrypted continuation, organization/project/conversation/issuer/subject binding, atomic one-use approval consumption at dispatch, restart-safe worker recovery, and end-to-end verification. Existing ledger and boundary PRs are components, not acceptance. Keep write-capable tools disabled.
+2. **Companion transactional writes (critical):** continue issue #87's multi-file journal, before-image, atomic commit/rollback, process-death recovery and Windows/POSIX fault-injection matrix. PR #525's strict input validation does not complete transaction recovery.
+3. **Project and artifact lifecycle (critical):** continue issue #170's deletion fencing, active-writer drain, companion lease barrier, GridFS integrity and restart-safe cleanup. Destructive project deletion remains disabled until all writers and workers are fenced.
+4. **Parallel agents and durable jobs:** continue issue #89's independent worktrees, conflict isolation, durable worker hosting, cancellation/revocation races, checkpoint/resume and parent aggregation.
+5. **MCP trust and network controls:** combine schema/argument hardening with tenant grants, revocation, output trust labels and a separately verified egress proxy/network policy. A configured proxy URL is not an SSRF security proof.
+6. **ODID and tenant authorization:** complete actual staging issuer/audience/JWKS/client configuration and negative cross-tenant tests; no production identity claim from static contracts alone.
+7. **MAC / provider compatibility:** implement provider-neutral adapters and test harnesses while keeping registrar/DNS, frontend hosting, API/worker hosting, storage and identity roles distinct. Vercel, Namecheap and Bluehost compatibility claims require per-provider test evidence.
+8. **MAD operational readiness:** add real telemetry and alert lifecycle acceptance, operator authorization, fault injection, recovery drills and privacy-safe observability.
+9. **IDE, desktop and accessibility:** continue authenticated browser journeys, settings persistence, keyboard/axe coverage, responsive visual baselines, signed packaging and target-device tests.
+10. **Monetization / partner finance:** advance pure calculation and synthetic-ledger foundations only after reviewing current billing/usage/entitlement code. Do not accept funds or execute partner payouts without legal, accounting, licensed-provider, beneficiary and security gates.
+
+### Immediate evidence-based actions completed in this refresh
+
+- Re-fetched the exact PR heads and PR-event workflows for #328, #543, #544, #547–#553 and #554.
+- Retargeted #551 onto #328's remediation branch because its failed Security/desktop jobs were the inherited DOMPurify and node-gyp baseline defects; fresh checks are still required.
+- Added `docs/ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md` to #543 and indexed it. It is intended for external prospective partners and is distinct from the shorter participation/onboarding brief.
+- No PR was merged, no production traffic or database was changed, no credentials were rotated, no external funds were collected and no live payment was initiated.
+
+### Status language
+
+Use the following states consistently: **planned**, **in progress**, **implemented on a branch**, **exact-head CI-verified**, **reviewed**, **merged to protected main**, **staging-accepted**, and **production-accepted**. These states are not interchangeable. This refresh does not certify the ecosystem as complete or production-ready.
