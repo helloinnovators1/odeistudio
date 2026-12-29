@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import stat
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
