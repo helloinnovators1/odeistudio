@@ -307,7 +307,10 @@ class McpGateway:
 
     def _post(self, server: McpServerConfig, payload: dict[str, Any]) -> tuple[dict[str, Any], httpx.Headers]:
         try:
-            with self._client.stream("POST", server.endpoint, headers=self._headers(server), json=payload) as response:
+            with self._client.stream(
+                "POST", server.endpoint, headers=self._headers(server),
+                json=payload, follow_redirects=False,
+            ) as response:
                 if response.status_code not in {200, 202}:
                     raise McpGatewayError("MCP server returned an unsuccessful HTTP status")
                 content_type = response.headers.get("content-type", "").lower()
@@ -359,6 +362,7 @@ class McpGateway:
         try:
             with self._client.stream(
                 "POST", server.endpoint, headers=self._headers(server), json=payload,
+                follow_redirects=False,
             ) as response:
                 if response.status_code not in {200, 202, 204}:
                     raise McpGatewayError("MCP server rejected initialization")
