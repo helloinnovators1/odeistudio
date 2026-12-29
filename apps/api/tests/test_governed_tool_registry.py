@@ -182,3 +182,28 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+@pytest.mark.parametrize("expires_at", [float("nan"), float("inf"), float("-inf"), True, "never"])
+def test_non_finite_or_invalid_approval_expiry_is_rejected(expires_at):
+    args = {"profile": "python"}
+    registry, events = _registry(lambda _: pytest.fail("handler must not run"))
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, expires_at=expires_at),
+        )
+    assert events == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "contains spaces", "id/with/slash", "x" * 129, None])
+def test_malformed_approval_identifier_is_rejected(approval_id):
+    args = {"profile": "python"}
+    registry, events = _registry(lambda _: pytest.fail("handler must not run"))
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, approval_id=approval_id),
+        )
+    assert events == []
