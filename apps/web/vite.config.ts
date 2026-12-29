@@ -1,5 +1,37 @@
 import {defineConfig, loadEnv} from "vite";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+
+function verifyMonacoDomPurifyBuildGraph() {
+  const monacoVendorPath = fileURLToPath(
+    import.meta.resolve("monaco-editor/base/browser/dompurify/dompurify.js"),
+  );
+  const patchedDomPurifyPath = fileURLToPath(import.meta.resolve("dompurify"));
+  const normalize = (value: string) => value.split("?")[0].replaceAll("\\\\", "/");
+
+  return {
+    name: "odei-verify-monaco-dompurify-build-graph",
+    apply: "build" as const,
+    generateBundle() {
+      const moduleIds = [...this.getModuleIds()];
+      const vendorId = moduleIds.find((id) => normalize(id) === normalize(monacoVendorPath));
+      if (!vendorId) {
+        throw new Error("Monaco DOMPurify module is absent from the production bundle graph");
+      }
+
+      const vendorInfo = this.getModuleInfo(vendorId);
+      const imports = vendorInfo?.importedIds ?? [];
+      const patchedImportId = imports.find(
+        (id) => normalize(id) === normalize(patchedDomPurifyPath),
+      );
+      if (!patchedImportId || !this.getModuleInfo(patchedImportId)) {
+        throw new Error(
+          "Monaco production bundle does not resolve its sanitizer through the patched npm DOMPurify module",
+        );
+      }
+    },
+  };
+}
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, ".", "VITE_");
@@ -19,6 +51,6 @@ export default defineConfig(({mode}) => {
 
   return {
     base,
-    plugins: [react()],
+    plugins: [react(), verifyMonacoDomPurifyBuildGraph()],
   };
 });
