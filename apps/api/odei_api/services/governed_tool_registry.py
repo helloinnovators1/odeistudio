@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -67,9 +68,68 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     ):
         raise ValueError("tool schema must be a strict object schema")
     allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
-    for specification in properties.values():
-        if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
+    for name, specification in properties.items():
+        if (
+            not isinstance(name, str) or not _NAME.fullmatch(name)
+            or not isinstance(specification, Mapping)
+            or specification.get("type") not in allowed_types
+        ):
             raise ValueError("tool property schema is unsupported")
+        expected = specification["type"]
+        for key in ("minLength", "maxLength"):
+            if key in specification and (
+                expected != "string" or isinstance(specification[key], bool)
+                or not isinstance(specification[key], int) or specification[key] < 0
+            ):
+                raise ValueError("tool string length constraint is invalid")
+        if (
+            "minLength" in specification and "maxLength" in specification
+            and specification["minLength"] > specification["maxLength"]
+        ):
+            raise ValueError("tool string length constraints are inconsistent")
+        for key in ("minimum", "maximum"):
+            if key in specification and (
+                expected not in {"integer", "number"}
+                or isinstance(specification[key], bool)
+                or not isinstance(specification[key], (int, float))
+                or not math.isfinite(specification[key])
+            ):
+                raise ValueError("tool numeric constraint is invalid")
+        if (
+            "minimum" in specification and "maximum" in specification
+            and specification["minimum"] > specification["maximum"]
+        ):
+            raise ValueError("tool numeric constraints are inconsistent")
+        for key in ("minItems", "maxItems"):
+            if key in specification and (
+                expected != "array" or isinstance(specification[key], bool)
+                or not isinstance(specification[key], int) or specification[key] < 0
+            ):
+                raise ValueError("tool array item constraint is invalid")
+        if (
+            "minItems" in specification and "maxItems" in specification
+            and specification["minItems"] > specification["maxItems"]
+        ):
+            raise ValueError("tool array item constraints are inconsistent")
+        if "enum" in specification:
+            values = specification["enum"]
+            if not isinstance(values, list) or len(values) > 32:
+                raise ValueError("tool enum constraint is invalid")
+            for value in values:
+                valid = (
+                    (expected == "string" and isinstance(value, str))
+                    or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value))
+                    or (expected == "boolean" and isinstance(value, bool))
+                    or (expected == "null" and value is None)
+                )
+                if not valid:
+                    raise ValueError("tool enum value does not match its property type")
+        if "description" in specification and (
+            not isinstance(specification["description"], str)
+            or len(specification["description"]) > 500
+        ):
+            raise ValueError("tool property description is invalid")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
@@ -193,7 +253,7 @@ class GovernedToolRegistry:
                 arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                 allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise GovernedToolError("tool arguments exceed the size limit")
