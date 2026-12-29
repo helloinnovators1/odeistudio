@@ -135,6 +135,13 @@ _QUEUE_BACKLOG_ALERT_SECONDS = 15 * 60
 _FAILED_EXECUTIONS_ALERT_COUNT = 5
 
 
+def _nonnegative_metric_count(value: Any) -> int:
+    """Accept only real non-negative integer counters from aggregate metrics."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
 def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     """Derive deterministic operational alerts from aggregate telemetry only."""
     workers = metrics.get("workers", {})
@@ -142,9 +149,9 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     executions = metrics.get("executions_24h", {})
     observed_at = metrics.get("observed_at")
     alerts: list[dict[str, Any]] = []
-    queued = int(queue.get("queued", 0) or 0)
-    active = int(queue.get("active", 0) or 0)
-    fresh_workers = int(workers.get("fresh", 0) or 0)
+    queued = _nonnegative_metric_count(queue.get("queued", 0))
+    active = _nonnegative_metric_count(queue.get("active", 0))
+    fresh_workers = _nonnegative_metric_count(workers.get("fresh", 0))
     if (queued or active) and fresh_workers == 0:
         alerts.append({
             "id": "mad.execution.worker_pool_unavailable",
@@ -184,7 +191,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
                 "observed_at": observed_at, "age_seconds": age_seconds,
                 "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
             })
-    failed = int(executions.get("failed", 0) or 0)
+    failed = _nonnegative_metric_count(executions.get("failed", 0))
     if failed >= _FAILED_EXECUTIONS_ALERT_COUNT:
         alerts.append({
             "id": "mad.execution.failure_burst",
