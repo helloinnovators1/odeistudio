@@ -300,6 +300,7 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     const prompt = page.getByRole("textbox", { name: "Describe what you want to build" });
     await expect(prompt).toBeVisible();
     await expect(page.locator(".studio-home-nav .studio-nav-item").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Toggle sidebar" })).toBeHidden();
     const promptBox = await prompt.boundingBox();
     expect(promptBox?.width ?? 0).toBeGreaterThan(200);
     await page.goto("/?window=ide");
