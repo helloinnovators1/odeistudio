@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CHAT_PANEL_SIDE_STORAGE_KEY,
+  DEFAULT_EDITOR_FONT_SIZE,
+  EDITOR_FONT_SIZE_STORAGE_KEY,
+  normalizeEditorFontSize,
+  readEditorFontSize,
+  writeEditorFontSize,
   DEFAULT_CHAT_PANEL_SIDE,
   isToggleNexusChatShortcut,
   languageForPath,
@@ -53,5 +58,37 @@ describe("NEXUS chat panel preference", () => {
     expect(languageForPath("server/main.py")).toBe("python");
     expect(languageForPath("README.md")).toBe("markdown");
     expect(languageForPath("notes.unknown")).toBe("plaintext");
+  });
+});
+
+
+describe("IDE editor font-size preference", () => {
+  it("defaults to 13px and accepts only supported sizes", () => {
+    expect(DEFAULT_EDITOR_FONT_SIZE).toBe(13);
+    expect(normalizeEditorFontSize("12")).toBe(12);
+    expect(normalizeEditorFontSize(14)).toBe(14);
+    expect(normalizeEditorFontSize(16)).toBe(16);
+    expect(normalizeEditorFontSize("100")).toBe(13);
+    expect(normalizeEditorFontSize("invalid")).toBe(13);
+  });
+
+  it("persists the selected font size using a stable browser key", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    writeEditorFontSize(16, storage);
+    expect(values.get(EDITOR_FONT_SIZE_STORAGE_KEY)).toBe("16");
+    expect(readEditorFontSize(storage)).toBe(16);
+  });
+
+  it("fails safely when browser storage is unavailable", () => {
+    expect(readEditorFontSize({
+      getItem: () => { throw new Error("blocked"); },
+    })).toBe(13);
+    expect(() => writeEditorFontSize(14, {
+      setItem: () => { throw new Error("blocked"); },
+    })).not.toThrow();
   });
 });
