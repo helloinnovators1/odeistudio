@@ -243,3 +243,29 @@ def test_mcp_gateway_rejects_unsupported_optional_properties():
             "properties": {"optional_filter": {"type": "object"}},
             "required": [],
         })
+
+
+
+def test_mcp_numeric_schema_handles_arbitrary_precision_integer_values():
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    huge_integer = 10**1000
+    narrowed = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "amount": {"type": "number", "maximum": huge_integer, "enum": [huge_integer]},
+        },
+        "required": ["amount"],
+    })
+    assert narrowed["properties"]["amount"]["maximum"] == 1_000_000
+
+
+def test_mcp_number_argument_rejects_arbitrary_precision_integer_without_overflow():
+    from odei_api.services.mcp_gateway import McpGatewayError, _validate_tool_arguments
+
+    schema = {
+        "properties": {"amount": {"type": "number", "minimum": -1, "maximum": 1}},
+        "required": ["amount"],
+    }
+    with pytest.raises(McpGatewayError, match="numeric argument is outside"):
+        _validate_tool_arguments(schema, {"amount": 10**1000})
