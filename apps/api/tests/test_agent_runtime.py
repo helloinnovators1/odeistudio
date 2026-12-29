@@ -616,3 +616,37 @@ def test_agent_does_not_apply_approval_bound_to_a_different_provider_call_id():
     assert handler_calls == []
     assert consumed_approvals == []
     assert audit_events == []
+
+
+def test_agent_contains_recursion_error_from_deeply_nested_tool_arguments(tmp_path):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    nested = "[" * 1_200 + "0" + "]" * 1_200
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="list_project_files",
+                arguments=nested,
+                call_id="deep_json_call",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "The malformed tool call was rejected safely."),
+    ])
+    try:
+        result = run_nexus_agent(
+            client, model="test-model", task="Inspect workspace",
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+        assert result.answer == "The malformed tool call was rejected safely."
+        history = client.responses.calls[1]["input"]
+        outputs = [
+            item for item in history
+            if isinstance(item, dict) and item.get("type") == "function_call_output"
+        ]
+        assert len(outputs) == 1
+        assert outputs[0]["call_id"] == "deep_json_call"
+        assert "error" in outputs[0]["output"]
+    finally:
+        registry.close()
