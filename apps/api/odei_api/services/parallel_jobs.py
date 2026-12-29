@@ -7,7 +7,7 @@ import math
 import re
 import subprocess
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -310,14 +310,13 @@ class MongoParallelJobStore:
     ) -> None:
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be an integer between 5 and 600")
-        now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
         async with self._client.start_session() as session, await session.start_transaction():
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
+                "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -378,7 +377,6 @@ class MongoParallelJobStore:
         worker_id: str, lease_token: str,
     ) -> dict[str, Any] | None:
         """Return private execution data only while the exact worker lease is active."""
-        now = datetime.now(timezone.utc)
         row = await self._jobs.find_one({
             "organization_id": organization_id, "project_id": project_id,
             "job_id": job_id, "worker_id": worker_id, "lease_token": lease_token,
