@@ -116,6 +116,9 @@ def test_regex_search_rejects_quantified_groups_but_allows_simple_patterns(tmp_p
     assert len(hits) == 1
     assert hits[0].line == 1
 
+    repeated_fixed_group = index.search("(?:ab)+", regex=True)
+    assert len(repeated_fixed_group) == 1
+
 
 
 
