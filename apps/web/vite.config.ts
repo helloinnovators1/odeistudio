@@ -20,7 +20,7 @@ function verifyMonacoDomPurifyBuildGraph(): Plugin {
   return {
     name: "odei-verify-monaco-dompurify-build-graph",
     apply: "build" as const,
-    generateBundle() {
+    generateBundle(_options, bundle) {
       const moduleIds = [...this.getModuleIds()];
       const normalizedVendorPath = normalize(monacoVendorPath);
       const vendorId = moduleIds.find((id) => {
@@ -43,6 +43,22 @@ function verifyMonacoDomPurifyBuildGraph(): Plugin {
       if (!patchedImportId || !this.getModuleInfo(patchedImportId)) {
         throw new Error(
           "Monaco production bundle does not resolve its sanitizer through the patched npm DOMPurify module",
+        );
+      }
+
+      const renderedModuleIds = Object.values(bundle)
+        .filter((output) => output.type === "chunk")
+        .flatMap((output) =>
+          Object.entries(output.modules)
+            .filter(([, module]) => module.renderedLength > 0)
+            .map(([id]) => normalize(id)),
+        );
+      if (
+        !renderedModuleIds.includes(normalize(vendorId))
+        || !renderedModuleIds.includes(normalize(patchedImportId))
+      ) {
+        throw new Error(
+          "Patched Monaco DOMPurify modules are not both present in emitted production chunks",
         );
       }
     },
