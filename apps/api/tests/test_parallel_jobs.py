@@ -63,7 +63,7 @@ class Collection:
         self.server_now = datetime.now(timezone.utc)
 
     def _value(self, expression, row):
-        if expression == "$NOW":
+        if expression == "$$NOW":
             return self.server_now
         if isinstance(expression, str) and expression.startswith("$"):
             return row.get(expression[1:])
@@ -789,4 +789,88 @@ async def test_parallel_job_heartbeat_rejects_non_integer_or_out_of_range_lease(
             worker_id="worker-a",
             lease_token="a" * 32,
             lease_seconds=lease_seconds,
+        )
+
+
+def _install_parallel_worker_clock_skew(monkeypatch, *, days):
+    from odei_api.services import parallel_jobs
+
+    class SkewedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + timedelta(days=days)
+
+    monkeypatch.setattr(parallel_jobs, "datetime", SkewedDateTime)
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_lease_uses_mongodb_clock_when_worker_clock_is_ahead(monkeypatch):
+    _install_parallel_worker_clock_skew(monkeypatch, days=2)
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="clock-ahead",
+        jobs=[{"job_id": "clock-ahead-job"}],
+    )
+
+    claimed = await store.claim_next(worker_id="worker-a", lease_seconds=60)
+    assert claimed is not None
+    assert claimed.lease_expires_at == jobs.server_now + timedelta(seconds=60)
+    assert await store.get_claimed(
+        organization_id="org", project_id="project", job_id=claimed.id,
+        worker_id="worker-a", lease_token=claimed.lease_token,
+    ) is not None
+
+    await store.heartbeat(
+        organization_id="org", job_id=claimed.id, worker_id="worker-a",
+        lease_token=claimed.lease_token, lease_seconds=90,
+    )
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    assert row["lease_expires_at"] == jobs.server_now + timedelta(seconds=90)
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_expiry_uses_mongodb_clock_when_worker_clock_is_behind(monkeypatch):
+    _install_parallel_worker_clock_skew(monkeypatch, days=-2)
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="clock-behind",
+        jobs=[{"job_id": "clock-behind-job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker-a")
+    assert claimed is not None
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    row["lease_expires_at"] = jobs.server_now - timedelta(seconds=1)
+
+    assert await store.get_claimed(
+        organization_id="org", project_id="project", job_id=claimed.id,
+        worker_id="worker-a", lease_token=claimed.lease_token,
+    ) is None
+    with pytest.raises(ParallelJobConflict, match="expired|missing"):
+        await store.cancellation_requested(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.heartbeat(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.checkpoint(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            checkpoint={"step": 1},
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.retry(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.finish(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            outcome="completed",
         )
