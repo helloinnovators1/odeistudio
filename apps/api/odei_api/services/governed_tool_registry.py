@@ -16,6 +16,8 @@ from odei_api.services.secret_redaction import redact_secrets
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _MAX_ARGUMENT_BYTES = 16_384
+_MAX_JSON_DEPTH = 64
+_MAX_JSON_NODES = 10_000
 _MAX_RESULT_CHARS = 16_000
 
 
@@ -248,6 +250,17 @@ class GovernedToolRegistry:
 
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
+        pending = [(arguments, 0)]
+        visited = 0
+        while pending:
+            value, depth = pending.pop()
+            visited += 1
+            if depth > _MAX_JSON_DEPTH or visited > _MAX_JSON_NODES:
+                raise GovernedToolError("tool arguments exceed JSON nesting or node limits")
+            if isinstance(value, dict):
+                pending.extend((item, depth + 1) for item in value.values())
+            elif isinstance(value, list):
+                pending.extend((item, depth + 1) for item in value)
         try:
             encoded = json.dumps(
                 arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
