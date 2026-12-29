@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-const MonacoEditor = lazy(() => import("./MonacoEditorRuntime"));
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
@@ -26,6 +25,8 @@ import {
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
+
+const MonacoEditor = lazy(() => import("./MonacoEditorRuntime"));
 
 interface OpenTab {
   path: string;
