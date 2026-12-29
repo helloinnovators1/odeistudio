@@ -619,9 +619,8 @@ def test_durable_workspace_lease_serializes_same_root_and_isolates_other_roots(t
 
         # A second companion instance cannot enter the same workspace while
         # the first transaction holds its SQLite write lock.
-        with pytest.raises(WorkspaceJournalError, match="busy"):
-            with second.acquire(root_key):
-                pytest.fail("a concurrent lease entered the same workspace")
+        with pytest.raises(WorkspaceJournalError, match="busy"), second.acquire(root_key):
+            pytest.fail("a concurrent lease entered the same workspace")
 
     # Releasing the first lease makes the workspace available again.
     with second.acquire(root_key):
