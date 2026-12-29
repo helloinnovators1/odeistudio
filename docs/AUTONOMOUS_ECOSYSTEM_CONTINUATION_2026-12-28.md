@@ -467,3 +467,5 @@ No protected-main merge, production deployment/traffic change, production databa
 
 ### PR #558 lint follow-up
 The first push API CI run `52513591542` created all eight API CI jobs, but Linux Python 3.10 and 3.12 failed Ruff `SIM117` in the new exception-release test before test execution. Combined the nested exception/lease context managers in commit `c9db916514c6ba245b7c13d57a6007d92ea9c8c9`. Fresh exact-head push/PR workflow queries returned no runs at the time of this update; no pass is claimed. Security run `52513591611` was pending with zero jobs at the prior poll. Re-query the corrected exact head before treating PR #558 as validated.
+
+The corrected PR #558 head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9` now has fresh push workflows `52513722299` (Security Scanning) and `52513722348` (API CI), both pending at the latest poll. Job materialization and exact-head results are still unconfirmed; do not infer success from pending workflow state.
