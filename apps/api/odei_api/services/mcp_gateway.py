@@ -70,11 +70,8 @@ class McpServerConfig:
             address = ipaddress.ip_address(parsed.hostname)
         except ValueError:
             address = None
-        if address is not None and (
-            address.is_private or address.is_loopback or address.is_link_local
-            or address.is_multicast or address.is_reserved or address.is_unspecified
-        ):
-            raise ValueError("MCP endpoint cannot target a non-public IP address")
+        if address is not None and not address.is_global:
+            raise ValueError("MCP endpoint IP literal must be globally routable")
         if not isinstance(allowed, list) or not 1 <= len(allowed) <= _MAX_TOOLS_PER_SERVER:
             raise ValueError("MCP allowed_tools must contain 1 to 64 tool names")
         if (
