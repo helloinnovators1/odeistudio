@@ -51,3 +51,36 @@ export function languageForPath(path: string): string {
   };
   return languages[extension] ?? "plaintext";
 }
+
+
+export type EditorFontSize = 12 | 13 | 14 | 16;
+export const EDITOR_FONT_SIZE_STORAGE_KEY = "odei.ide.editorFontSize";
+export const DEFAULT_EDITOR_FONT_SIZE: EditorFontSize = 13;
+
+export function normalizeEditorFontSize(value: unknown): EditorFontSize {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return parsed === 12 || parsed === 14 || parsed === 16
+    ? parsed
+    : DEFAULT_EDITOR_FONT_SIZE;
+}
+
+export function readEditorFontSize(storage?: Pick<Storage, "getItem">): EditorFontSize {
+  try {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    return normalizeEditorFontSize(target?.getItem(EDITOR_FONT_SIZE_STORAGE_KEY));
+  } catch {
+    return DEFAULT_EDITOR_FONT_SIZE;
+  }
+}
+
+export function writeEditorFontSize(
+  size: EditorFontSize,
+  storage?: Pick<Storage, "setItem">,
+): void {
+  try {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    target?.setItem(EDITOR_FONT_SIZE_STORAGE_KEY, String(normalizeEditorFontSize(size)));
+  } catch {
+    // Keep the selected value active in memory if browser storage is unavailable.
+  }
+}
