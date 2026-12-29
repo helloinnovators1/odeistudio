@@ -508,3 +508,11 @@ The corrected PR #558 head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9` now has fr
 - PR #559 remains draft/open/unmerged. This is one bounded-search hardening increment for issue #86, not completion of repository indexing, multi-language symbol analysis, stale provenance, tenant isolation, or retrieval-quality acceptance.
 
 No branch protection, production deployment, production database, NEXUS write capability, or project deletion controls were changed.
+
+### PR #559 CI diagnosis and correction — 2026-12-29
+- Initial head `6f972e9c9a03e68084a40f4458d645b89d82ba15` produced API CI run `52516193856`, Security Scanning run `52516193873`, and API Container Build run `52516193905`; all three failed.
+- API CI logs identified the code regression: `repository_index.py` still uses stdlib `re` for secret-pattern detection, but the initial change removed its import. Ruff also reported import ordering. MongoDB integration collection and API container startup failed on the resulting `NameError`.
+- Security Scanning's Python audit passed; CodeQL, secret scanning and desktop dependency audit passed. Web dependency audit failed on the inherited mainline Monaco/DOMPurify high-severity advisory. This is tracked separately through the existing #328 remediation chain and must not be suppressed or misrepresented as fixed by #559.
+- Corrected the import block on the PR branch, preserving stdlib `re` for secret scanning and using the separately imported `regex` package only for bounded search. Correction commit: `6d47fe92403e74dfdccdc89f89fcb46d7115970a`.
+- Push API CI run `52521157420` was queued at the latest query. No PR-event run had materialized and no corrected-head pass is claimed. Re-query and inspect all jobs on this exact corrected head before acceptance.
+- PR #559 remains draft/open/unmerged. Repository intelligence remains partial: multi-language parsing, references/dependency graph, semantic provider/index integration, stale-provenance handling, tenant isolation and retrieval-quality/browser acceptance remain open.
