@@ -891,3 +891,46 @@ def test_prepare_rejects_serialized_payload_over_limit_before_journal_write(
         assert connection.execute(
             "SELECT COUNT(*) FROM patch_transactions"
         ).fetchone()[0] == 0
+
+def _hold_workspace_lease_in_child(directory, root_key, acquired):
+    from threading import Event
+
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceLease
+
+    lease = DurableWorkspaceLease(directory, timeout_seconds=5)
+    with lease.acquire(root_key):
+        acquired.set()
+        Event().wait(30)
+
+
+def test_workspace_lease_is_exclusive_across_processes_and_released_after_crash(tmp_path):
+    import multiprocessing
+
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceLease
+
+    context = multiprocessing.get_context("spawn")
+    directory = str(tmp_path / "workspace-leases")
+    root_key = "9" * 64
+    acquired = context.Event()
+    owner = context.Process(
+        target=_hold_workspace_lease_in_child,
+        args=(directory, root_key, acquired),
+    )
+    owner.start()
+    try:
+        assert acquired.wait(10), "child process did not acquire the workspace lease"
+        contender = DurableWorkspaceLease(directory, timeout_seconds=0.2)
+        with pytest.raises(WorkspaceJournalError, match="busy"):
+            with contender.acquire(root_key):
+                pytest.fail("a second process entered an already leased workspace")
+    finally:
+        if owner.is_alive():
+            owner.terminate()
+        owner.join(10)
+
+    assert owner.exitcode is not None
+    # The SQLite write lock must be released by the OS even when the owner
+    # process is terminated without running the context manager's cleanup.
+    with DurableWorkspaceLease(directory, timeout_seconds=1).acquire(root_key):
+        pass
+
