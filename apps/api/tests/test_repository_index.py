@@ -174,7 +174,7 @@ def test_bounded_regex_search_preserves_literal_and_case_insensitive_behavior(tm
     index.rebuild_or_update()
 
     literal_hits = index.search("needle")
-    regex_hits = index.search(r"^beta\\s+needle$", regex=True, case_sensitive=False)
+    regex_hits = index.search(r"^beta\s+needle$", regex=True, case_sensitive=False)
 
     assert [hit.line for hit in literal_hits] == [1, 2]
     assert [(hit.line, hit.snippet) for hit in regex_hits] == [(2, "BETA needle")]
