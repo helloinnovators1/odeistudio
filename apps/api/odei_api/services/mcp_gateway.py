@@ -216,9 +216,11 @@ def _bounded_json_argument_size(value: Any) -> int:
             active.add(identity)
             stack.append((current, depth, True))
             stack.extend((item, depth + 1, False) for item in children)
-        elif current is None or isinstance(current, (str, bool, int)):
-            continue
-        elif isinstance(current, float) and math.isfinite(current):
+        elif (
+            current is None
+            or isinstance(current, (str, bool, int))
+            or (isinstance(current, float) and math.isfinite(current))
+        ):
             continue
         else:
             raise McpGatewayError("MCP tool arguments contain a non-JSON value")
