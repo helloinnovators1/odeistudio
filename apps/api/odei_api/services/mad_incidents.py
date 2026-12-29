@@ -276,7 +276,10 @@ class MongoMadIncidentStore:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")
-        if not isinstance(expected_version, int) or isinstance(expected_version, bool) or expected_version < 1:
+        if (
+            not isinstance(expected_version, int) or isinstance(expected_version, bool)
+            or expected_version < 1 or expected_version >= _MAX_VERSION
+        ):
             raise MadIncidentValidationError("Expected incident version is invalid")
         if action == "assign":
             if not isinstance(assignee, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", assignee):
