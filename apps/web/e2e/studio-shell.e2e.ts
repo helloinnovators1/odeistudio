@@ -375,7 +375,10 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
     }
   });
 
-  await page.goto("/?window=ide");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Show apps" }).click();
+  await page.getByRole("button", { name: "IDE Workspace" }).click();
+  await expect(page.locator(".ide-titlebar")).toBeVisible();
   await page.getByRole("button", { name: "Connect local companion" }).click();
   await expect(page.getByLabel("One-time pairing code")).toBeVisible();
   await page.getByLabel("One-time pairing code").fill("123456");
