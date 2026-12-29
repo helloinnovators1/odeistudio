@@ -168,6 +168,77 @@ def test_non_standard_json_numbers_are_rejected_before_handler_execution():
     assert calls == []
 
 
+
+@pytest.mark.parametrize("specification", [
+    {"type": "number", "minimum": float("nan")},
+    {"type": "number", "maximum": float("inf")},
+    {"type": "number", "minimum": 10, "maximum": 1},
+    {"type": "integer", "minimum": True},
+    {"type": "string", "minLength": -1},
+    {"type": "string", "minLength": 5, "maxLength": 2},
+    {"type": "array", "minItems": True},
+    {"type": "array", "minItems": 4, "maxItems": 2},
+    {"type": "integer", "enum": [1, True]},
+    {"type": "number", "enum": [float("nan")]},
+])
+def test_tool_registration_rejects_malformed_schema_constraints(specification):
+    registry, _ = _registry(lambda _: "unsafe")
+    with pytest.raises(ValueError):
+        registry.register(ToolDefinition(
+            name="validate_input", capability="workspace.read",
+            schema={
+                "type": "object", "properties": {"value": specification},
+                "required": ["value"], "additionalProperties": False,
+            },
+            handler=lambda _: "ok", approval_required=False,
+        ))
+
+
+
+def test_integer_schema_bounds_preserve_arbitrary_precision_values():
+    bound = 10 ** 1000
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_large_integer", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "integer", "minimum": bound, "maximum": bound}},
+            "required": ["value"], "additionalProperties": False,
+        },
+        handler=lambda args: str(args["value"]), approval_required=False,
+    ))
+    assert registry.execute("inspect_large_integer", {"value": bound}) == str(bound)
+
+def test_tool_argument_digest_rejects_excessive_json_nesting():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    calls = []
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object", "properties": {"payload": {"type": "object"}},
+            "required": ["payload"], "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "unsafe",
+        approval_required=False,
+    ))
+    nested = {}
+    cursor = nested
+    for _ in range(100):
+        child = {}
+        cursor["child"] = child
+        cursor = child
+    with pytest.raises(GovernedToolError, match="nesting or node limits"):
+        registry.execute("inspect_payload", {"payload": nested})
+    assert calls == []
+
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org", project_id="project",
