@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -375,15 +376,37 @@ class DurableWorkspaceJournal:
         def reject_non_finite_constant(value: str) -> None:
             raise ValueError(f"Non-finite JSON constant: {value}")
 
+        def parse_finite_float(value: str) -> float:
+            parsed = float(value)
+            if not math.isfinite(parsed):
+                raise ValueError("JSON number is outside the finite float range")
+            return parsed
+
+        def reject_duplicate_object_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            result: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError(f"Duplicate JSON object key: {key}")
+                result[key] = value
+            return result
+
+        raw_receipt = row["receipt_json"]
+        if raw_receipt is not None and (
+            not isinstance(raw_receipt, str)
+            or len(raw_receipt.encode("utf-8")) > 64 * 1024
+        ):
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
         try:
             receipt = (
                 json.loads(
-                    row["receipt_json"],
+                    raw_receipt,
                     parse_constant=reject_non_finite_constant,
+                    parse_float=parse_finite_float,
+                    object_pairs_hook=reject_duplicate_object_keys,
                 )
-                if row["receipt_json"] is not None else None
+                if raw_receipt is not None else None
             )
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        except (TypeError, ValueError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if (state == "pending" and receipt is not None) or (
             state != "pending" and not isinstance(receipt, dict)
