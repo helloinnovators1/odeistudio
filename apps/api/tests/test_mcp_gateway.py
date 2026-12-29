@@ -125,6 +125,10 @@ def test_mcp_gateway_rejects_schema_changes_between_discovery_and_call():
 @pytest.mark.parametrize("endpoint", [
     "http://mcp.example.com/mcp",
     "https://localhost/mcp",
+    "https://localhost./mcp",
+    "https://foo.local./mcp",
+    "https://foo.internal./mcp",
+    "https://foo.local。/mcp",
     "https://127.0.0.1/mcp",
     "https://10.0.0.4/mcp",
     "https://mcp.example.com/mcp?token=secret",

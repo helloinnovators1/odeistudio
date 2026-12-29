@@ -62,13 +62,27 @@ class McpServerConfig:
         if (
             parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.port not in {None, 443}
-            or parsed.hostname.lower() in {"localhost", "localhost.localdomain"}
-            or parsed.hostname.lower().endswith((".localhost", ".local", ".internal"))
         ):
             raise ValueError("MCP endpoint must be a public HTTPS URL without credentials, query or fragment")
         try:
             address = ipaddress.ip_address(parsed.hostname)
+            normalized_hostname = parsed.hostname.lower()
         except ValueError:
+            try:
+                # DNS treats a trailing root dot as equivalent to the same
+                # hostname without it. IDNA normalization also canonicalizes
+                # Unicode dot variants before local-name checks.
+                normalized_hostname = (
+                    parsed.hostname.encode("idna").decode("ascii").rstrip(".").lower()
+                )
+            except UnicodeError as exc:
+                raise ValueError("MCP endpoint hostname is invalid") from exc
+            if (
+                not normalized_hostname
+                or normalized_hostname in {"localhost", "localhost.localdomain"}
+                or normalized_hostname.endswith((".localhost", ".local", ".internal"))
+            ):
+                raise ValueError("MCP endpoint must use a public hostname")
             address = None
         if address is not None and (
             address.is_private or address.is_loopback or address.is_link_local
