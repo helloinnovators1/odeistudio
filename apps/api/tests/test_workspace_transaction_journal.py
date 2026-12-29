@@ -651,3 +651,55 @@ def test_receipt_rejects_non_finite_persisted_json_constants(tmp_path, receipt_j
 
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("receipt_json", [
+    '{"ok": true, "ok": false}',
+    '{"outer": {"value": 1, "value": 2}}',
+    '{"value": 1e9999}',
+    '{"value": -1e9999}',
+])
+def test_receipt_rejects_ambiguous_or_overflowing_json_numbers(tmp_path, receipt_json):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "c" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (receipt_json, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("receipt_json", [
+    " " * (64 * 1024 + 1),
+    "[" * 1100 + "0" + "]" * 1100,
+])
+def test_receipt_rejects_oversized_or_excessively_nested_persisted_json(
+    tmp_path, receipt_json,
+):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "d" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (receipt_json, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
