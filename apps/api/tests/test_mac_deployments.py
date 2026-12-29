@@ -453,7 +453,7 @@ async def test_mac_deployment_worker_lease_uses_real_mongodb_clock(
             idempotency_key=f"clock-skew-{uuid4().hex}",
             actor="oidc-operator",
         )
-        claimed = await store.claim(
+        await store.claim(
             attempt_id=attempt["_id"], worker_id="clock-worker-a",
             lease_seconds=60,
         )
