@@ -60,6 +60,47 @@ class Collection:
     def __init__(self):
         self.rows = {}
         self.events = []
+        self.server_now = datetime.now(timezone.utc)
+
+    def _value(self, expression, row):
+        if expression == "$NOW":
+            return self.server_now
+        if isinstance(expression, str) and expression.startswith("$"):
+            return row.get(expression[1:])
+        if isinstance(expression, dict):
+            if "$add" in expression:
+                values = [self._value(value, row) for value in expression["$add"]]
+                if isinstance(values[0], datetime):
+                    return values[0] + timedelta(milliseconds=values[1])
+                return sum(values)
+        return expression
+
+    def _matches_expression(self, expression, row):
+        operator, operands = next(iter(expression.items()))
+        left, right = (self._value(value, row) for value in operands)
+        if operator == "$gt":
+            return left > right
+        if operator == "$lte":
+            return left <= right
+        raise AssertionError(f"unsupported fake MongoDB expression: {operator}")
+
+    def _apply_update(self, row, update):
+        if isinstance(update, list):
+            for stage in update:
+                if "$set" in stage:
+                    for key, value in stage["$set"].items():
+                        row[key] = self._value(value, row)
+                if "$unset" in stage:
+                    fields = stage["$unset"]
+                    for key in ([fields] if isinstance(fields, str) else fields):
+                        row.pop(key, None)
+            return
+        row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            row[key] = row.get(key, 0) + amount
+        for key in update.get("$unset", {}):
+            row.pop(key, None)
+
     async def create_index(self, *_args, **_kwargs):
         return None
     async def insert_one(self, row, **_kwargs):
@@ -73,7 +114,9 @@ class Collection:
     def find(self, query):
         rows = list(self.rows.values())
         for key, value in query.items():
-            if isinstance(value, dict) and "$lte" in value:
+            if key == "$expr":
+                rows = [row for row in rows if self._matches_expression(value, row)]
+            elif isinstance(value, dict) and "$lte" in value:
                 rows = [r for r in rows if r.get(key) and r[key] <= value["$lte"]]
             elif isinstance(value, dict) and "$in" in value:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
@@ -89,24 +132,18 @@ class Collection:
         row = await self.find_one(query)
         if row is None:
             return None
-        row.update(update.get("$set", {}))
-        for key, amount in update.get("$inc", {}).items():
-            row[key] = row.get(key, 0) + amount
+        self._apply_update(row, update)
         return row
     async def update_one(self, query, update, **_kwargs):
         row = await self.find_one(query)
         if row is None:
             return Result(0)
-        row.update(update.get("$set", {}))
-        for key, amount in update.get("$inc", {}).items():
-            row[key] = row.get(key, 0) + amount
+        self._apply_update(row, update)
         return Result()
     async def update_many(self, query, update, **_kwargs):
         rows = await self.find(query).to_list(1000)
         for row in rows:
-            row.update(update.get("$set", {}))
-            for key, amount in update.get("$inc", {}).items():
-                row[key] = row.get(key, 0) + amount
+            self._apply_update(row, update)
         return Result(len(rows))
 
 
