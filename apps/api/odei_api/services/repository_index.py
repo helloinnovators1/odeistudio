@@ -103,12 +103,14 @@ def _excluded(relative: Path, *, is_directory: bool) -> bool:
 
 
 def _has_quantified_group(pattern: str) -> bool:
-    """Conservatively detect quantified groups that can trigger regex backtracking.
+    """Detect quantified groups containing repeats or alternation.
 
-    The stdlib regex engine has no per-match timeout. Rejecting a quantified
-    group avoids common exponential forms such as (a+)+ and (a|aa)+ while
-    preserving simple bounded searches such as foo.*bar and (?:ab)+.
+    The stdlib regex engine has no per-match timeout. Rejecting a repeated
+    group whose body contains another quantifier or alternation avoids common
+    exponential forms such as (a+)+ and (a|aa)+ while allowing fixed groups
+    such as (?:ab)+.
     """
+    group_risk: list[bool] = []
     escaped = False
     in_character_class = False
     for index, character in enumerate(pattern):
@@ -124,9 +126,23 @@ def _has_quantified_group(pattern: str) -> bool:
         if character == "]" and in_character_class:
             in_character_class = False
             continue
-        if not in_character_class and character == ")" and index + 1 < len(pattern):
-            if pattern[index + 1] in "*+?{":
+        if in_character_class:
+            continue
+        if character == "(":
+            group_risk.append(False)
+            continue
+        if character in "|*+{" or (
+            character == "?" and (index == 0 or pattern[index - 1] != "(")
+        ):
+            if group_risk:
+                group_risk[-1] = True
+            continue
+        if character == ")" and group_risk:
+            risky = group_risk.pop()
+            if risky and index + 1 < len(pattern) and pattern[index + 1] in "*+?{":
                 return True
+            if risky and group_risk:
+                group_risk[-1] = True
     return False
 
 
