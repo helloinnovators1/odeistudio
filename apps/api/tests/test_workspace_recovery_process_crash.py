@@ -312,3 +312,82 @@ def test_forward_batch_process_death_recovers_every_applied_prefix(tmp_path, cra
         assert not (project / "created.txt").exists()
     finally:
         restarted.close()
+
+def _crash_after_forward_receipt_commit(
+    project_path: str, journal_path: str, lease_path: str,
+) -> None:
+    """Die after the committed receipt is durable but before apply returns."""
+    original_finish = DurableWorkspaceJournal.finish
+
+    def finish_then_terminate(self, transaction_id, *, state, receipt):
+        original_finish(self, transaction_id, state=state, receipt=receipt)
+        if state == "committed":
+            # SQLite FULL-synchronous journal commit and receipt compaction
+            # have completed; simulate process death before the caller sees
+            # the successful batch response.
+            os._exit(78)
+
+    DurableWorkspaceJournal.finish = finish_then_terminate
+    registry = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    workspace_id = registry.register_selected_root(
+        project_path, allow_patch_apply=True
+    )
+    registry.apply_patch_batch(workspace_id, _recovery_batch(Path(project_path)))
+    os._exit(79)
+
+
+def test_forward_batch_crash_after_committed_receipt_preserves_commit(tmp_path):
+    """A crash after terminal receipt commit must not roll back approved files."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal_path = tmp_path / "state" / "journal.sqlite3"
+    lease_path = tmp_path / "state" / "leases"
+
+    context = multiprocessing.get_context("spawn")
+    worker = context.Process(
+        target=_crash_after_forward_receipt_commit,
+        args=(str(project), str(journal_path), str(lease_path)),
+    )
+    worker.start()
+    worker.join(30)
+    if worker.is_alive():
+        worker.terminate()
+        worker.join(10)
+        raise AssertionError("post-commit crash-injection child did not terminate")
+    assert worker.exitcode == 78
+
+    # The commit receipt is already terminal and the forward post-images must
+    # remain intact even though the process never returned its success result.
+    assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    assert not (project / "deleted.txt").exists()
+    assert (project / "created.txt").read_text(encoding="utf-8") == "created"
+    with sqlite3.connect(journal_path) as connection:
+        state, payload, receipt_json = connection.execute(
+            "SELECT state, payload_json, receipt_json FROM patch_transactions"
+        ).fetchone()
+    assert state == "committed"
+    assert payload == "[]"
+    assert receipt_json is not None
+
+    # A fresh process context must recognize the committed terminal record and
+    # must not interpret it as pending work to roll back.
+    restarted = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "after"
+        assert restarted.read_text(recovered_id, "created.txt") == "created"
+        assert not (project / "deleted.txt").exists()
+        assert restarted._journal.pending(restarted._grants[recovered_id].root_key) == []
+    finally:
+        restarted.close()
+
