@@ -13,6 +13,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Partner finance engineering specification](PARTNER_FINANCE_ENGINEERING_SPEC.md) — proposed data contracts, calculation and payout lifecycle, controls, audit and acceptance gates.
 - [ODEI ecosystem partnership prospectus](ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md) — external-facing invitation, participation pathways, support packages and due-diligence boundaries.
 
+These documents describe proposals and discussion materials; they do not establish approved prices, an investment offer, live billing, custody, wallets or payout readiness. Validate legal, tax, provider and implementation status before any external commitment.
+
 ## Desktop distribution
 
 - [Delivery register and offline handoff](DELIVERY_REGISTER_OFFLINE.md) — repository deliverables, latest CI evidence, lifecycle priorities, offline boundaries and release gates.
