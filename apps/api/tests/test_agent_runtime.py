@@ -477,7 +477,6 @@ def test_agent_propagates_governed_audit_failure_without_model_retry(tmp_path):
     assert handler_calls == []
 
 
-
 def test_agent_forwards_trusted_call_bound_approval_to_governed_dispatch():
     import time
 
