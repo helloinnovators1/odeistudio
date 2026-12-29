@@ -356,3 +356,54 @@ def test_mcp_gateway_allows_injected_test_transport_without_production_proxy():
     gateway = McpGateway(config(), client=client)
     assert gateway.configured
     client.close()
+
+
+def test_mcp_gateway_serializes_concurrent_first_use_initialization():
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    counts = {"initialize": 0, "notification": 0}
+    lock = threading.Lock()
+    both_started = threading.Barrier(2)
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            with lock:
+                counts["initialize"] += 1
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            with lock:
+                counts["notification"] += 1
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {"type": "object", "properties": {}, "required": []},
+                    "annotations": {"readOnlyHint": True},
+                }]},
+            })
+        raise AssertionError(f"unexpected MCP method: {method}")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+
+    def discover():
+        both_started.wait(timeout=2)
+        return gateway.agent_tools()
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(discover)
+            second = pool.submit(discover)
+            assert first.result(timeout=5)[0]["name"] == "mcp_docs_search_docs"
+            assert second.result(timeout=5)[0]["name"] == "mcp_docs_search_docs"
+        assert counts == {"initialize": 1, "notification": 1}
+    finally:
+        client.close()
