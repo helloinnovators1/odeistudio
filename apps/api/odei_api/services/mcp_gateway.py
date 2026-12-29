@@ -73,7 +73,7 @@ class McpServerConfig:
                 # hostname without it. IDNA normalization also canonicalizes
                 # Unicode dot variants before local-name checks.
                 normalized_hostname = (
-                    parsed.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+                    parsed.hostname.encode("idna").decode("ascii").rstrip(".").lower()
                 )
             except UnicodeError as exc:
                 raise ValueError("MCP endpoint hostname is invalid") from exc
