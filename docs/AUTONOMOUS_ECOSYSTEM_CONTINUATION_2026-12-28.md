@@ -469,3 +469,11 @@ No protected-main merge, production deployment/traffic change, production databa
 The first push API CI run `52513591542` created all eight API CI jobs, but Linux Python 3.10 and 3.12 failed Ruff `SIM117` in the new exception-release test before test execution. Combined the nested exception/lease context managers in commit `c9db916514c6ba245b7c13d57a6007d92ea9c8c9`. Fresh exact-head push/PR workflow queries returned no runs at the time of this update; no pass is claimed. Security run `52513591611` was pending with zero jobs at the prior poll. Re-query the corrected exact head before treating PR #558 as validated.
 
 The corrected PR #558 head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9` now has fresh push workflows `52513722299` (Security Scanning) and `52513722348` (API CI), both pending at the latest poll. Job materialization and exact-head results are still unconfirmed; do not infer success from pending workflow state.
+
+
+### PR #558 corrected-head CI — 2026-12-29
+- Exact head: `c9db916514c6ba245b7c13d57a6007d92ea9c8c9`.
+- API CI run `52513722348`: all 8 jobs succeeded — Linux Python 3.10/3.12, Windows Python 3.10/3.12, MongoDB integration, production smoke, desktop security and web/browser E2E.
+- Security Scanning run `52513722299`: all 5 jobs succeeded — secret scanning, Python dependency audit, CodeQL Python/TypeScript, desktop dependency audit and web dependency audit.
+- This resolves the initial Ruff SIM117 test-lint defect. PR #558 remains draft/open/unmerged and is stacked on #556/#525. No API Container Build workflow was present in the returned exact-head workflow inventory, so container-build success is not claimed for #558.
+- These test additions do not satisfy the complete issue #87 transaction-journal, before-image, atomic rollback, process-death recovery, Windows reparse-point and POSIX descriptor-relative acceptance criteria.
