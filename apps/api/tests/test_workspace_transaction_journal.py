@@ -625,3 +625,19 @@ def test_durable_workspace_lease_serializes_same_root_and_isolates_other_roots(t
     # Releasing the first lease makes the workspace available again.
     with second.acquire(root_key):
         pass
+
+
+@pytest.mark.parametrize("root_key", ["g" * 64, "A" * 64, "0" * 63, "0" * 65, None, True])
+def test_durable_workspace_lease_rejects_noncanonical_root_before_lock_file_creation(
+    tmp_path, root_key,
+):
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceLease
+
+    lease_directory = tmp_path / "workspace-leases"
+    lease = DurableWorkspaceLease(lease_directory, timeout_seconds=0.1)
+
+    with pytest.raises(ValueError, match="Workspace lease root identity is invalid"):
+        with lease.acquire(root_key):
+            pytest.fail("invalid root identity acquired a workspace lease")
+
+    assert list(lease_directory.glob("*.sqlite3")) == []
