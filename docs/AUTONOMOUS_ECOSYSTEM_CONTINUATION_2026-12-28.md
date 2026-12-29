@@ -605,3 +605,13 @@ No branch protection, production deployment, production database, NEXUS write ca
 - PR #561 is a bounded correctness fix only. Issue #86 still requires language-aware symbol/reference extraction, incremental indexing, secret/vendor exclusion, tenant isolation, stale provenance, deletion propagation, retrieval-quality measurement and authenticated browser provenance.
 - PR #562 is a bounded persistence-boundary fix only. MAD operational telemetry, operator authorization, alert lifecycle integration and recovery drills remain outstanding.
 - No PR was merged, no protected branch changed, no production data/deployment altered, and no write-capable NEXUS tool was enabled.
+
+### PR #562 exact-head validation completion — 2026-12-29
+- Head `7d0e702e1d1e771fc772a39def4b0e122ec6e6d1`: API CI `52531691564` passed all 8 jobs (Web, production smoke, MongoDB integration, desktop security, Linux/Windows Python 3.10/3.12); Security Scanning `52531691523` passed all 5 jobs including CodeQL and all dependency/secret audits; API Container Build `52531691447` passed.
+- PR #562 remains draft/open/unmerged and stacked on PR #521. This validates only MAD BSON int64 version overflow guards; it does not establish operational telemetry, operator authorization, alert delivery or recovery-drill readiness.
+
+### PR #561 fresh exact-head validation — pending
+- Latest child head `f14fa91ad98dbdcaee5ea357a4fe4d00bf4d2670` includes the exact four Monaco/DOMPurify remediation files from PR #328 after the first Web dependency audit exposed an inherited vulnerable dependency in the merge ref.
+- PR API CI `52531848383`: Web, MongoDB, Windows Python 3.10/3.12, production smoke and remaining matrix jobs queued/running at latest poll; no complete result.
+- Security Scanning `52531848389`: Web audit and secret scanning passed; CodeQL and remaining dependency audits running/queued. API Container Build `52531848395` passed.
+- The earlier head's Web audit failure is an inherited dependency issue, not a semantic-vector test failure. Fresh exact-head validation is required before claiming green.
