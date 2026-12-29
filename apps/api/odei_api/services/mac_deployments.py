@@ -231,6 +231,19 @@ class MongoMacDeploymentStore:
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
             raise MacDeploymentError("Maximum attempts must be between 1 and 20")
         now = datetime.now(timezone.utc)
+        # Targeted claims must terminalize expired leases at the retry ceiling,
+        # matching claim_next so these records cannot remain "running" forever.
+        await self.attempts.find_one_and_update(
+            {"_id": attempt_id, "state": "running",
+             "attempt_count": {"$gte": max_attempts},
+             "lease_expires_at": {"$lte": now}},
+            {"$set": {
+                "state": "failed", "lease_expires_at": None, "verified": False,
+                "result_summary": "Worker lease expired and retry limit was exhausted",
+                "finished_at": now, "updated_at": now,
+            }},
+            return_document=True,
+        )
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "attempt_count": {"$lt": max_attempts},
              "$or": [
