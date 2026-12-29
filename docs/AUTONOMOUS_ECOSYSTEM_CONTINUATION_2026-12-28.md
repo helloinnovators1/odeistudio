@@ -418,3 +418,9 @@ These results are exact-head CI evidence only. They do not constitute independen
 - MCP tools remain read-only and production enablement remains blocked on independently verified network-level egress enforcement.
 
 Neither PR is merged. No production deployment, database mutation, production access grant or security-gate relaxation occurred.
+
+
+### MCP large-integer test correction — 2026-12-29
+- Initial PR #557 API CI on `2301ebcec5b15849ba3766271abd30f3a9034bfc` reported 659 passed, 26 skipped, 1 failed. The failure was a test-fixture expectation, not an implementation exception: an extremely large minimum is correctly clamped to the gateway's existing maximum bound and therefore becomes inconsistent.
+- The test now uses an extremely large maximum (which should narrow to 1,000,000) and separately verifies a huge model argument is rejected by range validation without leaking `OverflowError`.
+- Current PR #557 head: `bf692737cd63a317270ff1df254898c2ff341371`. No exact-head workflow run has yet appeared; do not treat the earlier run as validation of this corrected head.
