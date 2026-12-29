@@ -391,11 +391,14 @@ class DurableWorkspaceJournal:
             return result
 
         raw_receipt = row["receipt_json"]
-        if raw_receipt is not None and (
-            not isinstance(raw_receipt, str)
-            or len(raw_receipt.encode("utf-8")) > 64 * 1024
-        ):
-            raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
+        if raw_receipt is not None:
+            if not isinstance(raw_receipt, str):
+                raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
+            try:
+                if len(raw_receipt.encode("utf-8")) > 64 * 1024:
+                    raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
+            except UnicodeEncodeError as exc:
+                raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         try:
             receipt = (
                 json.loads(
