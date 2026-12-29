@@ -18,6 +18,7 @@
       const clean = DOMPurify.sanitize(dirty);
       const output = document.querySelector("#output");
       output.innerHTML = clean;
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       document.body.dataset.sanitizerVersion = DOMPurify.version;
       document.body.dataset.unsafeAttributes = String(Boolean(output.querySelector("[onerror], [onload]")));
