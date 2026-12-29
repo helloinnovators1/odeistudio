@@ -234,3 +234,29 @@ async def test_semantic_search_skips_boolean_values_in_persisted_embeddings():
         query_embedding=[1.0, 0.0],
     )
     assert results == []
+
+@pytest.mark.asyncio
+async def test_semantic_search_handles_arbitrary_precision_integer_query_vectors():
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    huge = 10**10_000
+    database = Database({
+        "repository_index_state": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision": 1, "revision_id": "revision-a", "expires_at": expires,
+        }]),
+        "repository_index_chunks": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision_id": "revision-a", "path": "huge.py",
+            "line_start": 1, "text": "large integer query",
+            "embedding": [1e308, 1e308], "sha256": "a" * 64,
+            "revision": 1, "snapshot_id": "snapshot-a",
+        }]),
+    })
+
+    results = await MongoRepositoryIndexStore(database).search_semantic(
+        organization_id="org-a", project_id="project-a",
+        query_embedding=[huge, huge],
+    )
+
+    assert len(results) == 1
+    assert results[0]["score"] == 1.0
