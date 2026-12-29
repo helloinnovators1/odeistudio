@@ -22,9 +22,17 @@ function verifyMonacoDomPurifyBuildGraph(): Plugin {
     apply: "build" as const,
     generateBundle() {
       const moduleIds = [...this.getModuleIds()];
-      const vendorId = moduleIds.find((id) => normalize(id) === normalize(monacoVendorPath));
+      const normalizedVendorPath = normalize(monacoVendorPath);
+      const vendorId = moduleIds.find((id) => {
+        const candidate = normalize(id);
+        return candidate === normalizedVendorPath
+          || candidate.endsWith("/monaco-editor/esm/vs/base/browser/dompurify/dompurify.js");
+      });
       if (!vendorId) {
-        throw new Error("Monaco DOMPurify module is absent from the production bundle graph");
+        const relevantModules = moduleIds.filter((id) => /monaco|dompurify/i.test(id));
+        throw new Error(
+          `Monaco DOMPurify module is absent from the production bundle graph; related modules: ${relevantModules.join(", ") || "none"}`,
+        );
       }
 
       const vendorInfo = this.getModuleInfo(vendorId);
