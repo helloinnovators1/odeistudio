@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -82,7 +83,12 @@ class DurableWorkspaceLease:
     """
 
     def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
-        if not 0.1 <= timeout_seconds <= 300:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or (isinstance(timeout_seconds, float) and not math.isfinite(timeout_seconds))
+            or not 0.1 <= timeout_seconds <= 300
+        ):
             raise ValueError("Workspace lease timeout is invalid")
         self.directory = Path(directory).expanduser()
         self.timeout_seconds = timeout_seconds
