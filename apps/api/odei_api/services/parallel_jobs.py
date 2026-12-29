@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -53,6 +54,42 @@ def _identifier(value: str, field: str) -> str:
     return value
 
 
+def _job_payload(value: dict[str, Any]) -> dict[str, Any]:
+    """Validate and bound JSON payload structure before serialization or persistence."""
+    if not isinstance(value, dict):
+        raise TypeError("job payload must be an object")
+
+    def validate(item: Any, *, depth: int = 0) -> None:
+        if depth > 16:
+            raise ValueError("job payload nesting exceeds the limit")
+        if isinstance(item, dict):
+            if len(item) > 512:
+                raise ValueError("job payload object exceeds the field limit")
+            for key, nested in item.items():
+                if not isinstance(key, str):
+                    raise TypeError("job payload object keys must be strings")
+                validate(nested, depth=depth + 1)
+        elif isinstance(item, list):
+            if len(item) > 2048:
+                raise ValueError("job payload array exceeds the item limit")
+            for nested in item:
+                validate(nested, depth=depth + 1)
+        elif item is not None and not isinstance(item, (str, int, float, bool)):
+            raise ValueError("job payload contains a non-JSON value")
+
+    validate(value)
+    try:
+        encoded = json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode()
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise ValueError("job payload must contain bounded canonical JSON values") from exc
+    if len(encoded) > 32_768:
+        raise ValueError("job payload exceeds the size limit")
+    return value
+
+
 def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, str | None]:
     if value is None:
         return None, None
@@ -73,6 +110,8 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
                 raise ValueError("checkpoint array exceeds the item limit")
             for nested in item:
                 validate(nested, depth=depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("checkpoint contains a non-finite number")
         elif item is not None and not isinstance(item, (str, int, float, bool)):
             raise ValueError("checkpoint contains a non-JSON value")
     validate(value)
@@ -122,12 +161,7 @@ class MongoParallelJobStore:
             if not isinstance(item, dict) or set(item) - {"job_id", "payload", "depends_on"}:
                 raise ValueError("job entries may contain only job_id, payload and depends_on")
             job_id = _identifier(item.get("job_id", f"{group_id}-{index}"), "job_id")
-            payload = item.get("payload", {})
-            if not isinstance(payload, dict):
-                raise TypeError("job payload must be an object")
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-            if len(encoded) > 32_768:
-                raise ValueError("job payload exceeds the size limit")
+            payload = _job_payload(item.get("payload", {}))
             dependencies = item.get("depends_on", [])
             if not isinstance(dependencies, list) or any(not isinstance(dep, str) for dep in dependencies) or len(set(dependencies)) != len(dependencies):
                 raise ValueError("depends_on must be a list of job identifiers")

@@ -166,6 +166,56 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_non_finite_numbers(value):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="bounded canonical JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="finite-payload",
+            jobs=[{"job_id": "job", "payload": {"nested": {"score": value}}}],
+        )
+    assert jobs.rows == {}
+    assert groups.rows == {}
+    assert events.events == []
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_payload_rejects_excessive_nesting_before_persistence():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    payload = {}
+    cursor = payload
+    for _ in range(18):
+        cursor["nested"] = {}
+        cursor = cursor["nested"]
+
+    with pytest.raises(ValueError, match="nesting"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="deep-payload",
+            jobs=[{"job_id": "job", "payload": payload}],
+        )
+    assert jobs.rows == {}
+    assert groups.rows == {}
+    assert events.events == []
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_payload_rejects_oversized_arrays_before_persistence():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+
+    with pytest.raises(ValueError, match="array"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="wide-payload",
+            jobs=[{"job_id": "job", "payload": {"items": list(range(2049))}}],
+        )
+    assert jobs.rows == {}
+    assert groups.rows == {}
+    assert events.events == []
+
+
+@pytest.mark.asyncio
 async def test_dependency_cycles_and_unknown_dependencies_are_rejected():
     store = MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), FakeProjects())
     with pytest.raises(ValueError, match="dependencies"):
