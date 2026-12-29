@@ -88,6 +88,7 @@ def test_partner_return_never_goes_below_zero_when_costs_exceed_net_receipts():
     ("remaining_contract_cap_minor", -1),
     ("settled_receipts_minor", True),
     ("settled_receipts_minor", 1.5),
+    ("settled_receipts_minor", 1 << 63),
 ])
 def test_partner_return_rejects_invalid_amounts(field, value):
     with pytest.raises(PartnerFinanceValidationError):
@@ -125,3 +126,35 @@ def test_partner_return_snapshot_is_immutable_and_reproducible():
     assert first == second
     with pytest.raises((AttributeError, TypeError)):
         first.partner_return_minor = 0
+
+
+
+def test_partner_return_rejects_combined_deductions_outside_signed_64_bit_range():
+    maximum = (1 << 63) - 1
+    with pytest.raises(PartnerFinanceValidationError, match="combined deductions"):
+        calculate_partner_return(_inputs(
+            settled_receipts_minor=maximum,
+            refunds_minor=maximum,
+            chargebacks_minor=1,
+            indirect_taxes_minor=0,
+            payment_fees_minor=0,
+            excluded_receipts_minor=0,
+        ))
+
+
+def test_partner_return_accepts_maximum_signed_64_bit_minor_unit_value():
+    maximum = (1 << 63) - 1
+    result = calculate_partner_return(_inputs(
+        settled_receipts_minor=maximum,
+        refunds_minor=0,
+        chargebacks_minor=0,
+        indirect_taxes_minor=0,
+        payment_fees_minor=0,
+        excluded_receipts_minor=0,
+        agreed_direct_costs_minor=0,
+        required_reserves_minor=0,
+        share_basis_points=10_000,
+        remaining_contract_cap_minor=maximum,
+    ))
+    assert result.distributable_base_minor == maximum
+    assert result.partner_return_minor == maximum
