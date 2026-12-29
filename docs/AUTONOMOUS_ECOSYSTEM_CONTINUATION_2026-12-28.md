@@ -437,3 +437,29 @@ Neither PR is merged. No production deployment, database mutation, production ac
 - PR #556 head `48a0ee87ab07df2319d4cc2badbdf3beee888abd`: API CI `52495615375` has passed Linux Python 3.12 and 3.10, MongoDB integration, production smoke and desktop-security jobs. Web and both Windows Python matrix jobs remain in progress. API Container Build `52495615316` passed. Security Scanning `52495615205` remains queued with no jobs materialized. Overall required checks are not complete.
 - PR #557 head `bf692737cd63a317270ff1df254898c2ff341371`: API CI `52495766706` jobs are queued; API Container Build `52495766741` job is queued; Security Scanning `52495766760` has CodeQL in progress and the other jobs queued. No overall pass is claimed.
 - Register history: #556/#557 work and earlier CI/test corrections are recorded in this file. Latest register update commit is being added after this snapshot.
+
+
+## Exact-head CI and companion lease follow-up — 2026-12-29
+
+### PR #556 — durable workspace lease contention
+- Head: `48a0ee87ab07df2319d4cc2badbdf3beee888abd`.
+- API CI run `52495615375`: all returned jobs succeeded, including Linux/Windows Python 3.10/3.12, web/browser E2E, MongoDB integration, production smoke and desktop security.
+- API Container Build `52495615316`: `build-and-smoke` succeeded, including non-root/read-only container checks and fail-closed readiness.
+- Security Scanning `52495615205`: CodeQL, secret scanning and Python/Web/Desktop dependency audits all succeeded.
+- PR remains draft/open/unmerged. This validates the new lease contention tests on the exact head; it does not complete issue #87's process-death, full rollback, Windows reparse-point and native filesystem acceptance.
+
+### PR #557 — MCP arbitrary-precision numeric validation
+- Head: `bf692737cd63a317270ff1df254898c2ff341371`.
+- API CI `52495766706`: all returned jobs succeeded, including Linux/Windows Python 3.10/3.12, web/browser E2E, MongoDB integration, production smoke and desktop security.
+- API Container Build `52495766741`: `build-and-smoke` succeeded.
+- Security Scanning `52495766760`: CodeQL, secret scanning and Python/Web/Desktop dependency audits all succeeded.
+- PR remains draft/open/unmerged. Numeric validation hardening is not a substitute for the wider MCP tenant-grant, revocation, output-trust and network-egress acceptance.
+
+### PR #558 — durable lease failure-release tests
+- Stacked on PR #556; branch `test/companion-lease-exception-release-20261229`.
+- Head: `e5d1158365c24a32f7522ce2df9b84b80408a9ee`.
+- Adds tests for releasing the SQLite workspace lock after an exception and rejecting invalid timeout values before directory creation.
+- Push API CI run `52513591542` is queued; Security Scanning `52513591611` is pending. No PR-event run was returned and no validation pass is claimed.
+- PR #558 is draft/open/unmerged. It changes tests only.
+
+No protected-main merge, production deployment/traffic change, production database mutation, secret operation, project deletion enablement, write-capable NEXUS tool enablement, or live financial transaction was performed.
