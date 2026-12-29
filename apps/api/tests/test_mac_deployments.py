@@ -160,6 +160,21 @@ async def test_mac_deployment_expiry_uses_database_clock_when_worker_is_behind(m
     assert reclaimed["worker_id"] == "worker-b"
     assert reclaimed["attempt_count"] == 2
 
+
+@pytest.mark.asyncio
+async def test_mac_claim_next_uses_database_clock_when_worker_is_ahead(monkeypatch):
+    _install_mac_worker_clock_skew(monkeypatch, days=2)
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="claim-next-clock-123", actor="oidc-operator",
+    )
+    claimed = await store.claim_next(worker_id="queue-worker", lease_seconds=45)
+    assert claimed is not None
+    assert claimed["lease_expires_at"] == attempts.server_now + timedelta(seconds=45)
+    assert claimed["started_at"] == attempts.server_now
+
 @pytest.mark.asyncio
 async def test_deployment_attempt_is_idempotent_and_only_approved_revisions_are_eligible():
     attempts = Attempts()
