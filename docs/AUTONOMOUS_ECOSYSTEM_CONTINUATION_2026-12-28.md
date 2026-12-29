@@ -463,3 +463,7 @@ Neither PR is merged. No production deployment, database mutation, production ac
 - PR #558 is draft/open/unmerged. It changes tests only.
 
 No protected-main merge, production deployment/traffic change, production database mutation, secret operation, project deletion enablement, write-capable NEXUS tool enablement, or live financial transaction was performed.
+
+
+### PR #558 lint follow-up
+The first push API CI run `52513591542` created all eight API CI jobs, but Linux Python 3.10 and 3.12 failed Ruff `SIM117` in the new exception-release test before test execution. Combined the nested exception/lease context managers in commit `c9db916514c6ba245b7c13d57a6007d92ea9c8c9`. Fresh exact-head push/PR workflow queries returned no runs at the time of this update; no pass is claimed. Security run `52513591611` was pending with zero jobs at the prior poll. Re-query the corrected exact head before treating PR #558 as validated.
