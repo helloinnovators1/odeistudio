@@ -92,7 +92,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 expected not in {"integer", "number"}
                 or isinstance(specification[key], bool)
                 or not isinstance(specification[key], (int, float))
-                or not math.isfinite(specification[key])
+                or (isinstance(specification[key], float) and not math.isfinite(specification[key]))
             ):
                 raise ValueError("tool numeric constraint is invalid")
         if (
@@ -119,7 +119,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 valid = (
                     (expected == "string" and isinstance(value, str))
                     or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value))
+                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and (not isinstance(value, float) or math.isfinite(value)))
                     or (expected == "boolean" and isinstance(value, bool))
                     or (expected == "null" and value is None)
                 )
