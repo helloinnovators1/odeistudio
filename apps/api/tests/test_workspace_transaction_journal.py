@@ -920,9 +920,8 @@ def test_workspace_lease_is_exclusive_across_processes_and_released_after_crash(
     try:
         assert acquired.wait(10), "child process did not acquire the workspace lease"
         contender = DurableWorkspaceLease(directory, timeout_seconds=0.2)
-        with pytest.raises(WorkspaceJournalError, match="busy"):
-            with contender.acquire(root_key):
-                pytest.fail("a second process entered an already leased workspace")
+        with pytest.raises(WorkspaceJournalError, match="busy"), contender.acquire(root_key):
+            pytest.fail("a second process entered an already leased workspace")
     finally:
         if owner.is_alive():
             owner.terminate()
