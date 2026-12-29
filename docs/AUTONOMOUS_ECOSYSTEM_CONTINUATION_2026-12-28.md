@@ -343,3 +343,10 @@ This is a journal API state-transition safeguard, not proof of complete companio
 PR #529 identified a lifecycle inconsistency between the two worker claim APIs. `claim_next()` already terminalized expired running attempts when the retry ceiling was reached; targeted `claim()` only rejected the next claim, leaving the expired record stuck in `running`. The targeted path now performs the same atomic terminal transition (`failed`, lease cleared, `verified=false`, terminal timestamp and bounded reason) before returning the retry-limit conflict. A regression test covers the expired targeted attempt at `max_attempts=1`.
 
 Latest PR #529 head: `b8e53aa5a99a6e72ec3c1b3addeac05fe46a2b5c`. Push API CI `52465142098` and Security Scanning `52465142062` are pending; no jobs materialized at latest poll. No exact-head pass is claimed. No provider call or deployment was performed.
+
+
+## NEXUS recovery candidate-ID validation — 2026-12-29
+
+PR #527 received an additional fail-closed validation in `MongoGovernedToolApprovalStore.recover_expired_dispatches()`: a recovery candidate's persisted `_id` must match the exact 32-character lowercase hexadecimal approval identifier format before tenant/project fencing and compare-and-set mutation. The MongoDB corruption integration fixture now includes a malformed string ID with otherwise valid organization, project, version and expired lease fields; the valid candidate in the same batch must still be marked `uncertain`, malformed candidates remain untouched, and the call surfaces an operator-review warning.
+
+Latest PR #527 head: `598be83ea18e8d489260f471a4e2a3a442074ace`. API CI push run `52465386815` is pending and has not materialized jobs at latest poll. No exact-head pass is claimed. PR #527 remains draft/open/unmerged and stacked on the approval-ledger lifecycle branch. This is recovery-ledger hardening only; the real NEXUS model/tool-loop approval dispatch remains incomplete and write-capable tools remain disabled.
