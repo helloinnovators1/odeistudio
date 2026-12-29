@@ -706,6 +706,41 @@ def test_receipt_rejects_inconsistent_or_invalid_persisted_state(
         journal.receipt(root_key, transaction_id)
 
 
+
+@pytest.mark.parametrize(
+    "state,payload_json",
+    [
+        ("committed", '[{"patch":{},"before":"before"}]'),
+        ("recovered", '[{"patch":{},"before":"before"}]'),
+        ("conflict", "[]"),
+        ("pending", "[]"),
+    ],
+)
+def test_receipt_rejects_payload_inconsistent_with_transaction_state(
+    tmp_path, state, payload_json,
+):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    if state == "pending":
+        receipt_json = None
+    else:
+        journal.finish(transaction_id, state=state, receipt={"state": state})
+        receipt_json = json.dumps({"state": state})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (payload_json, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="payload is (corrupt|missing)"):
+        journal.receipt(root_key, transaction_id)
+
 @pytest.mark.parametrize("receipt_json", [
     '{"value": NaN}',
     '{"value": Infinity}',
