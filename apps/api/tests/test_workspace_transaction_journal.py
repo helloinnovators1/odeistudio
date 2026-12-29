@@ -663,6 +663,18 @@ def test_durable_workspace_lease_releases_lock_after_transaction_exception(tmp_p
 @pytest.mark.parametrize(
     "timeout_seconds",
     [0, -0.1, 300.1, float("inf"), float("nan"), True, False, "1", None, 10 ** 10_000],
+    ids=[
+        "zero",
+        "negative",
+        "above-maximum",
+        "infinity",
+        "nan",
+        "true",
+        "false",
+        "string",
+        "none",
+        "huge-integer",
+    ],
 )
 def test_durable_workspace_lease_rejects_invalid_timeout_before_directory_creation(
     tmp_path, timeout_seconds,
