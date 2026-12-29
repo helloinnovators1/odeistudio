@@ -404,3 +404,17 @@ These results are exact-head CI evidence only. They do not constitute independen
 - Initial push run `52495073903` failed Ruff `SIM117` in the first test draft before test execution. The nested context managers were corrected in `d4e4f855f633208013a13e7534546cc96f6d0bdc`; follow-up test coverage was added in the current head.
 - Exact-head workflow query for `2ae6e65e546ccd07dd3c7ccb536ee0d3e84567dc` returned no push or pull-request runs. No validation pass is claimed. Do not infer success from the earlier run or from the corrected source alone.
 - This test-only follow-up does not establish process-death recovery, full multi-process Windows/POSIX acceptance, atomic multi-file rollback, or project-deletion fencing. Keep issue #87 open and write/delete capabilities gated until its complete acceptance matrix passes.
+
+
+## Parallel engineering follow-up — 2026-12-29 (PRs #556 and #557)
+
+### Companion workspace lease regression coverage
+- PR [#556](https://github.com/helloinnovators1/odeistudio/pull/556) extends #525 with tests for same-root contention across independent lease objects, independent-root concurrency, release/reacquisition, and malformed root-key rejection before lock-file creation.
+- Current head: `48a0ee87ab07df2319d4cc2badbdf3beee888abd`. Initial exact-head API CI run `52495263673` failed Ruff `SIM117` before the Python test matrix ran; both nested context-manager patterns have been corrected. No workflow run has yet materialized for the current head. Keep #87 open; process-death recovery, rollback/fault injection and Windows/POSIX native filesystem acceptance remain outstanding.
+
+### MCP numeric validation hardening
+- PR [#557](https://github.com/helloinnovators1/odeistudio/pull/557), stacked on #547, fixes arbitrary-precision integer handling in MCP numeric schema bounds, numeric enums and tool argument validation. Python `math.isfinite(int)` can raise `OverflowError` for sufficiently large integers because it attempts float conversion. The code now checks finiteness only for float instances, preserving NaN/infinity rejection while allowing integers to proceed to bounded range validation.
+- Current head: `2301ebcec5b15849ba3766271abd30f3a9034bfc`. PR-event API CI `52495571430`, Security Scanning `52495571431`, and API Container Build `52495571426` are running; Web dependency audit and desktop-security jobs have completed successfully, but the remaining jobs are not yet complete. No overall pass is claimed.
+- MCP tools remain read-only and production enablement remains blocked on independently verified network-level egress enforcement.
+
+Neither PR is merged. No production deployment, database mutation, production access grant or security-gate relaxation occurred.
