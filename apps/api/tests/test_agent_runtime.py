@@ -548,6 +548,7 @@ def test_agent_forwards_trusted_call_bound_approval_to_governed_dispatch():
         "nexus.tool.started", "nexus.tool.completed",
     ]
 
+
 def test_agent_does_not_apply_approval_bound_to_a_different_provider_call_id():
     import time
 
