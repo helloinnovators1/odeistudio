@@ -166,3 +166,15 @@ def test_regex_search_times_out_on_pathological_expression(tmp_path):
 
     with pytest.raises(RepositoryIndexError, match="execution time limit"):
         index.search("(a|aa)+$", regex=True)
+
+
+def test_bounded_regex_search_preserves_literal_and_case_insensitive_behavior(tmp_path):
+    (tmp_path / "search.txt").write_text("Alpha needle\nBETA needle\n", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    literal_hits = index.search("needle")
+    regex_hits = index.search(r"^beta\\s+needle$", regex=True, case_sensitive=False)
+
+    assert [hit.line for hit in literal_hits] == [1, 2]
+    assert [(hit.line, hit.snippet) for hit in regex_hits] == [(2, "BETA needle")]
