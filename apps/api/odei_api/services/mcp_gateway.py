@@ -107,6 +107,16 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     return servers
 
 
+def _enum_value_matches_type(value: Any, expected_type: str) -> bool:
+    if expected_type == "string":
+        return isinstance(value, str)
+    if expected_type == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected_type == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, bool)
+
+
 def _strict_tool_schema(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or value.get("type") != "object":
         raise McpGatewayError("MCP tool input schema must be an object")
@@ -144,19 +154,10 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 if key == "enum":
-                    expected_type = spec["type"]
-                    def matches_property_type(enum_value: Any) -> bool:
-                        if expected_type == "string":
-                            return isinstance(enum_value, str)
-                        if expected_type == "integer":
-                            return isinstance(enum_value, int) and not isinstance(enum_value, bool)
-                        if expected_type == "number":
-                            return (
-                                isinstance(enum_value, (int, float))
-                                and not isinstance(enum_value, bool)
-                            )
-                        return isinstance(enum_value, bool)
-                    if any(not matches_property_type(enum_value) for enum_value in candidate):
+                    if any(
+                        not _enum_value_matches_type(enum_value, spec["type"])
+                        for enum_value in candidate
+                    ):
                         raise McpGatewayError("MCP tool enum values do not match the property type")
                 item[key] = candidate
         if item["type"] == "string":
