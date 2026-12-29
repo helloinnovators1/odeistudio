@@ -53,12 +53,18 @@ function verifyMonacoDomPurifyBuildGraph(): Plugin {
             .filter(([, module]) => module.renderedLength > 0)
             .map(([id]) => normalize(id)),
         );
-      if (
-        !renderedModuleIds.includes(normalize(vendorId))
-        || !renderedModuleIds.includes(normalize(patchedImportId))
-      ) {
+      const vendorRendered = renderedModuleIds.includes(normalize(vendorId));
+      const patchedRendered = renderedModuleIds.includes(normalize(patchedImportId));
+      if (!vendorRendered || !patchedRendered) {
+        const renderedSanitizerModules = renderedModuleIds.filter((id) => /monaco|dompurify/i.test(id));
         throw new Error(
-          "Patched Monaco DOMPurify modules are not both present in emitted production chunks",
+          [
+            "Patched Monaco DOMPurify modules are not both present in emitted production chunks.",
+            `vendorRendered=${vendorRendered}; patchedRendered=${patchedRendered}`,
+            `vendorId=${vendorId}`,
+            `patchedImportId=${patchedImportId}`,
+            `renderedSanitizerModules=${renderedSanitizerModules.join(", ") || "none"}`,
+          ].join("\\n"),
         );
       }
     },
