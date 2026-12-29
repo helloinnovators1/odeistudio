@@ -25,6 +25,11 @@ _IGNORED_DIRS = {
     ".mypy_cache", ".ruff_cache", ".next", ".nuxt", ".turbo", "node_modules",
     "vendor", "dist", "build", "coverage", ".venv", "venv", "target",
     ".ssh", ".aws", ".azure", ".kube", ".gnupg",
+    # Common generated, package-manager, framework and tool caches.
+    ".cache", ".tox", ".nox", ".gradle", ".terraform", ".parcel-cache",
+    ".svelte-kit", ".angular", ".pnpm-store", ".yarn", ".serverless", ".vercel",
+    "bower_components", "pods", "site-packages", "__pypackages__",
+    "storybook-static", "htmlcov", "out",
 }
 _IGNORED_FILES = {
     ".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials",
