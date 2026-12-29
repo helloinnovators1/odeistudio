@@ -477,3 +477,21 @@ The corrected PR #558 head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9` now has fr
 - Security Scanning run `52513722299`: all 5 jobs succeeded — secret scanning, Python dependency audit, CodeQL Python/TypeScript, desktop dependency audit and web dependency audit.
 - This resolves the initial Ruff SIM117 test-lint defect. PR #558 remains draft/open/unmerged and is stacked on #556/#525. No API Container Build workflow was present in the returned exact-head workflow inventory, so container-build success is not claimed for #558.
 - These test additions do not satisfy the complete issue #87 transaction-journal, before-image, atomic rollback, process-death recovery, Windows reparse-point and POSIX descriptor-relative acceptance criteria.
+
+
+## Additional exact-head validation — 2026-12-29
+
+### PR #558 — companion lease failure release
+- Corrected head `c9db916514c6ba245b7c13d57a6007d92ea9c8c9`.
+- API CI `52513722348`: all 8 jobs passed (Linux/Windows Python 3.10/3.12, MongoDB integration, production smoke, desktop security and web/browser E2E).
+- Security Scanning `52513722299`: all 5 jobs passed (CodeQL, secret scanning, Python/web/desktop dependency audits).
+- No exact-head API Container Build run was returned; no container pass is claimed.
+- PR remains draft/open/unmerged; broader issue #87 acceptance remains open.
+
+### PR #545 — NEXUS runtime approval-boundary regression
+- Exact head `17c1548f55dbaaaa5afa0cc1f765c47490dc4e39`.
+- PR API CI `52390355647`: all 8 jobs passed, including Linux/Windows Python 3.10/3.12, MongoDB integration, web/browser E2E, production smoke and desktop security.
+- API Container Build `52390355881`: `build-and-smoke` passed.
+- Security Scanning `52390355721`: all 5 jobs passed (CodeQL, secret scanning, Python/web/desktop dependency audits).
+- Push API CI `52390338184` and Security Scanning `52390337642` also passed.
+- PR remains draft/open/unmerged, stacked on #542. The regression proves an unapproved execution-capability request is blocked before handler/audit/provider follow-up. It does not complete authenticated approval issuance, encrypted durable continuation, atomic one-use dispatch consumption or restart recovery. Keep write-capable tools disabled.
