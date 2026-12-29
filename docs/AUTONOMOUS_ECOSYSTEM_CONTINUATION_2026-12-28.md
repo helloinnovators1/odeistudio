@@ -350,3 +350,19 @@ Latest PR #529 head: `b8e53aa5a99a6e72ec3c1b3addeac05fe46a2b5c`. Push API CI `52
 PR #527 received an additional fail-closed validation in `MongoGovernedToolApprovalStore.recover_expired_dispatches()`: a recovery candidate's persisted `_id` must match the exact 32-character lowercase hexadecimal approval identifier format before tenant/project fencing and compare-and-set mutation. The MongoDB corruption integration fixture now includes a malformed string ID with otherwise valid organization, project, version and expired lease fields; the valid candidate in the same batch must still be marked `uncertain`, malformed candidates remain untouched, and the call surfaces an operator-review warning.
 
 Latest PR #527 head: `598be83ea18e8d489260f471a4e2a3a442074ace`. API CI push run `52465386815` is pending and has not materialized jobs at latest poll. No exact-head pass is claimed. PR #527 remains draft/open/unmerged and stacked on the approval-ledger lifecycle branch. This is recovery-ledger hardening only; the real NEXUS model/tool-loop approval dispatch remains incomplete and write-capable tools remain disabled.
+
+
+## Monetization documentation consolidation — 2026-12-28
+
+### PR #554 and #543 overlap review
+
+- PR #554 (`3d505cdf5d0ab0bbff9d78f571769f8061071a5a`) is the main-based comprehensive strategy/specification candidate. It has expanded portfolio monetization, six partner support categories, onboarding, ROI/revenue-share/financing distinctions, partner and finance dashboards, accounting, compliance, unit economics, phased delivery and a detailed engineering contract.
+- PR #543 (`ce1baed13da9f5838cd53cba0dc1827391855d60`) contains the distinct external-facing `ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md`, which was not present in #554, plus additional research material in its strategy/specification files. The two strategy files are overlapping but not byte-equivalent or demonstrably interchangeable; do not close #543 or discard its unique research until a section-level reconciliation is completed.
+- Created draft PR #555, based on #554, to port the unique partner-facing prospectus and add it to `docs/INDEX.md`. This isolates the distinct outward-facing artifact from the overlapping strategy/specification files.
+- PR #555 head: `12f47d39c99b1a7118be686881361d53bde04a77`; changed files are only `docs/INDEX.md` and `docs/ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md`. It is stacked on #554 and is not mergeable independently of its base.
+- Exact-head workflow snapshot for #555: PR Security Scanning `52471121921` queued; Desktop Release `52471121951` queued; push Security Scanning `52471106639` pending. No completed result or API CI run was returned at the time of inspection. Do not claim CI green.
+- No partner funds, payment provider, wallet, payout, production database or deployment was touched. The prospectus remains a discussion document, not an investment offer or payment request.
+
+### Next consolidation action
+
+Complete a section-level diff of #543's strategy and engineering specification against #554. Port only genuinely unique research or contract requirements onto the #554 line with source/provenance preserved; then decide whether #543 can be closed as superseded. Keep #543 open until that review and #555's dependency chain are complete.
