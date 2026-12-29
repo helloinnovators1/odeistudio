@@ -103,13 +103,21 @@ def run_nexus_agent(
         raise TypeError("cancel_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
+    approval_map: dict[str, ToolApproval] | None = None
     if tool_approvals is not None:
         if governed_registry is None or not isinstance(tool_approvals, Mapping):
             raise ValueError("tool_approvals require a governed registry and a mapping")
-        if len(tool_approvals) > MAX_AGENT_TOOL_CALLS or any(
-            not isinstance(call_id, str) or not call_id
+        # Snapshot trusted approvals before the first provider call. A caller-owned
+        # mutable mapping must not be able to add, replace, or rebind authority while
+        # an untrusted model response is in flight.
+        try:
+            approval_map = dict(tool_approvals.items())
+        except Exception as exc:
+            raise ValueError("tool_approvals could not be safely snapshotted") from exc
+        if len(approval_map) > MAX_AGENT_TOOL_CALLS or any(
+            not isinstance(call_id, str) or not call_id or len(call_id) > 256
             or not isinstance(approval, ToolApproval)
-            for call_id, approval in tool_approvals.items()
+            for call_id, approval in approval_map.items()
         ):
             raise ValueError("tool_approvals contains an invalid call binding")
     deadline = time.monotonic() + timeout_seconds
@@ -242,7 +250,7 @@ def run_nexus_agent(
                 result = (
                     governed_registry.execute(
                         name, arguments,
-                        approval=tool_approvals.get(call_id) if tool_approvals is not None else None,
+                        approval=approval_map.get(call_id) if approval_map is not None else None,
                     )
                     if governed_registry is not None
                     else workspace_tools.execute(name, arguments)
