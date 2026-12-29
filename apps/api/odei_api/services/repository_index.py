@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _MAX_FILES = 5_000
+_MAX_WALK_ENTRIES = 20_000
 _MAX_FILE_BYTES = 1_048_576
 _MAX_TOTAL_BYTES = 64 * 1024 * 1024
 _MAX_QUERY_LENGTH = 512
@@ -279,7 +280,13 @@ class RepositoryIndex:
         return self._revision
 
     def _walk(self) -> Iterable[Path]:
+        visited_entries = 0
         for current, directories, filenames in os.walk(self.root, topdown=True, followlinks=False):
+            visited_entries += len(directories) + len(filenames)
+            if visited_entries > _MAX_WALK_ENTRIES:
+                raise RepositoryIndexError(
+                    "repository exceeds the directory-walk entry limit"
+                )
             current_path = Path(current)
             safe_directories = []
             for name in sorted(directories):
