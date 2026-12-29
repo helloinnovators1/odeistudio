@@ -383,8 +383,8 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
   await expect(page.getByLabel("One-time pairing code")).toBeVisible();
   await page.getByLabel("One-time pairing code").fill("123456");
   await page.getByRole("button", { name: "Pair device" }).click();
-  await expect(page.getByLabel("WORKSPACE")).toBeVisible();
-  await page.getByLabel("WORKSPACE").selectOption("workspace-1");
+  await expect(page.locator("#workspace-select")).toBeVisible();
+  await page.locator("#workspace-select").selectOption("workspace-1");
   await page.getByRole("treeitem", { name: /hello\.ts/ }).click();
 
   const editor = page.locator(".monaco-editor");
