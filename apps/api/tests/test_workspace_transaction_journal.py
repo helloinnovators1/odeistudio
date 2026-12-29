@@ -598,3 +598,56 @@ def test_finish_rejects_invalid_transaction_ids_before_database_update(tmp_path,
         journal.finish(
             transaction_id, state="committed", receipt={"ok": True}
         )
+
+@pytest.mark.parametrize("state,receipt_json", [
+    ("pending", '{"ok": true}'),
+    ("committed", None),
+    ("recovered", "null"),
+    ("conflict", '"not-an-object"'),
+    ("invalid", '{"ok": true}'),
+])
+def test_receipt_rejects_inconsistent_or_invalid_persisted_state(
+    tmp_path, state, receipt_json,
+):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA ignore_check_constraints = ON")
+        connection.execute(
+            "UPDATE patch_transactions SET state=?, receipt_json=? WHERE transaction_id=?",
+            (state, receipt_json, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt|missing"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("receipt_json", [
+    '{"value": NaN}',
+    '{"value": Infinity}',
+    '{"value": -Infinity}',
+])
+def test_receipt_rejects_non_finite_persisted_json_constants(tmp_path, receipt_json):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(transaction_id, state="committed", receipt={"ok": True})
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (receipt_json, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
