@@ -1,13 +1,13 @@
-import {defineConfig, loadEnv} from "vite";
+import {defineConfig, loadEnv, type Plugin} from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
-function verifyMonacoDomPurifyBuildGraph() {
+function verifyMonacoDomPurifyBuildGraph(): Plugin {
   const monacoVendorPath = fileURLToPath(
     import.meta.resolve("monaco-editor/base/browser/dompurify/dompurify.js"),
   );
   const patchedDomPurifyPath = fileURLToPath(import.meta.resolve("dompurify"));
-  const normalize = (value: string) => value.split("?")[0].replaceAll("\\\\", "/");
+  const normalize = (value: string) => value.split("?")[0].replaceAll(String.fromCharCode(92), "/");
 
   return {
     name: "odei-verify-monaco-dompurify-build-graph",
