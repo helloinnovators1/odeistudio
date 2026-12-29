@@ -256,12 +256,18 @@ class McpGateway:
     def __init__(
         self, servers: tuple[McpServerConfig, ...], *,
         client: httpx.Client | None = None,
+        egress_proxy: str | None = None,
     ) -> None:
         self._servers = {item.server_id: item for item in servers}
+        if client is None and self._servers and not egress_proxy:
+            raise McpGatewayError(
+                "MCP is disabled until a trusted DNS-aware egress proxy is configured"
+            )
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(12.0, connect=4.0),
             follow_redirects=False,
             trust_env=False,
+            proxy=egress_proxy,
         )
         self._owns_client = client is None
         self._lock = threading.Lock()
