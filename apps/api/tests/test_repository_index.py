@@ -193,4 +193,4 @@ def test_repository_walk_excludes_windows_reparse_directories_and_files(tmp_path
     monkeypatch.setattr(Path, "lstat", fake_lstat)
 
     assert list(index._walk()) == []
-\n
+
