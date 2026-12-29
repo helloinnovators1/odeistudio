@@ -9,12 +9,12 @@ from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     DurableWorkspaceLease,
 )
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
 
 def _terminate_after_first_workspace_mutation(project_path: str, journal_path: str, lease_path: str) -> None:
     """Child-process target: durably prepare a batch, mutate one file, then die."""
     from odei_api.services import workspace_patch_apply
-    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
     project = Path(project_path)
     journal = DurableWorkspaceJournal(journal_path)
@@ -94,19 +94,15 @@ def test_real_process_death_after_first_batch_mutation_recovers_on_restart(tmp_p
     lease = DurableWorkspaceLease(lease_path, timeout_seconds=5)
     restarted = None
     try:
-        restarted = __import__(
-            "odei_api.services.workspace_handles", fromlist=["WorkspaceHandleRegistry"]
-        ).WorkspaceHandleRegistry(journal=journal, lease=lease)
+        restarted = WorkspaceHandleRegistry(journal=journal, lease=lease)
         workspace_id = restarted.register_selected_root(project, allow_patch_apply=True)
         grant = restarted._grants[workspace_id]
         assert restarted.read_text(workspace_id, "main.py") == "before"
         assert restarted.read_text(workspace_id, "deleted.txt") == "preserve me"
         assert not (project / "created.txt").exists()
         assert journal.pending(grant.root_key) == []
-        receipts = journal.receipt(grant.root_key, next(
-            row["transaction_id"]
-            for row in _pending_receipt_ids(journal, grant.root_key)
-        ))
+        transaction_id = _latest_transaction_id(journal, grant.root_key)
+        receipts = journal.receipt(grant.root_key, transaction_id)
         assert receipts is not None
         assert receipts["state"] == "recovered"
     finally:
@@ -114,8 +110,8 @@ def test_real_process_death_after_first_batch_mutation_recovers_on_restart(tmp_p
             restarted.close()
 
 
-def _pending_receipt_ids(journal: DurableWorkspaceJournal, root_key: str) -> list[dict[str, str]]:
-    """Read the durable row identifier for the just-recovered transaction."""
+def _latest_transaction_id(journal: DurableWorkspaceJournal, root_key: str) -> str:
+    """Read the durable identifier for the just-recovered transaction."""
     import sqlite3
 
     with sqlite3.connect(journal.path) as connection:
@@ -123,4 +119,5 @@ def _pending_receipt_ids(journal: DurableWorkspaceJournal, root_key: str) -> lis
             "SELECT transaction_id FROM patch_transactions WHERE root_key=? ORDER BY created_at DESC LIMIT 1",
             (root_key,),
         ).fetchall()
-    return [{"transaction_id": row[0]} for row in rows]
+    assert rows
+    return rows[0][0]
