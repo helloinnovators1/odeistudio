@@ -735,7 +735,7 @@ def test_pending_rejects_duplicate_keys_in_persisted_manifest(tmp_path):
 @pytest.mark.parametrize("corrupted_payload,max_bytes", [
     (" " * 65, 64),
     ("[" * 1100 + "0" + "]" * 1100, 5000),
-    (b"\\xff", 64),
+    (b"\xff", 64),
 ])
 def test_pending_rejects_oversized_nested_or_non_text_payload(
     tmp_path, monkeypatch, corrupted_payload, max_bytes,
