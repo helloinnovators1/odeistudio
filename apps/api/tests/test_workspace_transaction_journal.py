@@ -229,6 +229,7 @@ def test_crash_recovery_preserves_external_edits_and_blocks_workspace_open(tmp_p
     monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", simulate_process_crash)
     with pytest.raises(KeyboardInterrupt):
         registry.apply_patch_batch(workspace_id, _batch_for_recovery(project))
+    root_key = registry._grants[workspace_id].root_key
     registry.close()
     monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", real_apply)
 
@@ -244,6 +245,21 @@ def test_crash_recovery_preserves_external_edits_and_blocks_workspace_open(tmp_p
         assert not (project / "created.txt").exists()
     finally:
         restarted_registry.close()
+
+    # Once the external edit is reconciled to the approved post-image, a
+    # subsequent startup recovery must finish the retained conflict record.
+    (project / "main.py").write_text("after", encoding="utf-8")
+    retry_registry = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = retry_registry.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert retry_registry.read_text(recovered_id, "main.py") == "before"
+        assert (project / "deleted.txt").read_text(encoding="utf-8") == "preserve me"
+        assert not (project / "created.txt").exists()
+        assert journal.pending(root_key) == []
+    finally:
+        retry_registry.close()
 
 
 def test_conflicted_transaction_keeps_recovery_payload_and_scoped_receipt(tmp_path):
