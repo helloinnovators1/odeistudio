@@ -87,6 +87,32 @@ def test_approval_is_bound_to_identity_scope_tool_and_exact_arguments(changes):
     assert events == []
 
 
+def test_approval_consumer_exception_is_redacted_and_fails_closed():
+    calls = []
+    events = []
+
+    def unavailable(_approval):
+        raise RuntimeError("database password leaked by backend")
+
+    registry, _ = _registry(
+        lambda args: calls.append(args),
+        audit=events.append,
+        consume=unavailable,
+    )
+    with pytest.raises(
+        GovernedToolError, match="approval could not be verified or consumed"
+    ) as caught:
+        registry.execute(
+            "run_diagnostics",
+            {"profile": "python"},
+            approval=_approval({"profile": "python"}),
+        )
+
+    assert "database password" not in str(caught.value)
+    assert calls == []
+    assert events == []
+
+
 def test_unknown_and_mode_unauthorized_tools_fail_closed():
     registry, _ = _registry(lambda _: "ok")
     with pytest.raises(GovernedToolError, match="not registered"):
