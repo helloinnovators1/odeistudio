@@ -339,6 +339,7 @@ test("automation dialog traps keyboard focus and restores its launcher", async (
   await page.keyboard.press("Shift+Tab");
   await expect(schedule).toBeFocused();
   await dialog.getByLabel("Automation name").fill("Accessibility regression");
+  await close.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("button", { name: "Save automation draft" })).toBeFocused();
   await page.keyboard.press("Tab");
