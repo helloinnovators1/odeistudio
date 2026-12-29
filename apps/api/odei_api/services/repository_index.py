@@ -102,6 +102,34 @@ def _excluded(relative: Path, *, is_directory: bool) -> bool:
     return name.endswith("-credentials.json")
 
 
+def _has_quantified_group(pattern: str) -> bool:
+    """Conservatively detect quantified groups that can trigger regex backtracking.
+
+    The stdlib regex engine has no per-match timeout. Rejecting a quantified
+    group avoids common exponential forms such as (a+)+ and (a|aa)+ while
+    preserving simple bounded searches such as foo.*bar and (?:ab)+.
+    """
+    escaped = False
+    in_character_class = False
+    for index, character in enumerate(pattern):
+        if escaped:
+            escaped = False
+            continue
+        if character == "\\\\":
+            escaped = True
+            continue
+        if character == "[" and not in_character_class:
+            in_character_class = True
+            continue
+        if character == "]" and in_character_class:
+            in_character_class = False
+            continue
+        if not in_character_class and character == ")" and index + 1 < len(pattern):
+            if pattern[index + 1] in "*+?{":
+                return True
+    return False
+
+
 def _contains_secret(content: str) -> bool:
     return any(pattern.search(content) for pattern in _SECRET_PATTERNS)
 
@@ -352,6 +380,10 @@ class RepositoryIndex:
             raise RepositoryIndexError("search query must contain 1 to 512 characters")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
+        if regex and _has_quantified_group(query):
+            raise RepositoryIndexError(
+                "regex patterns with quantified groups are not supported"
+            )
         try:
             pattern = re.compile(query if regex else re.escape(query), 0 if case_sensitive else re.IGNORECASE)
         except re.error as exc:
