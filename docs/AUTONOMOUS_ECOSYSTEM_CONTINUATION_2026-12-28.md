@@ -336,3 +336,10 @@ PR #525 received an additional write-ahead journal integrity fix:
 - Latest PR #525 head: `6685f21e6247cd212af581c08f459fb4715ef65a`. Fresh push API CI run `52464774530` and Security Scanning run `52464774515` exist but have not materialized jobs at the latest poll. No exact-head pass is claimed. PR remains draft/open/unmerged and GitHub reports `mergeable=false` against its stacked base.
 
 This is a journal API state-transition safeguard, not proof of complete companion recovery acceptance. Continue requiring real crash/restart, rollback, Windows/POSIX and integrated native-handle tests before enabling governed writes.
+
+
+## MAC targeted worker retry-exhaustion parity — 2026-12-29
+
+PR #529 identified a lifecycle inconsistency between the two worker claim APIs. `claim_next()` already terminalized expired running attempts when the retry ceiling was reached; targeted `claim()` only rejected the next claim, leaving the expired record stuck in `running`. The targeted path now performs the same atomic terminal transition (`failed`, lease cleared, `verified=false`, terminal timestamp and bounded reason) before returning the retry-limit conflict. A regression test covers the expired targeted attempt at `max_attempts=1`.
+
+Latest PR #529 head: `b8e53aa5a99a6e72ec3c1b3addeac05fe46a2b5c`. Push API CI `52465142098` and Security Scanning `52465142062` are pending; no jobs materialized at latest poll. No exact-head pass is claimed. No provider call or deployment was performed.
