@@ -194,6 +194,25 @@ def test_tool_registration_rejects_malformed_schema_constraints(specification):
         ))
 
 
+
+def test_integer_schema_bounds_preserve_arbitrary_precision_values():
+    bound = 10 ** 1000
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_large_integer", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "integer", "minimum": bound, "maximum": bound}},
+            "required": ["value"], "additionalProperties": False,
+        },
+        handler=lambda args: str(args["value"]), approval_required=False,
+    ))
+    assert registry.execute("inspect_large_integer", {"value": bound}) == str(bound)
+
 def test_tool_argument_digest_rejects_excessive_json_nesting():
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org", project_id="project",
