@@ -216,3 +216,85 @@ def test_recovery_restarts_after_each_later_rollback_boundary(tmp_path, crash_af
         assert payload == "[]"
     finally:
         restarted.close()
+
+
+def _crash_during_forward_batch_after_apply(
+    project_path: str, journal_path: str, lease_path: str, crash_after: int,
+) -> None:
+    """Die after a real forward filesystem mutation, before the batch receipt."""
+    from odei_api.services import workspace_patch_apply
+
+    original_apply = workspace_patch_apply.apply_single_file_patch
+    calls = 0
+
+    def apply_then_terminate(grant, item):
+        nonlocal calls
+        result = original_apply(grant, item)
+        calls += 1
+        if calls == crash_after:
+            os._exit(76)
+        return result
+
+    workspace_patch_apply.apply_single_file_patch = apply_then_terminate
+    registry = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    workspace_id = registry.register_selected_root(
+        project_path, allow_patch_apply=True
+    )
+    registry.apply_patch_batch(workspace_id, _recovery_batch(__import__("pathlib").Path(project_path)))
+    os._exit(77)
+
+
+@pytest.mark.parametrize("crash_after", [1, 2, 3])
+def test_forward_batch_process_death_recovers_every_applied_prefix(tmp_path, crash_after):
+    """A fresh process must roll back any prefix after abrupt forward-apply death."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal_path = tmp_path / "state" / "journal.sqlite3"
+    lease_path = tmp_path / "state" / "leases"
+
+    context = multiprocessing.get_context("spawn")
+    worker = context.Process(
+        target=_crash_during_forward_batch_after_apply,
+        args=(str(project), str(journal_path), str(lease_path), crash_after),
+    )
+    worker.start()
+    worker.join(30)
+    if worker.is_alive():
+        worker.terminate()
+        worker.join(10)
+        raise AssertionError("forward batch crash-injection child did not terminate")
+    assert worker.exitcode == 76
+
+    # The durable journal must exist before any mutation. The observed tree is
+    # exactly the prefix that the child completed before abrupt process death.
+    if crash_after >= 1:
+        assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    else:
+        assert (project / "main.py").read_text(encoding="utf-8") == "before"
+    if crash_after >= 2:
+        assert not (project / "deleted.txt").exists()
+    else:
+        assert (project / "deleted.txt").read_text(encoding="utf-8") == "preserve me"
+    if crash_after >= 3:
+        assert (project / "created.txt").read_text(encoding="utf-8") == "created"
+    else:
+        assert not (project / "created.txt").exists()
+
+    restarted = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+    finally:
+        restarted.close()
