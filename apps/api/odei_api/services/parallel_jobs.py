@@ -194,8 +194,8 @@ class MongoParallelJobStore:
             for row in documents:
                 activated = await self._jobs.update_one(
                     {"organization_id": organization_id, "job_id": row["job_id"], "status": "staging"},
-                    [{"$set": {"status": row["initial_status"], "available_at": "$NOW",
-                               "updated_at": "$NOW"}}, {"$unset": "initial_status"}],
+                    [{"$set": {"status": row["initial_status"], "available_at": "$$NOW",
+                               "updated_at": "$$NOW"}}, {"$unset": "initial_status"}],
                     session=session,
                 )
                 if not activated.modified_count:
@@ -216,7 +216,7 @@ class MongoParallelJobStore:
         now = datetime.now(timezone.utc)
         # Expired leases are requeued or terminally failed before a fresh claim.
         expired = await self._jobs.find({
-            "status": "leased", "$expr": {"$lte": ["$lease_expires_at", "$NOW"]},
+            "status": "leased", "$expr": {"$lte": ["$lease_expires_at", "$$NOW"]},
         }).limit(100).to_list(length=100)
         for row in expired:
             cancelled = bool(row.get("cancel_requested"))
@@ -240,10 +240,10 @@ class MongoParallelJobStore:
                 )
                 update = await self._jobs.update_one(
                     {"_id": row["_id"], "version": row["version"], "status": "leased",
-                     "$expr": {"$lte": ["$lease_expires_at", "$NOW"]}},
+                     "$expr": {"$lte": ["$lease_expires_at", "$$NOW"]}},
                     [{"$set": {"status": next_status,
                                "worker_id": None, "lease_token": None, "lease_expires_at": None,
-                               "available_at": "$NOW", "updated_at": "$NOW",
+                               "available_at": "$$NOW", "updated_at": "$$NOW",
                                "version": {"$add": ["$version", 1]}}},
                      {"$unset": "cancel_requested"}], session=session,
                 )
@@ -255,7 +255,7 @@ class MongoParallelJobStore:
                         "occurred_at": now,
                     }, session=session)
         candidates = await self._jobs.find({
-            "status": "queued", "$expr": {"$lte": ["$available_at", "$NOW"]},
+            "status": "queued", "$expr": {"$lte": ["$available_at", "$$NOW"]},
         }).sort("created_at", 1).limit(100).to_list(length=100)
         for candidate in candidates:
             dependencies = candidate.get("depends_on", [])
@@ -283,10 +283,10 @@ class MongoParallelJobStore:
             async with self._client.start_session() as session, await session.start_transaction():
                 claimed = await self._jobs.find_one_and_update(
                     {"_id": candidate["_id"], "version": candidate["version"], "status": "queued",
-                     "$expr": {"$lte": ["$available_at", "$NOW"]}},
+                     "$expr": {"$lte": ["$available_at", "$$NOW"]}},
                     [{"$set": {"status": "leased", "worker_id": worker_id, "lease_token": token,
-                               "lease_expires_at": {"$add": ["$NOW", lease_seconds * 1000]},
-                               "updated_at": "$NOW", "attempt": {"$add": ["$attempt", 1]},
+                               "lease_expires_at": {"$add": ["$$NOW", lease_seconds * 1000]},
+                               "updated_at": "$$NOW", "attempt": {"$add": ["$attempt", 1]},
                                "version": {"$add": ["$version", 1]}}}],
                     return_document=ReturnDocument.AFTER, session=session,
                 )
@@ -317,7 +317,7 @@ class MongoParallelJobStore:
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
+                "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -328,9 +328,9 @@ class MongoParallelJobStore:
             result = await self._jobs.update_one(
                 {"organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
-                 "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}},
-                [{"$set": {"lease_expires_at": {"$add": ["$NOW", lease_seconds * 1000]},
-                           "updated_at": "$NOW"}}], session=session,
+                 "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}},
+                [{"$set": {"lease_expires_at": {"$add": ["$$NOW", lease_seconds * 1000]},
+                           "updated_at": "$$NOW"}}], session=session,
             )
             if result.modified_count != 1:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -347,7 +347,7 @@ class MongoParallelJobStore:
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}, "status": "leased",
+                "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}, "status": "leased",
                 "version": expected_version,
             }, session=session)
             if current is None:
@@ -360,9 +360,9 @@ class MongoParallelJobStore:
                 {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "version": expected_version, "status": "leased",
-                 "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}},
+                 "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}},
                 [{"$set": {"checkpoint": safe, "checkpoint_sha256": digest,
-                           "updated_at": "$NOW", "version": {"$add": ["$version", 1]}}}],
+                           "updated_at": "$$NOW", "version": {"$add": ["$version", 1]}}}],
                 return_document=ReturnDocument.AFTER, session=session,
             )
             if row is None:
@@ -382,7 +382,7 @@ class MongoParallelJobStore:
         row = await self._jobs.find_one({
             "organization_id": organization_id, "project_id": project_id,
             "job_id": job_id, "worker_id": worker_id, "lease_token": lease_token,
-            "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
+            "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
         })
         if row is None:
             return None
@@ -414,7 +414,7 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "status": "leased", "version": expected_version,
-                "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
+                "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease changed before retry scheduling")
@@ -429,11 +429,11 @@ class MongoParallelJobStore:
                 {"_id": current["_id"], "organization_id": organization_id,
                  "version": expected_version, "worker_id": worker_id,
                  "lease_token": lease_token, "status": "leased",
-                 "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}},
+                 "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}},
                 [{"$set": {"status": outcome, "worker_id": None, "lease_token": None,
                            "lease_expires_at": None,
-                           "available_at": {"$add": ["$NOW", delay_seconds * 1000]},
-                           "updated_at": "$NOW", "version": {"$add": ["$version", 1]}}},
+                           "available_at": {"$add": ["$$NOW", delay_seconds * 1000]},
+                           "updated_at": "$$NOW", "version": {"$add": ["$version", 1]}}},
                  {"$unset": "cancel_requested"}],
                 return_document=ReturnDocument.AFTER, session=session,
             )
@@ -460,7 +460,7 @@ class MongoParallelJobStore:
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}, "status": "leased",
+                "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}, "status": "leased",
                 "version": expected_version,
             }, session=session)
             if current is None:
@@ -481,7 +481,7 @@ class MongoParallelJobStore:
                  "version": expected_version, "status": "leased",
                  "lease_expires_at": {"$gt": now}},
                 [{"$set": {"status": outcome, "worker_id": None, "lease_token": None,
-                           "lease_expires_at": None, "updated_at": "$NOW",
+                           "lease_expires_at": None, "updated_at": "$$NOW",
                            "version": {"$add": ["$version", 1]}}}],
                 return_document=ReturnDocument.AFTER, session=session,
             )
@@ -496,8 +496,8 @@ class MongoParallelJobStore:
                     await self._jobs.update_many(
                         {"organization_id": organization_id, "project_id": row["project_id"],
                          "group_id": row["group_id"], "status": "blocked", "depends_on": job_id},
-                        [{"$set": {"status": "queued", "available_at": "$NOW",
-                                   "updated_at": "$NOW", "version": {"$add": ["$version", 1]}}}],
+                        [{"$set": {"status": "queued", "available_at": "$$NOW",
+                                   "updated_at": "$$NOW", "version": {"$add": ["$version", 1]}}}],
                         session=session,
                     )
                 else:
@@ -522,7 +522,7 @@ class MongoParallelJobStore:
                 {"organization_id": organization_id, "project_id": project_id,
                  "group_id": group_id, "status": {"$in": ["queued", "blocked"]}},
                 [{"$set": {"status": "queued", "cancel_requested": True,
-                           "available_at": "$NOW", "updated_at": "$NOW",
+                           "available_at": "$$NOW", "updated_at": "$$NOW",
                            "version": {"$add": ["$version", 1]}}}],
                 session=session,
             )
