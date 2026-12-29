@@ -1,12 +1,20 @@
 import {defineConfig, loadEnv, type Plugin} from "vite";
 import react from "@vitejs/plugin-react";
-import { fileURLToPath } from "node:url";
+
+function resolvedModulePath(specifier: string): string {
+  const resolved = new URL(import.meta.resolve(specifier));
+  if (resolved.protocol !== "file:") {
+    throw new Error(`Expected a file URL while resolving ${specifier}`);
+  }
+  const pathname = decodeURIComponent(resolved.pathname);
+  return /^[A-Za-z]:\\//.test(pathname.slice(1)) ? pathname.slice(1) : pathname;
+}
 
 function verifyMonacoDomPurifyBuildGraph(): Plugin {
-  const monacoVendorPath = fileURLToPath(
-    import.meta.resolve("monaco-editor/base/browser/dompurify/dompurify.js"),
+  const monacoVendorPath = resolvedModulePath(
+    "monaco-editor/base/browser/dompurify/dompurify.js",
   );
-  const patchedDomPurifyPath = fileURLToPath(import.meta.resolve("dompurify"));
+  const patchedDomPurifyPath = resolvedModulePath("dompurify");
   const normalize = (value: string) => value.split("?")[0].replaceAll(String.fromCharCode(92), "/");
 
   return {
