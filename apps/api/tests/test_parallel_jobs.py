@@ -167,6 +167,31 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_checkpoint_rejects_non_finite_numbers(value):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="finite-checkpoint",
+        jobs=[{"job_id": "job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker")
+    event_count_before_checkpoint = len(events.events)
+
+    with pytest.raises(ValueError, match="non-finite"):
+        await store.checkpoint(
+            organization_id="org", job_id="job", worker_id="worker",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            checkpoint={"nested": {"score": value}},
+        )
+
+    row = next(row for row in jobs.rows.values() if row.get("job_id") == "job")
+    assert row["checkpoint"] is None
+    assert row["checkpoint_sha256"] is None
+    assert len(events.events) == event_count_before_checkpoint
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 async def test_parallel_job_payload_rejects_non_finite_numbers(value):
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
