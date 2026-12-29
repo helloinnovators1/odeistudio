@@ -168,6 +168,43 @@ def test_non_standard_json_numbers_are_rejected_before_handler_execution():
     assert calls == []
 
 
+
+@pytest.mark.parametrize("specification", [
+    {"type": "number", "minimum": float("nan")},
+    {"type": "number", "maximum": float("inf")},
+    {"type": "number", "minimum": 10, "maximum": 1},
+    {"type": "integer", "minimum": True},
+    {"type": "string", "minLength": -1},
+    {"type": "string", "minLength": 5, "maxLength": 2},
+    {"type": "array", "minItems": True},
+    {"type": "array", "minItems": 4, "maxItems": 2},
+    {"type": "integer", "enum": [1, True]},
+    {"type": "number", "enum": [float("nan")]},
+])
+def test_tool_registration_rejects_malformed_schema_constraints(specification):
+    registry, _ = _registry(lambda _: "unsafe")
+    with pytest.raises(ValueError):
+        registry.register(ToolDefinition(
+            name="validate_input", capability="workspace.read",
+            schema={
+                "type": "object", "properties": {"value": specification},
+                "required": ["value"], "additionalProperties": False,
+            },
+            handler=lambda _: "ok", approval_required=False,
+        ))
+
+
+def test_tool_argument_digest_rejects_excessive_json_nesting():
+    registry, _ = _registry(lambda _: "must not execute")
+    nested = {}
+    cursor = nested
+    for _ in range(1200):
+        child = {}
+        cursor["child"] = child
+        cursor = child
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("run_diagnostics", {"profile": nested})
+
 def test_tool_schema_description_is_exposed_to_model():
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org", project_id="project",
