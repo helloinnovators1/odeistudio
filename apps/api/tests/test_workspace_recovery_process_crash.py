@@ -5,6 +5,8 @@ import multiprocessing
 import os
 import sqlite3
 
+import pytest
+
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
@@ -13,7 +15,7 @@ from odei_api.services.workspace_transaction_journal import (
 
 
 def _crash_during_recovery_after_first_restore(
-    project_path: str, journal_path: str, lease_path: str
+    project_path: str, journal_path: str, lease_path: str, crash_after: int = 1
 ) -> None:
     """Terminate after one recovery mutation, before its receipt can be finalized."""
     from odei_api.services import workspace_patch_apply
@@ -25,7 +27,7 @@ def _crash_during_recovery_after_first_restore(
         nonlocal calls
         result = original_apply(grant, item)
         calls += 1
-        if calls == 1:
+        if calls == crash_after:
             # The first reverse-order recovery mutation is durable, but this
             # process dies before it can record progress in the transaction.
             os._exit(74)
@@ -119,6 +121,80 @@ def test_recovery_can_restart_after_real_process_death_mid_rollback(tmp_path):
 
     # A second fresh process context must safely recognize the already-restored
     # create operation and complete the remaining reverse-order recovery.
+    restarted = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+        assert journal.pending(root_key) == []
+        with sqlite3.connect(journal_path) as connection:
+            state, payload = connection.execute(
+                "SELECT state, payload_json FROM patch_transactions WHERE transaction_id=?",
+                (transaction_id,),
+            ).fetchone()
+        assert state == "recovered"
+        assert payload == "[]"
+    finally:
+        restarted.close()
+
+@pytest.mark.parametrize("crash_after", [2, 3])
+def test_recovery_restarts_after_each_later_rollback_boundary(tmp_path, crash_after):
+    """Exercise crashes after restoring the delete and update operations too."""
+    from odei_api.services.workspace_patch_apply import apply_single_file_patch
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal_path = tmp_path / "state" / "journal.sqlite3"
+    lease_path = tmp_path / "state" / "leases"
+    journal = DurableWorkspaceJournal(journal_path)
+    lease = DurableWorkspaceLease(lease_path, timeout_seconds=5)
+
+    registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    grant = registry._grants[workspace_id]
+    batch = _recovery_batch(project)
+    transaction_id = journal.prepare(
+        grant.root_key, batch, ["before", "preserve me", None]
+    )
+    for item in batch:
+        apply_single_file_patch(grant, item)
+    root_key = grant.root_key
+    registry.close()
+
+    context = multiprocessing.get_context("spawn")
+    worker = context.Process(
+        target=_crash_during_recovery_after_first_restore,
+        args=(str(project), str(journal_path), str(lease_path), crash_after),
+    )
+    worker.start()
+    worker.join(30)
+    if worker.is_alive():
+        worker.terminate()
+        worker.join(10)
+        raise AssertionError("recovery crash-injection child did not terminate")
+    assert worker.exitcode == 74
+
+    # Reverse recovery order is create, delete, then update. The filesystem
+    # must reflect exactly the durable mutations completed before process death.
+    assert not (project / "created.txt").exists()
+    if crash_after >= 2:
+        assert (project / "deleted.txt").read_text(encoding="utf-8") == "preserve me"
+    else:
+        assert not (project / "deleted.txt").exists()
+    if crash_after >= 3:
+        assert (project / "main.py").read_text(encoding="utf-8") == "before"
+    else:
+        assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+
     restarted = WorkspaceHandleRegistry(
         journal=DurableWorkspaceJournal(journal_path),
         lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
