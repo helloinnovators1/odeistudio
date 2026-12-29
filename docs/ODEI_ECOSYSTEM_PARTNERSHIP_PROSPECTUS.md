@@ -188,6 +188,8 @@ Support can strengthen the capabilities required to build, validate and responsi
 
 There is no universal allocation percentage in this prospectus. Each sponsored or restricted contribution should have an agreed budget, eligible-use definition, owner, reporting method and treatment of material variance. Restricted contributions will not be intentionally redirected outside their written purpose.
 
+For in-kind contributions such as cloud credits, devices, software, datasets or technical access, the written record should also identify ownership, permitted use, valuation basis (if any), access scope and expiry, security responsibilities, and return or disposal obligations. Partner support does not confer access to production systems, customer data, credentials or agent execution authority. Provision any required access through approved, least-privilege processes rather than public channels or informal credential sharing.
+
 ## 7. Commercial value and ROI: clear distinctions
 
 ODEI will distinguish support that creates no financial entitlement from agreements that expressly establish one.
