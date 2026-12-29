@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import hashlib
+import multiprocessing
+import os
+import sqlite3
+
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+from odei_api.services.workspace_transaction_journal import (
+    DurableWorkspaceJournal,
+    DurableWorkspaceLease,
+)
+
+
+def _crash_during_recovery_after_first_restore(
+    project_path: str, journal_path: str, lease_path: str
+) -> None:
+    """Terminate after one recovery mutation, before its receipt can be finalized."""
+    from odei_api.services import workspace_patch_apply
+
+    original_apply = workspace_patch_apply.apply_single_file_patch
+    calls = 0
+
+    def apply_then_terminate(grant, item):
+        nonlocal calls
+        result = original_apply(grant, item)
+        calls += 1
+        if calls == 1:
+            # The first reverse-order recovery mutation is durable, but this
+            # process dies before it can record progress in the transaction.
+            os._exit(74)
+        return result
+
+    workspace_patch_apply.apply_single_file_patch = apply_then_terminate
+    registry = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    registry.register_selected_root(project_path, allow_patch_apply=True)
+    os._exit(75)
+
+
+def _recovery_batch(project):
+    before = (project / "main.py").read_text(encoding="utf-8")
+    deleted = (project / "deleted.txt").read_text(encoding="utf-8")
+    return [
+        {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(before.encode()).hexdigest(),
+            "result_sha256": hashlib.sha256(b"after").hexdigest(),
+            "content": "after",
+        },
+        {
+            "path": "deleted.txt",
+            "operation": "delete",
+            "base_sha256": hashlib.sha256(deleted.encode()).hexdigest(),
+            "result_sha256": None,
+            "content": None,
+        },
+        {
+            "path": "created.txt",
+            "operation": "create",
+            "base_sha256": None,
+            "result_sha256": hashlib.sha256(b"created").hexdigest(),
+            "content": "created",
+        },
+    ]
+
+
+def test_recovery_can_restart_after_real_process_death_mid_rollback(tmp_path):
+    from odei_api.services.workspace_patch_apply import apply_single_file_patch
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal_path = tmp_path / "state" / "journal.sqlite3"
+    lease_path = tmp_path / "state" / "leases"
+    journal = DurableWorkspaceJournal(journal_path)
+    lease = DurableWorkspaceLease(lease_path, timeout_seconds=5)
+
+    # Create a legitimate pending write-ahead transaction with all three
+    # approved post-images present, as if the original batch process died
+    # after its last file mutation but before committing the receipt.
+    registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    grant = registry._grants[workspace_id]
+    batch = _recovery_batch(project)
+    transaction_id = journal.prepare(
+        grant.root_key,
+        batch,
+        ["before", "preserve me", None],
+    )
+    for item in batch:
+        apply_single_file_patch(grant, item)
+    root_key = grant.root_key
+    registry.close()
+
+    context = multiprocessing.get_context("spawn")
+    worker = context.Process(
+        target=_crash_during_recovery_after_first_restore,
+        args=(str(project), str(journal_path), str(lease_path)),
+    )
+    worker.start()
+    worker.join(30)
+    if worker.is_alive():
+        worker.terminate()
+        worker.join(10)
+        raise AssertionError("recovery crash-injection child did not terminate")
+    assert worker.exitcode == 74
+
+    # Recovery removed the created file, then died before restoring the
+    # deleted file and original update. The durable transaction remains pending.
+    assert not (project / "created.txt").exists()
+    assert not (project / "deleted.txt").exists()
+    assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+
+    # A second fresh process context must safely recognize the already-restored
+    # create operation and complete the remaining reverse-order recovery.
+    restarted = WorkspaceHandleRegistry(
+        journal=DurableWorkspaceJournal(journal_path),
+        lease=DurableWorkspaceLease(lease_path, timeout_seconds=5),
+    )
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+        assert journal.pending(root_key) == []
+        with sqlite3.connect(journal_path) as connection:
+            state, payload = connection.execute(
+                "SELECT state, payload_json FROM patch_transactions WHERE transaction_id=?",
+                (transaction_id,),
+            ).fetchone()
+        assert state == "recovered"
+        assert payload == "[]"
+    finally:
+        restarted.close()
