@@ -317,11 +317,24 @@ class DurableWorkspaceJournal:
                 payload = json.loads(row["payload_json"])
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
-                for entry in payload:
-                    if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
-                        raise ValueError("invalid entry")
-                results.append({"transaction_id": row["transaction_id"], "files": payload})
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                if any(
+                    not isinstance(entry, dict) or set(entry) != {"patch", "before"}
+                    for entry in payload
+                ):
+                    raise ValueError("invalid entry")
+                # A journal file may be damaged or modified outside this process.
+                # Revalidate every persisted patch and before-image as one manifest
+                # before recovery code is allowed to inspect or mutate the workspace.
+                validated_json = self._validate_payload(
+                    [entry["patch"] for entry in payload],
+                    [entry["before"] for entry in payload],
+                )
+                validated_payload = json.loads(validated_json)
+                results.append({
+                    "transaction_id": row["transaction_id"],
+                    "files": validated_payload,
+                })
+            except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
 
