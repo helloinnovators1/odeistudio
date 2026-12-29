@@ -28,6 +28,7 @@ export default function ODEIStudioHome({
   const [dictating, setDictating] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const [activeSection, setActiveSection] = useState("New Chat");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -284,9 +285,9 @@ export default function ODEIStudioHome({
       </header>
 
       {helpOpen && <div className="studio-help-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section className="studio-help-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-help-title"><div className="studio-help-heading"><strong id="studio-help-title">KEYBOARD SHORTCUTS</strong><button type="button" aria-label="Close keyboard shortcuts" onClick={() => setHelpOpen(false)}>×</button></div><p><kbd>Ctrl / ⌘ + N</kbd> New Chat</p><p><kbd>Ctrl / ⌘ + O</kbd> Open Workspace</p><p><kbd>Ctrl / ⌘ + A</kbd> Select prompt text</p><p><kbd>Ctrl / ⌘ + I</kbd> Toggle NEXUS in the IDE workspace</p><button type="button" onClick={() => setHelpOpen(false)}>Done</button></section></div>}
-      {minimized ? <div className="studio-minimized-view"><span className="studio-home-mark">O</span><strong>ODEI Studio is minimized</strong><button type="button" onClick={() => setMinimized(false)}>Restore ODEI Studio</button></div> : <div className="studio-home-layout">
-        <aside className="studio-home-sidebar">
-          <div className="studio-sidebar-shortcuts"><button type="button" aria-label="Toggle sidebar" onClick={() => setVoiceMessage("Sidebar is visible.")}>◧</button><button type="button" aria-label="Search" onClick={() => setContextOpen(true)}>⌕</button><span /><button type="button" aria-label="Back" onClick={() => setActiveSection("New Chat")}>‹</button><button type="button" aria-label="Forward" onClick={() => setActiveSection("New Chat")}>›</button></div><div className="studio-home-nav" aria-label="Primary navigation">
+      {minimized ? <div className="studio-minimized-view"><span className="studio-home-mark">O</span><strong>ODEI Studio is minimized</strong><button type="button" onClick={() => setMinimized(false)}>Restore ODEI Studio</button></div> : <div className={sidebarCollapsed ? "studio-home-layout sidebar-collapsed" : "studio-home-layout"}>
+        <aside className="studio-home-sidebar" id="studio-home-sidebar">
+          <div className="studio-sidebar-shortcuts"><button type="button" aria-label="Toggle sidebar" aria-controls="studio-home-sidebar" aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>◧</button><button type="button" aria-label="Search" onClick={() => setContextOpen(true)}>⌕</button><span /><button type="button" aria-label="Back" onClick={() => setActiveSection("New Chat")}>‹</button><button type="button" aria-label="Forward" onClick={() => setActiveSection("New Chat")}>›</button></div><div className="studio-home-nav" aria-label="Primary navigation">
             <button className={activeSection === "New Chat" ? "studio-nav-item active" : "studio-nav-item"} onClick={() => { setActiveSection("New Chat"); onStartChat(""); }}>
               <span>✧</span>New Chat
             </button>
