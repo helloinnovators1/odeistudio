@@ -570,3 +570,8 @@ No branch protection, production deployment, production database, NEXUS write ca
 ### PR #554 parent finance branch exact-head validation — 2026-12-29
 - Exact head `a7764fe6e42c94db1c21a79f80fc1295e781ed2e`: API CI `52522415211` passed all 8 jobs; Security Scanning `52522415141` passed all 5 jobs, including Web dependency audit, CodeQL and secret scanning. The branch's copied package manifest/lock content matches PR #328's patched DOMPurify base.
 - PR #555 child head `30e718ccc5a15c6ef7b0d653aa65950902faf899` now carries the same patched manifest and lock (`dompurify@3.5.2`). Its PR API CI `52522795598` has all 8 jobs created and is in progress. Security Scanning PR run `52522795665` and push API/Security runs `52522790369`/`52522790255` were pending with zero jobs at the latest poll; do not count empty job arrays as passes. Fresh PR-event Security job creation and completion remain required.
+
+### PR #555 inherited sanitizer source correction — 2026-12-29
+- The child PR API CI Web job on head `30e718ccc5a15c6ef7b0d653aa65950902faf899` failed at `npm ci` because the copied `package.json` invoked `scripts/patch-monaco-dompurify.mjs`, but the child branch did not yet contain the script. This was a stacked-branch source-inheritance gap, not an npm audit finding.
+- Added the exact sanitizer patch implementation and its Node test from PR #328's remediation branch to the child branch: `77695a10478f87b2d8923b42e3e7b5e34fd4127e` and `96ed2ba80913518686fe7380ded9fe06a1ab15cb`.
+- New child-head PR API CI `52523019321` and Security Scanning `52523019137` were pending at the latest poll. The new head is the acceptance target; no pass claimed.
