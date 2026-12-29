@@ -363,7 +363,6 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
 
 def test_agent_runtime_never_dispatches_approval_required_tool_without_owner_approval(tmp_path):
     from odei_api.services.governed_tool_registry import (
-        GovernedToolError,
         GovernedToolRegistry,
         ToolDefinition,
     )
@@ -397,18 +396,83 @@ def test_agent_runtime_never_dispatches_approval_required_tool_without_owner_app
                 call_id="unapproved_execution_1",
             )
         ]),
+        _response(
+            [SimpleNamespace(type="message")],
+            "This diagnostic action needs explicit owner approval before it can run.",
+        ),
     ])
 
-    with pytest.raises(GovernedToolError, match="approval"):
+    result = run_nexus_agent(
+        client,
+        model="test-model",
+        task="Run the Python diagnostics",
+        workspace_tools=None,
+        cloud_model_consent=True,
+        governed_registry=governed,
+    )
+
+    assert "explicit owner approval" in result.answer
+    assert len(client.responses.calls) == 2
+    tool_outputs = [
+        item for item in client.responses.calls[1]["input"]
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    ]
+    assert len(tool_outputs) == 1
+    assert "explicit user approval is required" in tool_outputs[0]["output"]
+    assert handler_calls == []
+    assert audit_events == []
+
+def test_agent_propagates_governed_audit_failure_without_model_retry(tmp_path):
+    from odei_api.services.agent_runtime import AgentAuditError
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    handler_calls = []
+
+    def broken_audit_sink(_event):
+        raise OSError("audit store unavailable")
+
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=broken_audit_sink,
+    )
+    governed.register(ToolDefinition(
+        name="read_attached_excerpt",
+        capability="workspace.read",
+        schema=next(
+            item["parameters"] for item in tools.schemas()
+            if item["name"] == "read_attached_excerpt"
+        ),
+        handler=lambda arguments: handler_calls.append(arguments) or "content",
+        description="Read an attached file excerpt.",
+        approval_required=False,
+    ))
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="read_attached_excerpt",
+                arguments='{"path":"src/main.py"}',
+                call_id="audit_failure_1",
+            )
+        ]),
+    ])
+
+    with pytest.raises(AgentAuditError, match="audit delivery failed"):
         run_nexus_agent(
             client,
             model="test-model",
-            task="Run the Python diagnostics",
-            workspace_tools=None,
+            task="Inspect the attached file",
+            workspace_tools=tools,
             cloud_model_consent=True,
             governed_registry=governed,
         )
 
     assert len(client.responses.calls) == 1
     assert handler_calls == []
-    assert audit_events == []
+
