@@ -20,6 +20,17 @@ from odei_api.services.project_lifecycle import (
 logger = logging.getLogger(__name__)
 
 
+def _is_finite_numeric_component(value: Any) -> bool:
+    """Accept finite floats and arbitrary-precision integers, but never booleans."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        # Integers are finite by definition; math.isfinite() first coerces them
+        # to float and raises OverflowError for sufficiently large JSON integers.
+        return True
+    return isinstance(value, float) and math.isfinite(value)
+
+
 class RepositoryIndexStoreError(RuntimeError):
     """Persistent repository index storage is unavailable or inconsistent."""
 
@@ -369,11 +380,7 @@ class MongoRepositoryIndexStore:
             or len(query_embedding) > 8192
         ):
             raise ValueError("semantic search parameters are invalid")
-        if any(
-            isinstance(value, bool) or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-            for value in query_embedding
-        ):
+        if any(not _is_finite_numeric_component(value) for value in query_embedding):
             raise ValueError("query embedding is invalid")
 
         # Scale before computing norms so finite, large-magnitude values cannot
@@ -393,11 +400,7 @@ class MongoRepositoryIndexStore:
             vector = chunk.get("embedding")
             if (
                 not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(
-                    isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    for value in vector
-                )
+                or any(not _is_finite_numeric_component(value) for value in vector)
             ):
                 continue
             vector_scale = max(abs(value) for value in vector)
