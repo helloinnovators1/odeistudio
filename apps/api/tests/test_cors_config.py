@@ -62,6 +62,12 @@ def test_mcp_egress_proxy_accepts_explicit_http_proxy_origin():
     "http://user:pass@proxy.internal:3128",
     "http://proxy.internal:3128/path",
     "http://proxy.internal:3128?token=secret",
+    "http://proxy.internal:3128#fragment",
+    "http://proxy.internal:0",
+    "http://proxy.internal:65536",
+    "http://proxy.internal:not-a-port",
+    "http://:3128",
+    "http://[not-ipv6]:3128",
     "not-a-proxy",
 ])
 def test_mcp_egress_proxy_rejects_ambiguous_or_credential_bearing_urls(proxy):
