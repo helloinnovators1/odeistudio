@@ -395,3 +395,12 @@ These results are exact-head CI evidence only. They do not constitute independen
 - Advanced PR #555 to `fce50f0d011f05a224873d43f982a764d8d26df8` with an additional partner-safety clarification: in-kind contributions must record ownership, permitted use, valuation basis, access scope/expiry, security responsibilities and return/disposal obligations; partner support does not grant production/customer-data/credential/agent-execution access.
 - PR #555 remains stacked on #554. The current PR fetch reports mergeable=true after GitHub recalculation; the base branch's latest strategy/specification head is `ac9cf076191e60c92f91a11577867a7ff16acb34`.
 - No workflow run was returned for the new #555 head at the latest query. Do not carry forward the old stale-merge-context failure as a current-head result, and do not claim the new head is CI-verified. Fresh workflow evidence is still required.
+
+
+## Companion workspace lease contention follow-up — 2026-12-29
+
+- PR [#556](https://github.com/helloinnovators1/odeistudio/pull/556) adds platform-neutral regression tests for the durable SQLite-backed workspace lease: independent root isolation, same-root contention across separate lease objects, release/reacquisition, and malformed root-key rejection before lock-file creation.
+- Latest branch head: `2ae6e65e546ccd07dd3c7ccb536ee0d3e84567dc`; PR #556 remains draft/open and stacked on PR #525.
+- Initial push run `52495073903` failed Ruff `SIM117` in the first test draft before test execution. The nested context managers were corrected in `d4e4f855f633208013a13e7534546cc96f6d0bdc`; follow-up test coverage was added in the current head.
+- Exact-head workflow query for `2ae6e65e546ccd07dd3c7ccb536ee0d3e84567dc` returned no push or pull-request runs. No validation pass is claimed. Do not infer success from the earlier run or from the corrected source alone.
+- This test-only follow-up does not establish process-death recovery, full multi-process Windows/POSIX acceptance, atomic multi-file rollback, or project-deletion fencing. Keep issue #87 open and write/delete capabilities gated until its complete acceptance matrix passes.
