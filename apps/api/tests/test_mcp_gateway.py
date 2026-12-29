@@ -359,8 +359,8 @@ def test_mcp_gateway_allows_injected_test_transport_without_production_proxy():
 
 
 def test_mcp_gateway_serializes_concurrent_first_use_initialization():
-    from concurrent.futures import ThreadPoolExecutor
     import threading
+    from concurrent.futures import ThreadPoolExecutor
 
     counts = {"initialize": 0, "notification": 0}
     lock = threading.Lock()
