@@ -251,6 +251,11 @@ class DurableWorkspaceJournal:
             path_key = item["path"].casefold()
             if path_key in seen_paths:
                 raise ValueError("Journal transaction contains duplicate paths")
+            if any(
+                path_key.startswith(existing + "/") or existing.startswith(path_key + "/")
+                for existing in seen_paths
+            ):
+                raise ValueError("Journal transaction contains file/parent path conflicts")
             seen_paths.add(path_key)
 
             operation = item["operation"]
