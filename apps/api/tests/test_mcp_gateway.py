@@ -253,11 +253,11 @@ def test_mcp_numeric_schema_handles_arbitrary_precision_integer_values():
     narrowed = _strict_tool_schema({
         "type": "object",
         "properties": {
-            "amount": {"type": "number", "minimum": huge_integer, "enum": [huge_integer]},
+            "amount": {"type": "number", "maximum": huge_integer, "enum": [huge_integer]},
         },
         "required": ["amount"],
     })
-    assert narrowed["properties"]["amount"]["minimum"] == 1_000_000
+    assert narrowed["properties"]["amount"]["maximum"] == 1_000_000
 
 
 def test_mcp_number_argument_rejects_arbitrary_precision_integer_without_overflow():
