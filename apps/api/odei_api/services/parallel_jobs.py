@@ -537,11 +537,10 @@ class MongoParallelJobStore:
     ) -> bool:
         # A worker whose lease has expired must stop, even if another worker
         # has not yet reclaimed the job and replaced its lease token.
-        now = datetime.now(timezone.utc)
         row = await self._jobs.find_one({
             "organization_id": organization_id, "job_id": job_id,
             "worker_id": worker_id, "lease_token": lease_token,
-            "status": "leased", "lease_expires_at": {"$gt": now},
+            "status": "leased", "$expr": {"$gt": ["$lease_expires_at", "$NOW"]},
         })
         if row is None:
             raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
