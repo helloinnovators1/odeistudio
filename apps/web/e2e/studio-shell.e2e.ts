@@ -312,3 +312,27 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+
+test("desktop home sidebar collapses to an icon rail and restores its contents", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const layout = page.locator(".studio-home-layout");
+  const sidebar = page.locator("#studio-home-sidebar");
+  const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+
+  await expect(sidebar.locator(".studio-sidebar-section").first()).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+
+  await expect(layout).toHaveClass(/sidebar-collapsed/);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toHaveAttribute("title", "Expand sidebar");
+  await expect(sidebar.locator(".studio-sidebar-section").first()).toBeHidden();
+  await expect(sidebar.getByRole("button", { name: "New Chat" })).toBeVisible();
+
+  await toggle.click();
+  await expect(layout).not.toHaveClass(/sidebar-collapsed/);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar.locator(".studio-sidebar-section").first()).toBeVisible();
+});
