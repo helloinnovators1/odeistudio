@@ -1,6 +1,6 @@
 import pytest
 
-from odei_api.config import parse_cors_origins
+from odei_api.config import Settings, parse_cors_origins
 
 
 def test_parse_cors_origins_accepts_explicit_https_and_loopback_http():
@@ -34,3 +34,45 @@ def test_parse_cors_origins_deduplicates_and_ignores_empty_entries():
 def test_parse_cors_origins_rejects_unsafe_or_malformed_origins(value):
     with pytest.raises(ValueError):
         parse_cors_origins(value)
+
+
+
+_MCP_SERVERS = '[{"id":"docs","endpoint":"https://mcp.example.test/mcp","allowed_tools":["search"]}]'
+
+
+def test_mcp_servers_require_explicit_egress_proxy():
+    with pytest.raises(ValueError, match="NEXUS_MCP_EGRESS_PROXY_URL is required"):
+        Settings(
+            _env_file=None,
+            nexus_mcp_servers_json=_MCP_SERVERS,
+        )
+
+
+def test_mcp_egress_proxy_accepts_explicit_http_proxy_origin():
+    settings = Settings(
+        _env_file=None,
+        nexus_mcp_servers_json=_MCP_SERVERS,
+        nexus_mcp_egress_proxy_url="http://mcp-egress.internal:3128",
+    )
+    assert settings.nexus_mcp_egress_proxy_url == "http://mcp-egress.internal:3128"
+
+
+@pytest.mark.parametrize("proxy", [
+    "ftp://proxy.internal:3128",
+    "http://user:pass@proxy.internal:3128",
+    "http://proxy.internal:3128/path",
+    "http://proxy.internal:3128?token=secret",
+    "not-a-proxy",
+])
+def test_mcp_egress_proxy_rejects_ambiguous_or_credential_bearing_urls(proxy):
+    with pytest.raises(ValueError):
+        Settings(
+            _env_file=None,
+            nexus_mcp_servers_json=_MCP_SERVERS,
+            nexus_mcp_egress_proxy_url=proxy,
+        )
+
+
+def test_mcp_egress_proxy_is_optional_when_mcp_is_not_configured():
+    settings = Settings(_env_file=None)
+    assert settings.nexus_mcp_egress_proxy_url == ""
