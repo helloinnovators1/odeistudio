@@ -324,3 +324,15 @@ Use the following states consistently: **planned**, **in progress**, **implement
 - Both code changes remain on their existing PR branches and unmerged.
 - No production services, databases, credentials, payment providers or deployment traffic were changed.
 - Keep the existing gates: exact-head checks, review, integration, and production acceptance are separate states.
+
+
+## Companion journal state-transition hardening — 2026-12-29
+
+PR #525 received an additional write-ahead journal integrity fix:
+
+- `DurableWorkspaceJournal.finish()` now validates transaction ID type and length before database access.
+- The SQL state transition now permits only `pending` → (`committed` | `recovered` | `conflict`). Existing terminal records are immutable through this API; a conflict receipt cannot be rewritten as a success receipt by calling `finish()` again.
+- Parameterized tests cover all terminal states and invalid/oversized transaction IDs.
+- Latest PR #525 head: `6685f21e6247cd212af581c08f459fb4715ef65a`. Fresh push API CI run `52464774530` and Security Scanning run `52464774515` exist but have not materialized jobs at the latest poll. No exact-head pass is claimed. PR remains draft/open/unmerged and GitHub reports `mergeable=false` against its stacked base.
+
+This is a journal API state-transition safeguard, not proof of complete companion recovery acceptance. Continue requiring real crash/restart, rollback, Windows/POSIX and integrated native-handle tests before enabling governed writes.
