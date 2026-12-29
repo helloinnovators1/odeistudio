@@ -84,3 +84,30 @@ export function writeEditorFontSize(
     // Keep the selected value active in memory if browser storage is unavailable.
   }
 }
+
+
+export const EDITOR_WORD_WRAP_STORAGE_KEY = "odei.ide.editorWordWrap";
+export const DEFAULT_EDITOR_WORD_WRAP = true;
+
+export function normalizeEditorWordWrap(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+export function readEditorWordWrap(storage?: Pick<Storage, "getItem">): boolean {
+  try {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    const stored = target?.getItem(EDITOR_WORD_WRAP_STORAGE_KEY);
+    return stored === null || stored === undefined ? DEFAULT_EDITOR_WORD_WRAP : normalizeEditorWordWrap(stored);
+  } catch {
+    return DEFAULT_EDITOR_WORD_WRAP;
+  }
+}
+
+export function writeEditorWordWrap(enabled: boolean, storage?: Pick<Storage, "setItem">): void {
+  try {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    target?.setItem(EDITOR_WORD_WRAP_STORAGE_KEY, String(normalizeEditorWordWrap(enabled)));
+  } catch {
+    // Keep the selected value active in memory if browser storage is unavailable.
+  }
+}

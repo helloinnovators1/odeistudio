@@ -23,8 +23,10 @@ import {
   languageForPath,
   readChatPanelSide,
   readEditorFontSize,
+  readEditorWordWrap,
   writeChatPanelSide,
   writeEditorFontSize,
+  writeEditorWordWrap,
   type EditorFontSize,
   type ChatPanelSide,
 } from "./ide-preferences";
@@ -84,6 +86,7 @@ export default function App() {
   });
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
   const [editorFontSize, setEditorFontSize] = useState<EditorFontSize>(() => readEditorFontSize());
+  const [editorWordWrap, setEditorWordWrap] = useState<boolean>(() => readEditorWordWrap());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
@@ -653,6 +656,11 @@ export default function App() {
     writeEditorFontSize(size);
   }
 
+  function updateEditorWordWrap(enabled: boolean) {
+    setEditorWordWrap(enabled);
+    writeEditorWordWrap(enabled);
+  }
+
   function updateChatSide(side: ChatPanelSide) {
     setChatSide(side);
     writeChatPanelSide(side);
@@ -826,7 +834,7 @@ export default function App() {
                 minimap: { enabled: false },
                 fontSize: editorFontSize,
                 lineHeight: 21,
-                wordWrap: "on",
+                wordWrap: editorWordWrap ? "on" : "off",
                 scrollBeyondLastLine: false,
                 automaticLayout: true,
                 renderLineHighlight: "line",
@@ -912,6 +920,10 @@ export default function App() {
             </select>
           </fieldset>
           <p className="settings-note">Editor font size is applied immediately and persisted in this browser.</p>
+          <fieldset className="side-options"><legend>Editor layout</legend>
+            <label><input type="checkbox" checked={editorWordWrap} onChange={(event) => updateEditorWordWrap(event.target.checked)} /> Wrap long lines</label>
+          </fieldset>
+          <p className="settings-note">Word wrapping is applied immediately and persisted in this browser. Default: On.</p>
           <hr />
           {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
