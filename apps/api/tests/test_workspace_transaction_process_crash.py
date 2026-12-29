@@ -5,11 +5,11 @@ import multiprocessing
 import os
 from pathlib import Path
 
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     DurableWorkspaceLease,
 )
-from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
 
 def _terminate_after_first_workspace_mutation(project_path: str, journal_path: str, lease_path: str) -> None:
