@@ -67,7 +67,7 @@ def _job_payload(value: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError("job payload object exceeds the field limit")
             for key, nested in item.items():
                 if not isinstance(key, str):
-                    raise ValueError("job payload object keys must be strings")
+                    raise TypeError("job payload object keys must be strings")
                 validate(nested, depth=depth + 1)
         elif isinstance(item, list):
             if len(item) > 2048:
