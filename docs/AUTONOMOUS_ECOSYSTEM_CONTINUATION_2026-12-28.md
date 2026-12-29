@@ -686,3 +686,11 @@ A Vercel integration comment on PR #561 reported the API preview deployment was 
 ### Release and safety posture
 
 Production remains **NO-GO**. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, spending, live financial operation, destructive deletion or write-capable NEXUS enablement was performed. This update is a continuation register, not a completion certificate.
+
+
+### IDE settings exact-head validation refresh — 2026-12-29
+
+- **PR #552** — head `4e900fa2d5af3bc2818cb2ce01c741835dee9713`: API CI `52413825979` passed 8/8; Security Scanning `52413825952` passed 5/5, including CodeQL, all dependency audits and secret scanning. Validates the bounded persistent editor font-size preference only.
+- **PR #553** — head `c1b6e9e1a309e029094b9e26c063348a8ac59b26`: API CI `52414406253` passed 8/8; Security Scanning `52414406310` passed 5/5. Validates the bounded persistent editor word-wrap preference only.
+- Both remain Draft/open/unmerged. These settings increments do not complete account-wide settings, model registry, permission/approval controls, MCP/skills, queueing, voice, cloud sync or issue #64's authenticated browser/accessibility acceptance.
+- This continuation-register update itself created exact-head API CI `52535849115` and Security Scanning `52535849028`; at the latest poll their jobs were queued/in progress, so no pass is claimed for the documentation commit.
