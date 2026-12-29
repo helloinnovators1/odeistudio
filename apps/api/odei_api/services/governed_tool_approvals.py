@@ -373,6 +373,7 @@ class MongoGovernedToolApprovalStore:
             if (
                 not isinstance(item, dict)
                 or not isinstance(item.get("_id"), str)
+                or not _APPROVAL_ID.fullmatch(item["_id"])
                 or not isinstance(item.get("organization_id"), str)
                 or not _IDENTIFIER.fullmatch(item["organization_id"])
                 or not isinstance(item.get("project_id"), str)
