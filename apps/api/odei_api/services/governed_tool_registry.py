@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -224,7 +225,21 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            expiry = approval.expires_at
+            approval_id = approval.approval_id
+            approval_digest = approval.arguments_sha256
+            if (
+                actual != expected
+                or isinstance(expiry, bool)
+                or not isinstance(expiry, (int, float))
+                or not math.isfinite(expiry)
+                or expiry <= time.time()
+                or not isinstance(approval_id, str)
+                or not approval_id.strip()
+                or len(approval_id) > 256
+                or not isinstance(approval_digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", approval_digest) is None
+            ):
                 raise GovernedToolError("approval does not match this action or has expired")
             with self._lock:
                 if approval.approval_id in self._consumed:
