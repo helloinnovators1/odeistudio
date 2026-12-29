@@ -67,12 +67,11 @@ class Collection:
             return self.server_now
         if isinstance(expression, str) and expression.startswith("$"):
             return row.get(expression[1:])
-        if isinstance(expression, dict):
-            if "$add" in expression:
-                values = [self._value(value, row) for value in expression["$add"]]
-                if isinstance(values[0], datetime):
-                    return values[0] + timedelta(milliseconds=values[1])
-                return sum(values)
+        if isinstance(expression, dict) and "$add" in expression:
+            values = [self._value(value, row) for value in expression["$add"]]
+            if isinstance(values[0], datetime):
+                return values[0] + timedelta(milliseconds=values[1])
+            return sum(values)
         return expression
 
     def _matches_expression(self, expression, row):
