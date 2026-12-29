@@ -516,3 +516,8 @@ No branch protection, production deployment, production database, NEXUS write ca
 - Corrected the import block on the PR branch, preserving stdlib `re` for secret scanning and using the separately imported `regex` package only for bounded search. Correction commit: `6d47fe92403e74dfdccdc89f89fcb46d7115970a`.
 - Push API CI run `52521157420` was queued at the latest query. No PR-event run had materialized and no corrected-head pass is claimed. Re-query and inspect all jobs on this exact corrected head before acceptance.
 - PR #559 remains draft/open/unmerged. Repository intelligence remains partial: multi-language parsing, references/dependency graph, semantic provider/index integration, stale-provenance handling, tenant isolation and retrieval-quality/browser acceptance remain open.
+
+### PR #559 follow-up lint correction — 2026-12-29
+- The first correction commit `6d47fe92403e74dfdccdc89f89fcb46d7115970a` restored stdlib `re`, resolving the undefined-name/import failure, but the exact-head push API CI `52521157420` then reported Ruff import-order (I001) on the third-party `regex` import. Linux Python 3.10/3.12 lint failed; MongoDB, Windows and browser jobs were still running at the poll. Do not count that run as passing.
+- Moved `import regex as bounded_regex` below the standard-library import block in follow-up commit `e9360e1a53806fbb8e6e14eecbdfd001ffdf26ed`. This preserves stdlib `re` for secret scanning and follows Ruff's required import grouping.
+- Workflow runs for `e9360e1a53806fbb8e6e14eecbdfd001ffdf26ed` had not materialized at the latest query. Re-query push and PR events; no validation pass is claimed.
