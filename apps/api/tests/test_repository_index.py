@@ -99,6 +99,26 @@ def test_search_validates_limits_and_invalid_regex(tmp_path):
         index.search("hello", limit=101)
 
 
+def test_regex_search_rejects_quantified_groups_but_allows_simple_patterns(tmp_path):
+    (tmp_path / "a.txt").write_text(
+        "prefix ababab suffix\\n" + "a" * 256 + "!",
+        encoding="utf-8",
+    )
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError, match="quantified groups"):
+        index.search("(a+)+$", regex=True)
+    with pytest.raises(RepositoryIndexError, match="quantified groups"):
+        index.search("(a|aa)+$", regex=True)
+
+    hits = index.search("ab.*suffix", regex=True)
+    assert len(hits) == 1
+    assert hits[0].line == 1
+
+
+
+
 def test_clear_drops_content_and_advances_revision(tmp_path):
     (tmp_path / "a.txt").write_text("classified source", encoding="utf-8")
     index = RepositoryIndex(tmp_path)
