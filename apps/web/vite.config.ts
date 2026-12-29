@@ -53,16 +53,23 @@ function verifyMonacoDomPurifyBuildGraph(): Plugin {
             .filter(([, module]) => module.renderedLength > 0)
             .map(([id]) => normalize(id)),
         );
-      const vendorRendered = renderedModuleIds.includes(normalize(vendorId));
+      // Rollup may inline a pure re-export wrapper and report renderedLength=0
+      // for that wrapper even though its patched dependency is emitted. Verify
+      // graph reachability from a rendered Monaco consumer instead of requiring
+      // the wrapper to survive as a standalone chunk module.
       const patchedRendered = renderedModuleIds.includes(normalize(patchedImportId));
-      if (!vendorRendered || !patchedRendered) {
+      const renderedMonacoConsumer = (vendorInfo?.importers ?? []).some((id) =>
+        renderedModuleIds.includes(normalize(id)),
+      );
+      if (!patchedRendered || !renderedMonacoConsumer) {
         const renderedSanitizerModules = renderedModuleIds.filter((id) => /monaco|dompurify/i.test(id));
         throw new Error(
           [
-            "Patched Monaco DOMPurify modules are not both present in emitted production chunks.",
-            `vendorRendered=${vendorRendered}; patchedRendered=${patchedRendered}`,
+            "Patched Monaco DOMPurify dependency is not reachable from rendered production code.",
+            `patchedRendered=${patchedRendered}; renderedMonacoConsumer=${renderedMonacoConsumer}`,
             `vendorId=${vendorId}`,
             `patchedImportId=${patchedImportId}`,
+            `vendorImporters=${(vendorInfo?.importers ?? []).join(", ") || "none"}`,
             `renderedSanitizerModules=${renderedSanitizerModules.join(", ") || "none"}`,
           ].join("\\n"),
         );
