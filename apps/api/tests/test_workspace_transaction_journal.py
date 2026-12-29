@@ -727,11 +727,8 @@ def test_receipt_rejects_payload_inconsistent_with_transaction_state(
     transaction_id = journal.prepare(
         root_key, [_patch("main.py", "before", "after")], ["before"]
     )
-    if state == "pending":
-        receipt_json = None
-    else:
+    if state != "pending":
         journal.finish(transaction_id, state=state, receipt={"state": state})
-        receipt_json = json.dumps({"state": state})
     with sqlite3.connect(database) as connection:
         connection.execute(
             "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
