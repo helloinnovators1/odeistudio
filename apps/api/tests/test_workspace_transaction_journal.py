@@ -640,3 +640,34 @@ def test_durable_workspace_lease_rejects_noncanonical_root_before_lock_file_crea
         pytest.fail("invalid root identity acquired a workspace lease")
 
     assert list(lease_directory.glob("*.sqlite3")) == []
+
+
+
+def test_durable_workspace_lease_releases_lock_after_transaction_exception(tmp_path):
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceLease
+
+    directory = tmp_path / "workspace-leases"
+    first = DurableWorkspaceLease(directory, timeout_seconds=0.1)
+    second = DurableWorkspaceLease(directory, timeout_seconds=0.1)
+    root_key = "c" * 64
+
+    with pytest.raises(RuntimeError, match="simulated transaction failure"), first.acquire(root_key):
+        raise RuntimeError("simulated transaction failure")
+
+    # A failed transaction rolls back and closes its connection, releasing
+    # SQLite's cross-process write lock for the next companion instance.
+    with second.acquire(root_key):
+        pass
+
+
+@pytest.mark.parametrize("timeout_seconds", [0, -0.1, 300.1, float("inf"), float("nan")])
+def test_durable_workspace_lease_rejects_invalid_timeout_before_directory_creation(
+    tmp_path, timeout_seconds,
+):
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceLease
+
+    directory = tmp_path / "must-not-be-created"
+    with pytest.raises(ValueError, match="Workspace lease timeout is invalid"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    assert not directory.exists()
