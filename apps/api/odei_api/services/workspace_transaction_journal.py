@@ -385,7 +385,9 @@ class DurableWorkspaceJournal:
             )
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
-        if receipt is not None and not isinstance(receipt, dict):
+        if (state == "pending" and receipt is not None) or (
+            state != "pending" and not isinstance(receipt, dict)
+        ):
             raise WorkspaceJournalError("Workspace transaction receipt is corrupt")
         return {"transaction_id": transaction_id, "state": state, "receipt": receipt}
 
