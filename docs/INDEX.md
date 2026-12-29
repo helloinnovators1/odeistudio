@@ -11,7 +11,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 - [Ecosystem monetization and partner ROI strategy](MONETIZATION_AND_PARTNER_FINANCE.md) — commercial pathways, support packages, partner contribution treatment, transparent ROI and autonomous finance safeguards.
 - [Partner finance engineering specification](PARTNER_FINANCE_ENGINEERING_SPEC.md) — proposed data contracts, calculation and payout lifecycle, controls, audit and acceptance gates.
-- [ODEI ecosystem partnership prospectus](ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md) — external-facing invitation, participation pathways, support packages and due-diligence boundaries.
+- [ODEI ecosystem partnership prospectus](ODEI_ECOSYSTEM_PARTNERSHIP_PROSPECTUS.md) — external-facing invitation, participation pathways, support packages, evidence-based ROI reporting and due-diligence boundaries.
 
 These documents describe proposals and discussion materials; they do not establish approved prices, an investment offer, live billing, custody, wallets or payout readiness. Validate legal, tax, provider and implementation status before any external commitment.
 
