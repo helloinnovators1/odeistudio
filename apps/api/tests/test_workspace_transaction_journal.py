@@ -990,3 +990,74 @@ def test_failed_commit_receipt_persistence_leaves_batch_recoverable_after_restar
         }
     finally:
         restarted.close()
+
+def test_recovery_receipt_persistence_failure_is_retryable_after_restart(
+    tmp_path, monkeypatch,
+):
+    from odei_api.services import workspace_patch_apply
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    first = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = first.register_selected_root(project, allow_patch_apply=True)
+    root_key = first._grants[workspace_id].root_key
+    real_apply = workspace_patch_apply.apply_single_file_patch
+    calls = {"count": 0}
+
+    def interrupt_batch(grant, item):
+        calls["count"] += 1
+        if calls["count"] == 3:
+            raise KeyboardInterrupt("simulated abrupt termination")
+        return real_apply(grant, item)
+
+    monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", interrupt_batch)
+    with pytest.raises(KeyboardInterrupt):
+        first.apply_patch_batch(workspace_id, _batch_for_recovery(project))
+    first.close()
+    monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", real_apply)
+
+    real_finish = journal.finish
+
+    def fail_recovered_receipt(transaction_id, *, state, receipt):
+        if state == "recovered":
+            raise WorkspaceJournalError("injected recovery receipt persistence failure")
+        return real_finish(transaction_id, state=state, receipt=receipt)
+
+    monkeypatch.setattr(journal, "finish", fail_recovered_receipt)
+    recovering = WorkspaceHandleRegistry(journal=journal)
+    try:
+        with pytest.raises(
+            WorkspaceJournalError, match="recovery receipt persistence failure"
+        ):
+            recovering.register_selected_root(project, allow_patch_apply=True)
+    finally:
+        recovering.close()
+
+    # Filesystem rollback completed, but the durable journal must retain its
+    # before-images because the terminal recovery receipt was not persisted.
+    assert (project / "main.py").read_text(encoding="utf-8") == "before"
+    assert (project / "deleted.txt").read_text(encoding="utf-8") == "preserve me"
+    assert not (project / "created.txt").exists()
+    pending = journal.pending(root_key)
+    assert len(pending) == 1
+    assert len(pending[0]["files"]) == 3
+
+    monkeypatch.setattr(journal, "finish", real_finish)
+    restarted = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+        assert journal.pending(root_key) == []
+        receipt = journal.receipt(root_key, pending[0]["transaction_id"])
+        assert receipt["state"] == "recovered"
+        assert receipt["receipt"]["recovered"] is True
+    finally:
+        restarted.close()
