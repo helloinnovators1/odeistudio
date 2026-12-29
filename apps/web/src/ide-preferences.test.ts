@@ -6,6 +6,11 @@ import {
   normalizeEditorFontSize,
   readEditorFontSize,
   writeEditorFontSize,
+  DEFAULT_EDITOR_WORD_WRAP,
+  EDITOR_WORD_WRAP_STORAGE_KEY,
+  normalizeEditorWordWrap,
+  readEditorWordWrap,
+  writeEditorWordWrap,
   DEFAULT_CHAT_PANEL_SIDE,
   isToggleNexusChatShortcut,
   languageForPath,
@@ -90,5 +95,35 @@ describe("IDE editor font-size preference", () => {
     expect(() => writeEditorFontSize(14, {
       setItem: () => { throw new Error("blocked"); },
     })).not.toThrow();
+  });
+});
+
+
+describe("IDE editor word-wrap preference", () => {
+  it("defaults to enabled and normalizes only explicit true values", () => {
+    expect(DEFAULT_EDITOR_WORD_WRAP).toBe(true);
+    expect(normalizeEditorWordWrap(true)).toBe(true);
+    expect(normalizeEditorWordWrap("true")).toBe(true);
+    expect(normalizeEditorWordWrap("false")).toBe(false);
+    expect(normalizeEditorWordWrap("yes")).toBe(false);
+  });
+
+  it("persists the selected setting using a stable browser key", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+    writeEditorWordWrap(false, storage);
+    expect(values.get(EDITOR_WORD_WRAP_STORAGE_KEY)).toBe("false");
+    expect(readEditorWordWrap(storage)).toBe(false);
+    writeEditorWordWrap(true, storage);
+    expect(readEditorWordWrap(storage)).toBe(true);
+  });
+
+  it("uses the default when storage is absent or unavailable", () => {
+    expect(readEditorWordWrap({ getItem: () => null })).toBe(true);
+    expect(readEditorWordWrap({ getItem: () => { throw new Error("blocked"); } })).toBe(true);
+    expect(() => writeEditorWordWrap(false, { setItem: () => { throw new Error("blocked"); } })).not.toThrow();
   });
 });
