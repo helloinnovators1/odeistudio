@@ -253,7 +253,7 @@ def run_nexus_agent(
                 raise AgentAuditError(
                     "governed tool audit delivery failed; execution stopped"
                 ) from exc
-            except (json.JSONDecodeError, ToolExecutionError, GovernedToolError, OSError, ValueError) as exc:
+            except (json.JSONDecodeError, RecursionError, ToolExecutionError, GovernedToolError, OSError, ValueError) as exc:
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
                 result = json.dumps({"error": redact_secrets(str(exc)[:500])})
             outputs.append({
