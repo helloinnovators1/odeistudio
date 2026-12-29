@@ -67,7 +67,7 @@ class Environments:
         self.status = status
 
     async def get(self, environment, session=None):
-        return {"versions": [{"version": 7, "status": self.status}]}
+        return {"versions": [{"version": 7, "status": self.status, "config": {}}]}
 
 
 @pytest.mark.asyncio
@@ -221,3 +221,116 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("versions", [
+    None,
+    {},
+    [{"version": True, "status": "approved", "config": {}}],
+    [{"version": 7, "status": [], "config": {}}],
+    [{"version": 7, "status": "approved", "config": []}],
+    [
+        {"version": 7, "status": "approved", "config": {}},
+        {"version": 7, "status": "promoted", "config": {}},
+    ],
+    [
+        {"version": 6, "status": "approved", "config": {}},
+        {"version": 7, "status": "approved", "config": {}},
+        "corrupt-unselected-revision",
+    ],
+])
+async def test_deployment_request_rejects_corrupt_persisted_revision_history(versions):
+    class CorruptEnvironments:
+        async def get(self, environment, session=None):
+            return {"versions": versions}
+
+    store = MongoMacDeploymentStore(Attempts(), CorruptEnvironments())
+    with pytest.raises(MacDeploymentError, match="Persisted environment"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="aws",
+            idempotency_key="corrupt-request-123", actor="oidc-operator",
+        )
+
+
+@pytest.mark.asyncio
+async def test_deployment_request_rejects_registrar_only_provider_before_queueing():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    with pytest.raises(MacDeploymentError, match="not a deployment target"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="namecheap",
+            idempotency_key="registrar-request-123", actor="oidc-operator",
+        )
+    assert attempts.items == {}
+
+
+@pytest.mark.asyncio
+async def test_deployment_request_rejects_non_mapping_environment_record():
+    class CorruptEnvironments:
+        async def get(self, environment, session=None):
+            return ["not", "an", "environment"]
+
+    store = MongoMacDeploymentStore(Attempts(), CorruptEnvironments())
+    with pytest.raises(MacDeploymentError, match="environment record"):
+        await store.create_attempt(
+            environment="staging", version=7, provider="aws",
+            idempotency_key="record-request-123", actor="oidc-operator",
+        )
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("method", "kwargs"), [
+    ("heartbeat", {"attempt_id": "invalid", "worker_id": "worker-1"}),
+    ("record_provider_deployment", {
+        "attempt_id": "invalid", "worker_id": "worker-1",
+        "provider_deployment_id": "deployment-1",
+    }),
+    ("finish", {
+        "attempt_id": "a" * 32, "worker_id": "bad worker", "verified": True,
+        "provider_deployment_id": "deployment-1", "result_summary": "verified",
+    }),
+    ("fail", {"attempt_id": "invalid", "worker_id": "worker-1", "reason": "failed"}),
+    ("get", {"attempt_id": "invalid"}),
+])
+async def test_worker_ledger_rejects_malformed_attempt_and_worker_identity_before_database(method, kwargs):
+    class NeverUsedAttempts:
+        def __getattr__(self, name):
+            async def fail_if_called(*_args, **_kwargs):
+                raise AssertionError(f"database method {name} must not be called")
+            return fail_if_called
+
+    store = MongoMacDeploymentStore(NeverUsedAttempts(), Environments())
+    with pytest.raises(MacDeploymentError, match="invalid"):
+        await getattr(store, method)(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_targeted_claim_terminalizes_expired_lease_at_retry_ceiling():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    queued = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="targeted-exhaustion-123", actor="oidc-operator",
+    )
+    running = await store.claim(
+        attempt_id=queued["_id"], worker_id="worker-crashed",
+        lease_seconds=15, max_attempts=1,
+    )
+    assert running["attempt_count"] == 1
+    attempts.items[queued["_id"]]["lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+
+    with pytest.raises(MacDeploymentConflict, match="retry limit"):
+        await store.claim(
+            attempt_id=queued["_id"], worker_id="worker-retry",
+            lease_seconds=15, max_attempts=1,
+        )
+
+    terminal = attempts.items[queued["_id"]]
+    assert terminal["state"] == "failed"
+    assert terminal["verified"] is False
+    assert terminal["lease_expires_at"] is None
+    assert terminal["attempt_count"] == 1
+    assert terminal["finished_at"] is not None
