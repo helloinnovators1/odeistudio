@@ -142,3 +142,85 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(citation).toContainText("Snapshot snapshot-e2e");
   await expect(citation).toContainText("Revision 7");
 });
+
+test("ODID provider-denied callback clears PKCE state and returns a safe error", async ({ page }) => {
+  let authorizationRequests = 0;
+  await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      issuer,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      code_challenge_methods_supported: ["S256"],
+    }),
+  }));
+  await page.route(`${issuer}/authorize**`, async (route) => {
+    authorizationRequests += 1;
+    const authorization = new URL(route.request().url());
+    const state = authorization.searchParams.get("state");
+    expect(state).toBeTruthy();
+    const callback = new URL("http://127.0.0.1:3004/auth/callback");
+    callback.searchParams.set("error", "access_denied");
+    callback.searchParams.set("state", state!);
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<!doctype html><html><body><script>window.location.replace(${JSON.stringify(callback.toString())})</script></body></html>`,
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "New Chat" }).first().click();
+  await page.getByRole("button", { name: "Sign in with ODID" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("ODID authorization was not completed.");
+  await expect(page).toHaveURL(/\/auth\/callback$/);
+  await expect(page.getByRole("button", { name: "Sign in with ODID" })).toBeEnabled();
+  // The callback handler removes the one-time transaction before handling
+  // provider errors; retrying must begin a fresh authorization transaction.
+  await page.getByRole("button", { name: "Sign in with ODID" }).click();
+  await expect.poll(() => authorizationRequests).toBe(2);
+  await expect(page.getByRole("alert")).toContainText("ODID authorization was not completed.");
+});
+
+test("ODID callback state mismatch is rejected in the browser before token exchange", async ({ page }) => {
+  let tokenRequests = 0;
+  await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      issuer,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      code_challenge_methods_supported: ["S256"],
+    }),
+  }));
+  await page.route(`${issuer}/authorize**`, async (route) => {
+    const callback = new URL("http://127.0.0.1:3004/auth/callback");
+    callback.searchParams.set("code", "attacker-supplied-code");
+    callback.searchParams.set("state", "attacker-controlled-state");
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<!doctype html><html><body><script>window.location.replace(${JSON.stringify(callback.toString())})</script></body></html>`,
+    });
+  });
+  await page.route(`${issuer}/token`, async (route) => {
+    tokenRequests += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ access_token: "unexpected", token_type: "Bearer", expires_in: 300 }),
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "New Chat" }).first().click();
+  await page.getByRole("button", { name: "Sign in with ODID" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("ODID login state is invalid or expired.");
+  await expect(page).toHaveURL(/\/auth\/callback$/);
+  expect(tokenRequests).toBe(0);
+});
+
