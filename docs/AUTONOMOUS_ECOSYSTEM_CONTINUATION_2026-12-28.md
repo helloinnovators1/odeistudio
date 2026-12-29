@@ -647,3 +647,42 @@ Exact-head validation comments were added to all four PRs. All four remain Draft
 6. Keep provider compatibility work scoped to evidenced Vercel hosting, Namecheap registrar/DNS and Bluehost hosting capabilities; do not imply a live integration without credentials, provider tests and deploy evidence.
 
 **Release posture:** production NO-GO. This register is an evidence snapshot, not a completion certificate. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, financial operation, write-capability enablement or destructive deletion was performed.
+
+
+## Parallel engineering continuation — 2026-12-29 (verified 05:56 PST)
+
+### Exact-head CI reconciliation
+
+- **PR #561** — head `f14fa91ad98dbdcaee5ea357a4e4d00bf4d2670`: API CI run `52531848383` completed **8/8 passed** (MongoDB integration, Web, production smoke, desktop security, Ubuntu/Windows Python 3.10 and 3.12); Security Scanning `52531848389` completed **5/5 passed** (Web/Desktop/Python dependency audits, CodeQL, secret scanning); API Container Build `52531848395` passed. The PR remains Draft/open/unmerged and stacked on #413. It closes the arbitrary-precision integer-vector validation defect only.
+- **PR #562** — head `7d0e702e1d1e771fc772a39def4b0e122ec6e6d1`: API CI `52531691564` completed **8/8 passed**; Security Scanning `52531691523` completed **5/5 passed**; API Container Build `52531691447` passed. The PR remains Draft/open/unmerged and stacked on #521. It closes the signed BSON int64 incident-version overflow slice only.
+- **PR #560** — head `0711a8e82ba11ce89f17682f3ada34214f241400`: API CI `52530307954` passed 8/8; Security Scanning `52530307934` passed 5/5; API Container Build `52530307924` passed. This is terminal receipt-object integrity only; full multi-file transaction recovery remains open.
+- **PR #559** — head `623b50220f09b210cf72c0bc8f6aff2a12928912`: API CI `52522200972` passed 8/8; Security Scanning `52522201058` passed 5/5; API Container Build `52522201131` passed. This is bounded regex execution only; broader indexing and retrieval acceptance remains open.
+- **PR #554/#555** — strategy/prospectus documentation heads `99db6b878d63e38c7ed98671b988e11a84a3e92c` and `96ed2ba80913518686fe7380ded9fe06a1ab15cb`: API CI 8/8 and Security Scanning 5/5 passed on the documented heads. No live billing, custody, payout or guaranteed return is authorized.
+- All listed PRs remain Draft/open/unmerged. Exact-head CI success is not independent review, merge authorization, production acceptance or proof of whole-module completion.
+
+### Current open acceptance inventory observed
+
+GitHub search on 2026-12-29 returned these open work items:
+- #86 repository indexing/code intelligence; #87 durable multi-file companion transactions; #88 governed agent loop and verification/repair; #89 parallel agents/worktrees/durable jobs; #90 isolated browser automation/MCP/event-driven agents.
+- #170 project deletion fencing, companion lease barrier and GridFS recovery; #195 workflow dependency dispatch gating; #269 Actions pending/zero-job scheduling investigation.
+- #64 browser E2E/accessibility/responsive visual regression; #175 artifact-level Monaco DOMPurify runtime proof; #63 protected-main reviews and required checks.
+- #265 production MongoDB readiness and #84 deployment remediation remain production-gated. Do not change production traffic until database and deployment acceptance are independently evidenced.
+
+### New verified operational constraint
+
+A Vercel integration comment on PR #561 reported the API preview deployment was rejected with `api-deployments-free-per-day` (more than 100 deployments in 24 hours). No quota bypass, paid upgrade, manual deployment or production action was taken. Avoid triggering unnecessary preview deployments; continue repository CI and local/test evidence while the provider quota window resets. A Vercel preview failure caused by quota is not a code validation failure and is not a release signal.
+
+### Next parallel execution order
+
+1. #88: continue authenticated approval-to-dispatch integration, encrypted continuation binding, atomic one-use consumption and restart/replay tests; keep write-capable tools disabled until the complete lifecycle passes.
+2. #87: advance multi-file journal/before-image/stage/commit/rollback and process-death fault injection; retain Windows/POSIX parity as a blocking gate.
+3. #170: reconcile writer/worker fencing, deletion drain and GridFS recovery; destructive deletion stays disabled.
+4. #86: continue language-aware symbol/reference indexing, incremental revision provenance, secret/vendor exclusion, tenant isolation and retrieval-quality measurement.
+5. #64/#175: add authenticated mocked browser journeys, keyboard/focus/dialog/live-region and axe checks; verify the actual built Monaco runtime sanitizer path rather than relying on package audit alone.
+6. #269: continue tracking exact workflow IDs and delayed job materialization. Existing evidence shows jobs can materialize later; no branch-protection or workflow security weakening.
+7. MAC/MAD and IDE settings: continue provider adapter/receipt integrity, operational telemetry/authorization and incremental settings/accessibility coverage; validate Vercel, Namecheap and Bluehost roles separately.
+8. Finance: keep #554/#555 as policy/documentation and deterministic synthetic calculations only until legal, accounting, tax, licensed-provider, beneficiary and security gates are approved.
+
+### Release and safety posture
+
+Production remains **NO-GO**. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, spending, live financial operation, destructive deletion or write-capable NEXUS enablement was performed. This update is a continuation register, not a completion certificate.
