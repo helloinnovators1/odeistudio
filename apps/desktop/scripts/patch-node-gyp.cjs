@@ -50,6 +50,10 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
+  // node-gyp 13.2+ already uses tar v8's async-iterable input API. Do not
+  // rewrite that newer implementation; the compatibility patch is only for
+  // older releases that still pipe directly into tar.extract().
+  if (source.includes("input: source.iterator({ destroyOnReturn: false })")) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
   }
