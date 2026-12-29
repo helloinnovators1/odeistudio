@@ -56,6 +56,18 @@ def test_mcp_egress_proxy_accepts_explicit_http_proxy_origin():
     )
     assert settings.nexus_mcp_egress_proxy_url == "http://mcp-egress.internal:3128"
 
+@pytest.mark.parametrize("proxy", [
+    "https://mcp-egress.internal:65535/",
+    "http://mcp-egress.internal/",
+])
+def test_mcp_egress_proxy_accepts_valid_origin_and_port_boundaries(proxy):
+    settings = Settings(
+        _env_file=None,
+        nexus_mcp_servers_json=_MCP_SERVERS,
+        nexus_mcp_egress_proxy_url=proxy,
+    )
+    assert settings.nexus_mcp_egress_proxy_url == proxy
+
 
 @pytest.mark.parametrize("proxy", [
     "ftp://proxy.internal:3128",
