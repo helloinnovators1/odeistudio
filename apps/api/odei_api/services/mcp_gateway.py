@@ -133,16 +133,31 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                     not isinstance(candidate, list) or len(candidate) > 32
                     or any(
                         not isinstance(x, (str, int, float, bool))
-                        or (isinstance(x, float) and not __import__("math").isfinite(x))
+                        or (isinstance(x, float) and not math.isfinite(x))
                         for x in candidate
                     )
                 ):
                     raise McpGatewayError("MCP tool enum is invalid")
                 if key != "enum" and (
                     isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0 or (isinstance(candidate, float) and not __import__("math").isfinite(candidate))
+                    or candidate < 0 or (isinstance(candidate, float) and not math.isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
+                if key == "enum":
+                    expected_type = spec["type"]
+                    def matches_property_type(enum_value: Any) -> bool:
+                        if expected_type == "string":
+                            return isinstance(enum_value, str)
+                        if expected_type == "integer":
+                            return isinstance(enum_value, int) and not isinstance(enum_value, bool)
+                        if expected_type == "number":
+                            return (
+                                isinstance(enum_value, (int, float))
+                                and not isinstance(enum_value, bool)
+                            )
+                        return isinstance(enum_value, bool)
+                    if any(not matches_property_type(enum_value) for enum_value in candidate):
+                        raise McpGatewayError("MCP tool enum values do not match the property type")
                 item[key] = candidate
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
