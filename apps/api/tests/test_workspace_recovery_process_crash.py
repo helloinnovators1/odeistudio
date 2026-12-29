@@ -4,6 +4,7 @@ import hashlib
 import multiprocessing
 import os
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -243,7 +244,7 @@ def _crash_during_forward_batch_after_apply(
     workspace_id = registry.register_selected_root(
         project_path, allow_patch_apply=True
     )
-    registry.apply_patch_batch(workspace_id, _recovery_batch(__import__("pathlib").Path(project_path)))
+    registry.apply_patch_batch(workspace_id, _recovery_batch(Path(project_path)))
     os._exit(77)
 
 
