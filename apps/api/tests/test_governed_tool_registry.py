@@ -182,3 +182,45 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf"), True, "tomorrow"])
+def test_approval_rejects_non_finite_or_non_numeric_expiry(expiry):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args))
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, expires_at=expiry),
+        )
+    assert calls == []
+    assert events == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "   ", "x" * 257, None])
+def test_approval_rejects_empty_or_oversized_approval_identifier(approval_id):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args))
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, approval_id=approval_id),
+        )
+    assert calls == []
+    assert events == []
+
+
+@pytest.mark.parametrize("digest", ["A" * 64, "g" * 64, "0" * 63, "0" * 65, None])
+def test_approval_rejects_malformed_argument_digest(digest):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args))
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, arguments_sha256=digest),
+        )
+    assert calls == []
+    assert events == []
