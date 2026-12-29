@@ -334,3 +334,29 @@ test("IDE activity rail supports keyboard activation for workspace views and NEX
   await page.keyboard.press("Enter");
   await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
 });
+
+test("IDE activity rail announces the active Explorer, Search, Source Control and NEXUS views", async ({ page }) => {
+  await page.goto("/?window=ide");
+  const rail = page.getByRole("navigation", { name: "Activity bar" });
+  const explorer = rail.getByRole("button", { name: "Explorer" });
+  const search = rail.getByRole("button", { name: "Search workspace files" });
+  const sourceControl = rail.getByRole("button", { name: "Source control status" });
+  const agents = rail.getByRole("button", { name: "Open Agents and NEXUS" });
+
+  await expect(explorer).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toHaveAttribute("aria-pressed", "false");
+  await expect(sourceControl).toHaveAttribute("aria-pressed", "false");
+  await expect(agents).toHaveAttribute("aria-pressed", "false");
+
+  await search.click();
+  await expect(search).toHaveAttribute("aria-pressed", "true");
+  await expect(explorer).toHaveAttribute("aria-pressed", "false");
+
+  await sourceControl.click();
+  await expect(sourceControl).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toHaveAttribute("aria-pressed", "false");
+
+  await agents.click();
+  await expect(agents).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
+});
