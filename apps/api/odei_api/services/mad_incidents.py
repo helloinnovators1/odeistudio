@@ -13,6 +13,7 @@ from pymongo import ASCENDING, DESCENDING
 
 from odei_api.services.secret_redaction import redact_secrets
 
+_MAX_VERSION = (1 << 63) - 1
 _INCIDENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _ALERT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{2,127}$")
 _RUNBOOK = re.compile(r"^docs/runbooks/[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}\.md$")
@@ -39,6 +40,7 @@ def _valid_history(value: Any, *, expected_version: int) -> bool:
             or not isinstance(event.get("at"), datetime)
             or type(event.get("version")) is not int
             or event["version"] <= previous_version
+            or event["version"] > _MAX_VERSION
         ):
             return False
         previous_version = event["version"]
@@ -188,6 +190,7 @@ class MongoMadIncidentStore:
                     not isinstance(current_version, int)
                     or isinstance(current_version, bool)
                     or current_version < 1
+                    or current_version > _MAX_VERSION
                     or not isinstance(current_status, str)
                     or current_status not in {"firing", "acknowledged", "resolved"}
                     or (
@@ -203,6 +206,8 @@ class MongoMadIncidentStore:
                         ("severity", severity), ("summary", summary), ("runbook", runbook),
                     )
                 )
+                if (current_status == "resolved" or metadata_changed) and current_version >= _MAX_VERSION:
+                    raise MadIncidentValidationError("Stored incident version cannot be incremented")
                 if current_status == "resolved":
                     next_version = current_version + 1
                     result = await self.collection.update_one(
@@ -288,6 +293,7 @@ class MongoMadIncidentStore:
             not isinstance(stored_version, int)
             or isinstance(stored_version, bool)
             or stored_version < 1
+            or stored_version > _MAX_VERSION
             or not isinstance(status, str)
             or status not in {"firing", "acknowledged", "resolved"}
             or (

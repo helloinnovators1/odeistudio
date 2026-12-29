@@ -682,3 +682,55 @@ async def test_incident_transition_rejects_present_but_empty_history():
             incident_id="empty-present-history", action="resolve",
             actor="operator-1", expected_version=1,
         )
+
+@pytest.mark.asyncio
+async def test_incident_transition_rejects_version_that_cannot_be_incremented():
+    maximum = (1 << 63) - 1
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["max-version-transition"] = {
+        "_id": "max-version-transition", "version": maximum, "status": "firing",
+        "history": [{
+            "action": "opened", "actor": "system", "at": now, "version": maximum,
+        }],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+
+    with pytest.raises(MadIncidentValidationError, match="Expected incident version"):
+        await store.transition(
+            incident_id="max-version-transition", action="resolve",
+            actor="operator-1", expected_version=maximum,
+        )
+
+    assert collection.documents["max-version-transition"]["version"] == maximum
+    assert collection.documents["max-version-transition"]["status"] == "firing"
+
+
+@pytest.mark.asyncio
+async def test_alert_observation_rejects_version_overflow_before_update():
+    maximum = (1 << 63) - 1
+    collection = IncidentCollection()
+    now = datetime.now(timezone.utc)
+    collection.documents["max-version-alert"] = {
+        "_id": "max-version-alert", "version": maximum, "status": "resolved",
+        "severity": "warning", "summary": "Queue is delayed.",
+        "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        "history": [{
+            "action": "opened", "actor": "system", "at": now, "version": maximum,
+        }],
+        "updated_at": now,
+    }
+    store = MongoMadIncidentStore(collection)
+
+    with pytest.raises(MadIncidentValidationError, match="cannot be incremented"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "max-version-alert",
+            "severity": "warning",
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+
+    assert collection.documents["max-version-alert"]["version"] == maximum
+    assert collection.documents["max-version-alert"]["status"] == "resolved"
