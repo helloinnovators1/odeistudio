@@ -90,6 +90,23 @@ def test_journal_rejects_noncanonical_root_keys_on_every_lookup(tmp_path, root_k
         journal.receipt(root_key, "transaction-id")
 
 
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ("src", "src/main.py"),
+        ("src/main.py", "src"),
+        ("SRC", "src/main.py"),
+        ("src/main.py", "SRC"),
+    ],
+)
+def test_journal_rejects_file_parent_path_collisions(tmp_path, paths):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patches = [_patch(path, "old", "new") for path in paths]
+
+    with pytest.raises(ValueError, match="file/parent path conflicts"):
+        journal.prepare("e" * 64, patches, ["old", "old"])
+
+
 def test_root_key_is_stable_for_same_selection_and_does_not_expose_path(tmp_path):
     selected = tmp_path / "my-project"
     selected.mkdir()
