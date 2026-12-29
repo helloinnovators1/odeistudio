@@ -185,7 +185,11 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     oldest = queue.get("oldest_queued_at")
     if oldest is not None and not isinstance(oldest, str):
         raise ValueError("MAD oldest_queued_at must be a string or null")
-    if queued and isinstance(oldest, str) and isinstance(observed_at, str):
+    if queued:
+        if not isinstance(oldest, str):
+            raise ValueError("MAD oldest_queued_at is required when queued work exists")
+        if not isinstance(observed_at, str):
+            raise ValueError("MAD observed_at is required when queued work exists")
         try:
             oldest_at = datetime.fromisoformat(oldest.replace("Z", "+00:00"))
             observed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
@@ -194,8 +198,8 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             if observed.tzinfo is None:
                 observed = observed.replace(tzinfo=timezone.utc)
             age_seconds = max(0, int((observed - oldest_at).total_seconds()))
-        except (TypeError, ValueError, OverflowError):
-            age_seconds = 0
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("MAD alert timestamps must be valid ISO-8601 datetimes") from exc
         if age_seconds >= _QUEUE_BACKLOG_ALERT_SECONDS:
             alerts.append({
                 "id": "mad.execution.queue_backlog",
