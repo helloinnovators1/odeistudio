@@ -102,6 +102,50 @@ def _excluded(relative: Path, *, is_directory: bool) -> bool:
     return name.endswith("-credentials.json")
 
 
+def _has_quantified_group(pattern: str) -> bool:
+    """Detect quantified groups containing repeats or alternation.
+
+    The stdlib regex engine has no per-match timeout. Rejecting a repeated
+    group whose body contains another quantifier or alternation avoids common
+    exponential forms such as (a+)+ and (a|aa)+ while allowing fixed groups
+    such as (?:ab)+.
+    """
+    group_risk: list[bool] = []
+    escaped = False
+    in_character_class = False
+    for index, character in enumerate(pattern):
+        if escaped:
+            escaped = False
+            continue
+        if character == "\\\\":
+            escaped = True
+            continue
+        if character == "[" and not in_character_class:
+            in_character_class = True
+            continue
+        if character == "]" and in_character_class:
+            in_character_class = False
+            continue
+        if in_character_class:
+            continue
+        if character == "(":
+            group_risk.append(False)
+            continue
+        if character in "|*+{" or (
+            character == "?" and (index == 0 or pattern[index - 1] != "(")
+        ):
+            if group_risk:
+                group_risk[-1] = True
+            continue
+        if character == ")" and group_risk:
+            risky = group_risk.pop()
+            if risky and index + 1 < len(pattern) and pattern[index + 1] in "*+?{":
+                return True
+            if risky and group_risk:
+                group_risk[-1] = True
+    return False
+
+
 def _contains_secret(content: str) -> bool:
     return any(pattern.search(content) for pattern in _SECRET_PATTERNS)
 
@@ -352,6 +396,10 @@ class RepositoryIndex:
             raise RepositoryIndexError("search query must contain 1 to 512 characters")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
+        if regex and _has_quantified_group(query):
+            raise RepositoryIndexError(
+                "regex patterns with quantified groups are not supported"
+            )
         try:
             pattern = re.compile(query if regex else re.escape(query), 0 if case_sensitive else re.IGNORECASE)
         except re.error as exc:
