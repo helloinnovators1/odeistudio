@@ -237,11 +237,11 @@ class MongoMacDeploymentStore:
             {"_id": attempt_id, "state": "running",
              "attempt_count": {"$gte": max_attempts},
              "$expr": {"$lte": ["$lease_expires_at", "$NOW"]}},
-            {"$set": {
+            [{"$set": {
                 "state": "failed", "lease_expires_at": None, "verified": False,
                 "result_summary": "Worker lease expired and retry limit was exhausted",
-                "finished_at": now, "updated_at": now,
-            }},
+                "finished_at": "$NOW", "updated_at": "$NOW",
+            }}],
             return_document=True,
         )
         result = await self.attempts.find_one_and_update(
@@ -250,10 +250,10 @@ class MongoMacDeploymentStore:
                  {"state": "queued"},
                  {"state": "running", "$expr": {"$lte": ["$lease_expires_at", "$NOW"]}},
              ]},
-            {"$set": {"state": "running", "worker_id": worker_id,
-                      "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "started_at": now, "updated_at": now},
-             "$inc": {"attempt_count": 1}},
+            [{"$set": {"state": "running", "worker_id": worker_id,
+                       "lease_expires_at": {"$add": ["$NOW", lease_seconds * 1000]},
+                       "started_at": "$NOW", "updated_at": "$NOW",
+                       "attempt_count": {"$add": ["$attempt_count", 1]}}}],
             return_document=True,
         )
         if result is None:
