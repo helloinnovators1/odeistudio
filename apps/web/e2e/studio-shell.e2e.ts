@@ -312,3 +312,94 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+
+test("workspace file opens the self-hosted Monaco runtime without a CDN loader", async ({ page }) => {
+  const companionOrigin = "http://127.0.0.1:8765";
+  const externalMonacoRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      url.origin !== "http://127.0.0.1:3002" &&
+      /monaco-editor|\/vs\/loader\.js|\/vs\/editor\/editor\.main/i.test(url.pathname)
+    ) externalMonacoRequests.push(request.url());
+  });
+
+  const corsHeaders = {
+    "access-control-allow-origin": "http://127.0.0.1:3002",
+    "access-control-allow-headers": "authorization,content-type",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+  };
+  await page.route(companionOrigin + "/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    const json = (payload: unknown) => route.fulfill({
+      status: 200,
+      headers: corsHeaders,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
+    });
+    if (url.pathname === "/health") {
+      await json({ status: "ok" });
+    } else if (url.pathname === "/v1/pair" && request.method() === "POST") {
+      await json({
+        access_token: "playwright-companion-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+        permissions: ["workspace:read"],
+      });
+    } else if (url.pathname === "/v1/workspaces") {
+      await json({ workspaces: [
+        { workspace_id: "workspace-1", name: "Monaco Acceptance", access: "read-only" },
+      ] });
+    } else if (url.pathname === "/v1/workspaces/workspace-1/files") {
+      await json({ files: [{ path: "src/hello.ts", size: 37 }] });
+    } else if (
+      url.pathname === "/v1/workspaces/workspace-1/file" &&
+      url.searchParams.get("path") === "src/hello.ts"
+    ) {
+      await json({ content: "export const greeting = 'ODEI Monaco';\n" });
+    } else if (url.pathname === "/v1/session/revoke") {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+    } else {
+      await route.fulfill({
+        status: 404,
+        headers: corsHeaders,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Unexpected companion test request" }),
+      });
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Show apps" }).click();
+  await page.getByRole("button", { name: "IDE Workspace" }).click();
+  await expect(page.locator(".ide-titlebar")).toBeVisible();
+  await page.getByRole("button", { name: "Connect local companion" }).click();
+  await expect(page.getByLabel("One-time pairing code")).toBeVisible();
+  await page.getByLabel("One-time pairing code").fill("123456");
+  await page.getByRole("button", { name: "Pair device" }).click();
+  await expect(page.locator("#workspace-select")).toBeVisible();
+  await page.locator("#workspace-select").selectOption("workspace-1");
+  await page.getByRole("treeitem", { name: /hello\.ts/ }).click();
+
+  const editor = page.locator(".monaco-editor");
+  await expect(editor).toBeVisible();
+  await expect(editor.locator(".view-lines")).toContainText("ODEI Monaco");
+  expect(externalMonacoRequests).toEqual([]);
+});
+
+
+test("Monaco's vendored sanitizer entry executes patched DOMPurify against hostile HTML", async ({ page }) => {
+  await page.goto("/e2e/fixtures/monaco-sanitizer.html");
+  const body = page.locator("body");
+  await expect(body).toHaveAttribute("data-sanitizer-version", "3.5.2");
+  await expect(body).toHaveAttribute("data-unsafe-attributes", "false");
+  await expect(body).toHaveAttribute("data-unsafe-href", "false");
+  await expect(body).toHaveAttribute("data-xss-executed", "false");
+  await expect(page.locator("#output")).toContainText("unsafe link");
+});
