@@ -330,3 +330,29 @@ def test_mcp_tool_schema_rejects_enum_values_with_mismatched_primitive_types(
             "required": [],
         })
 
+
+
+
+def test_mcp_gateway_fails_closed_without_proxy_for_owned_network_client():
+    with pytest.raises(McpGatewayError, match="trusted DNS-aware egress proxy"):
+        McpGateway(config())
+
+
+def test_mcp_gateway_accepts_explicit_trusted_proxy_for_owned_client():
+    gateway = McpGateway(config(), egress_proxy="http://127.0.0.1:3128")
+    try:
+        assert gateway.configured
+    finally:
+        gateway.close()
+
+
+def test_mcp_gateway_allows_injected_test_transport_without_production_proxy():
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(503)
+        ),
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    assert gateway.configured
+    client.close()
