@@ -31,6 +31,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Global technical research and decisions](RESEARCH_DECISIONS.md) — official sources and implementation choices.
 - [Ecosystem monetization, partner support and ROI](MONETIZATION_AND_PARTNER_FINANCE.md) — portfolio revenue models, partner package taxonomy, contractual ROI formulas, automated calculation/payout architecture, compliance boundaries and phased implementation gates.
 - [Partner finance engine engineering specification](PARTNER_FINANCE_ENGINEERING_SPEC.md) — tenant-scoped data model, immutable agreement and ledger invariants, deterministic calculations, payout state machines, API boundaries, test matrix and phased acceptance gates.
+- [Participate in the ODEI ecosystem](PARTICIPATE_IN_ODEI_ECOSYSTEM.md) — external-facing overview of participation categories, support packages, collaboration process, reporting principles and legal/financial disclosures.
 
 ## Product and platform
 - [NEXUS agent specification](NEXUS.md) — AI software engineering agent, tools, loop and runtime.
