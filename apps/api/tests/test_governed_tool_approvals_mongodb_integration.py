@@ -378,6 +378,14 @@ async def test_recovery_skips_corrupt_dispatch_record_but_processes_valid_record
             "version": True,
             "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
         })
+        await collection.insert_one({
+            "_id": "not-a-valid-32-character-approval-id",
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "status": "dispatching",
+            "version": 1,
+            "dispatch_lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+        })
 
         with pytest.raises(GovernedToolApprovalError, match="malformed dispatch recovery"):
             await store.recover_expired_dispatches(limit=10)
