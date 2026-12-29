@@ -651,9 +651,8 @@ def test_durable_workspace_lease_releases_lock_after_transaction_exception(tmp_p
     second = DurableWorkspaceLease(directory, timeout_seconds=0.1)
     root_key = "c" * 64
 
-    with pytest.raises(RuntimeError, match="simulated transaction failure"):
-        with first.acquire(root_key):
-            raise RuntimeError("simulated transaction failure")
+    with pytest.raises(RuntimeError, match="simulated transaction failure"), first.acquire(root_key):
+        raise RuntimeError("simulated transaction failure")
 
     # A failed transaction rolls back and closes its connection, releasing
     # SQLite's cross-process write lock for the next companion instance.
