@@ -319,3 +319,33 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+
+test("automation dialog traps keyboard focus and restores its launcher", async ({ page }) => {
+  await page.goto("/");
+  const opener = page.getByRole("button", { name: "Automations" });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "Automations" });
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close automations" });
+  const schedule = dialog.getByLabel("Schedule");
+  await expect(close).toBeFocused();
+
+  // With the submit button disabled, reverse tabbing wraps to the last
+  // enabled control. Once a name is entered, the submit button joins the
+  // focus order and becomes the new wrap target.
+  await page.keyboard.press("Shift+Tab");
+  await expect(schedule).toBeFocused();
+  await dialog.getByLabel("Automation name").fill("Accessibility regression");
+  await close.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("button", { name: "Save automation draft" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
