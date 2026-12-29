@@ -22,7 +22,10 @@ import {
   isToggleNexusChatShortcut,
   languageForPath,
   readChatPanelSide,
+  readEditorFontSize,
   writeChatPanelSide,
+  writeEditorFontSize,
+  type EditorFontSize,
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
@@ -80,6 +83,7 @@ export default function App() {
     }
   });
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
+  const [editorFontSize, setEditorFontSize] = useState<EditorFontSize>(() => readEditorFontSize());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
@@ -644,6 +648,11 @@ export default function App() {
     Help:[{label:"Keyboard Shortcuts",command:"help"}],
   };
 
+  function updateEditorFontSize(size: EditorFontSize) {
+    setEditorFontSize(size);
+    writeEditorFontSize(size);
+  }
+
   function updateChatSide(side: ChatPanelSide) {
     setChatSide(side);
     writeChatPanelSide(side);
@@ -815,7 +824,7 @@ export default function App() {
               options={{
                 readOnly: true,
                 minimap: { enabled: false },
-                fontSize: 13,
+                fontSize: editorFontSize,
                 lineHeight: 21,
                 wordWrap: "on",
                 scrollBeyondLastLine: false,
@@ -893,6 +902,16 @@ export default function App() {
             <label><input type="radio" name="chat-side" value="right" checked={chatSide === "right"} onChange={() => updateChatSide("right")} /> Right side</label>
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
+          <fieldset className="side-options"><legend>Editor text size</legend>
+            <label htmlFor="ide-editor-font-size">Font size</label>
+            <select id="ide-editor-font-size" aria-label="Editor text size" value={editorFontSize} onChange={(event) => updateEditorFontSize(Number(event.target.value) as EditorFontSize)}>
+              <option value="12">12 px · Compact</option>
+              <option value="13">13 px · Default</option>
+              <option value="14">14 px · Comfortable</option>
+              <option value="16">16 px · Large</option>
+            </select>
+          </fieldset>
+          <p className="settings-note">Editor font size is applied immediately and persisted in this browser.</p>
           <hr />
           {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
