@@ -157,3 +157,38 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize("secret", [
+    "ASIA" + "A" * 16,
+    "glpat-" + "a" * 24,
+    "npm_" + "a" * 36,
+    "pypi-" + "a" * 55,
+    "GOCSPX-" + "a" * 24,
+    "gocspx-" + "a" * 24,
+    "sk_live_" + "a" * 24,
+    "SK_LIVE_" + "a" * 24,
+    "rk_live_" + "a" * 24,
+    "sk_test_" + "a" * 24,
+    "rk_test_" + "a" * 24,
+    "sk-proj-" + "a" * 32,
+    "sk-svcacct-" + "a" * 32,
+    "sk-ant-api03-" + "a" * 32,
+    "hf_" + "a" * 40,
+    "gsk_" + "a" * 48,
+    "xai-" + "a" * 32,
+    "SG." + "a" * 22 + "." + "b" * 43,
+    "https://hooks.slack.com/services/T12345678/B12345678/" + "a" * 24,
+])
+def test_excludes_additional_provider_credentials_from_repository_index(tmp_path, secret):
+    (tmp_path / "config.py").write_text(
+        f'credential = "{secret}"' + "\n", encoding="utf-8"
+    )
+    index = RepositoryIndex(tmp_path)
+
+    result = index.rebuild_or_update()
+
+    assert result.indexed == 0
+    assert result.skipped == 1
+    assert index.search(secret) == []
+    assert index.file_provenance("config.py") is None
