@@ -153,12 +153,11 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                     or candidate < 0 or (isinstance(candidate, float) and not math.isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
-                if key == "enum":
-                    if any(
-                        not _enum_value_matches_type(enum_value, spec["type"])
-                        for enum_value in candidate
-                    ):
-                        raise McpGatewayError("MCP tool enum values do not match the property type")
+                if key == "enum" and any(
+                    not _enum_value_matches_type(enum_value, spec["type"])
+                    for enum_value in candidate
+                ):
+                    raise McpGatewayError("MCP tool enum values do not match the property type")
                 item[key] = candidate
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
