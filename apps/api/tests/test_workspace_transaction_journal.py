@@ -741,6 +741,7 @@ def test_pending_rejects_oversized_nested_or_non_text_payload(
     tmp_path, monkeypatch, corrupted_payload, max_bytes,
 ):
     import sqlite3
+
     from odei_api.services import workspace_transaction_journal as journal_module
 
     database = tmp_path / "journal.sqlite3"
