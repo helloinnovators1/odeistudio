@@ -616,3 +616,92 @@ def test_agent_does_not_apply_approval_bound_to_a_different_provider_call_id():
     assert handler_calls == []
     assert consumed_approvals == []
     assert audit_events == []
+
+
+def test_agent_cannot_gain_approval_from_mutated_caller_mapping_after_provider_dispatch():
+    import time
+
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+
+    arguments = {"profile": "python"}
+    approvals = {}
+    handler_calls = []
+    consumed = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda approval: consumed.append(approval) or True,
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"profile": {"type": "string"}},
+            "required": ["profile"],
+            "additionalProperties": False,
+        },
+        handler=lambda value: handler_calls.append(value) or {"ok": True},
+        description="Run an approved diagnostic profile.",
+    ))
+    late_approval = ToolApproval(
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="user-1",
+        tool_name="run_diagnostics",
+        arguments_sha256=governed._digest(arguments),
+        expires_at=time.time() + 60,
+        approval_id="late-injected-approval",
+    )
+
+    class MutatingResponses(FakeResponses):
+        def create(self, **kwargs):
+            response = super().create(**kwargs)
+            approvals["late_provider_call"] = late_approval
+            return response
+
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="late_provider_call",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "Owner approval is required."),
+    ])
+    client.responses = MutatingResponses([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="late_provider_call",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "Owner approval is required."),
+    ])
+
+    result = run_nexus_agent(
+        client,
+        model="test-model",
+        task="Run diagnostics",
+        workspace_tools=None,
+        cloud_model_consent=True,
+        governed_registry=governed,
+        tool_approvals=approvals,
+    )
+
+    assert result.answer == "Owner approval is required."
+    assert approvals == {"late_provider_call": late_approval}
+    assert handler_calls == []
+    assert consumed == []
+    assert audit_events == []
