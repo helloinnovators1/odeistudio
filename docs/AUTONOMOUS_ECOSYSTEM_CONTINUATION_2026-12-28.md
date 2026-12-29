@@ -615,3 +615,35 @@ No branch protection, production deployment, production database, NEXUS write ca
 - PR API CI `52531848383`: Web, MongoDB, Windows Python 3.10/3.12, production smoke and remaining matrix jobs queued/running at latest poll; no complete result.
 - Security Scanning `52531848389`: Web audit and secret scanning passed; CodeQL and remaining dependency audits running/queued. API Container Build `52531848395` passed.
 - The earlier head's Web audit failure is an inherited dependency issue, not a semantic-vector test failure. Fresh exact-head validation is required before claiming green.
+
+
+## Parallel engineering continuation — 2026-12-29 (verified refresh)
+
+### Exact-head workflow results
+
+- **PR #561**, head `f14fa91ad98dbdcaee5ea357a4fe4d00bf4d2670`: API CI `52531848383` passed 8/8; Security Scanning `52531848389` passed 5/5 including CodeQL and Web/Desktop/Python dependency audits and secret scanning; API Container Build `52531848395` passed. This validates the arbitrary-precision integer-vector guard and exact synchronized dependency files only. PR remains Draft/open/unmerged and stacked on #413.
+- **PR #562**, head `7d0e702e1d1e771fc772a39def4b0e122ec6e6d1`: API CI `52531691564` passed 8/8; Security Scanning `52531691523` passed 5/5; API Container Build `52531691447` passed. This validates the BSON signed-int64 incident-version guard only. PR remains Draft/open/unmerged and stacked on #521.
+- **PR #554**, head `99db6b878d63e38c7ed98671b988e11a84a3e92c`: API CI `52523144879` passed 8/8; Security Scanning `52523144963` passed 5/5. Strategy/specification documentation only; no live billing, custody or payout capability.
+- **PR #555**, head `96ed2ba80913518686fe7380ded9fe06a1ab15cb`: API CI `52523019321` passed 8/8; Security Scanning `52523019137` passed 5/5. Prospectus/ROI documentation consolidation only; no promised returns or live financial activity.
+
+Exact-head validation comments were added to all four PRs. All four remain Draft/open/unmerged. These checks do not authorize mainline integration or production release.
+
+### Programme-wide blockers reconfirmed
+
+- **NEXUS governed execution (#88):** approval classification and unapproved-runtime denial tests exist in the feature stack; the durable dispatch ledger is still not integrated into the live `run_nexus_agent` loop. Authenticated owner approval issuance, encrypted continuation, tenant/issuer/subject binding, atomic one-use dispatch consumption, restart-safe recovery and the full apply/test/repair journey remain required. Keep write-capable tools disabled.
+- **Companion transactions (#87):** PRs #525/#556/#558/#560/#560-series receipt/lease primitives are incremental; multi-file atomic commit/rollback, process-death recovery and Windows/POSIX parity remain open.
+- **Project deletion (#170):** deletion tombstone, writer/worker drain, companion barrier, GridFS intent recovery and full restart/fault-injection acceptance remain required. Destructive deletion remains disabled.
+- **Repository intelligence (#86):** bounded regex timeout (#559) and arbitrary-precision vector validation (#561) are verified slices; language-aware symbol/reference graphs, incremental indexing, secret/vendor exclusions, tenant isolation, stale provenance, deletion propagation, measured retrieval quality and authenticated UI provenance remain open.
+- **MAD:** BSON version overflow protection (#562) is verified; live telemetry, operator authorization, alert delivery and recovery drills remain open.
+- **Partner finance:** #554/#555 are strategy/prospectus documents. Legal, accounting, tax, licensed-provider, beneficiary and security gates precede any live fund movement.
+
+### Next parallel execution priorities
+
+1. Continue the #88 approval-to-dispatch integration as a separately gated security workstream; preserve the read-only runtime until restart/replay acceptance is complete.
+2. Advance #87 multi-file journal and crash-recovery tests without conflating single-file receipt hardening with transactional completion.
+3. Reconcile #170's current-main lifecycle fencing with legacy companion/GridFS branches file-by-file; do not merge stale stacks or enable deletion.
+4. Continue #86 repository indexing increments with exact provenance, tenant and exclusion tests.
+5. Refresh #64 authenticated browser/accessibility/responsive acceptance and #175 artifact-level Monaco sanitizer proof independently of npm audit.
+6. Keep provider compatibility work scoped to evidenced Vercel hosting, Namecheap registrar/DNS and Bluehost hosting capabilities; do not imply a live integration without credentials, provider tests and deploy evidence.
+
+**Release posture:** production NO-GO. This register is an evidence snapshot, not a completion certificate. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, financial operation, write-capability enablement or destructive deletion was performed.
