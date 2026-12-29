@@ -556,3 +556,7 @@ No branch protection, production deployment, production database, NEXUS write ca
 - Parent PR #554 exact-head Security Scanning `52522415141`: Web dependency audit, desktop audit and secret scanning passed; Python audit and CodeQL were still running. API CI `52522415211`: desktop security and production smoke passed; Windows tests were running, Ubuntu/MongoDB/web jobs queued. No complete validation claimed.
 - Child PR #555 prospectus head `c21ee1f5096d219e57ceca59da1b800fd9ea1c87` inherits the synchronized parent branch. Security Scanning push run `52522445842` had Web audit and CodeQL in progress; secret scanning and Python audit passed; Desktop audit queued. No full result claimed.
 - PR #555 includes the prospectus ROI section and updated docs index description; no guaranteed financial return is implied.
+
+### PR #559 exact-head acceptance — 2026-12-29
+- Latest head `623b50220f09b210cf72c0bc8f6aff2a12928912` is fully validated on PR events: API CI `52522200972` passed all 8 jobs (web/Playwright, Linux/Windows Python 3.10/3.12, MongoDB integration, production smoke, desktop security); Security Scanning `52522201058` passed all 5 jobs (CodeQL, secret scan, Python/Web/Desktop audits); API Container Build `52522201131` passed.
+- Bounded regex execution and semantic-preservation tests now pass on Linux/Windows and MongoDB integration. This closes only the bounded regex slice of issue #86; semantic indexing, language-aware symbols/references, tenant isolation, persistence and retrieval quality remain outstanding.
