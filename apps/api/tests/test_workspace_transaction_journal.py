@@ -933,3 +933,60 @@ def test_workspace_lease_is_exclusive_across_processes_and_released_after_crash(
     with DurableWorkspaceLease(directory, timeout_seconds=1).acquire(root_key):
         pass
 
+
+
+def test_failed_commit_receipt_persistence_leaves_batch_recoverable_after_restart(
+    tmp_path, monkeypatch,
+):
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("before", encoding="utf-8")
+    (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    root_key = registry._grants[workspace_id].root_key
+    real_finish = journal.finish
+
+    def fail_commit_receipt(transaction_id, *, state, receipt):
+        if state == "committed":
+            raise WorkspaceJournalError("injected commit receipt persistence failure")
+        return real_finish(transaction_id, state=state, receipt=receipt)
+
+    monkeypatch.setattr(journal, "finish", fail_commit_receipt)
+    with pytest.raises(WorkspaceJournalError, match="commit receipt persistence failure"):
+        registry.apply_patch_batch(workspace_id, _batch_for_recovery(project))
+
+    # All namespace operations completed, but the commit receipt did not.
+    # The durable before-images must remain available for startup recovery.
+    assert (project / "main.py").read_text(encoding="utf-8") == "after"
+    assert not (project / "deleted.txt").exists()
+    assert (project / "created.txt").read_text(encoding="utf-8") == "created"
+    pending = journal.pending(root_key)
+    assert len(pending) == 1
+    assert len(pending[0]["files"]) == 3
+    registry.close()
+
+    monkeypatch.setattr(journal, "finish", real_finish)
+    restarted = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = restarted.register_selected_root(
+            project, allow_patch_apply=True
+        )
+        assert restarted.read_text(recovered_id, "main.py") == "before"
+        assert restarted.read_text(recovered_id, "deleted.txt") == "preserve me"
+        assert not (project / "created.txt").exists()
+        assert journal.pending(root_key) == []
+        receipt = journal.receipt(root_key, pending[0]["transaction_id"])
+        assert receipt == {
+            "transaction_id": pending[0]["transaction_id"],
+            "state": "recovered",
+            "receipt": {
+                "recovered": True,
+                "restored_paths": ["created.txt", "deleted.txt", "main.py"],
+            },
+        }
+    finally:
+        restarted.close()
