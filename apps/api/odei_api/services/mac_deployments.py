@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -187,18 +187,17 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
             raise MacDeploymentError("Maximum attempts must be between 1 and 20")
-        now = datetime.now(timezone.utc)
         # Expired attempts at the retry ceiling must become visible terminal failures,
         # not remain permanently stuck in the running state.
         while True:
             exhausted = await self.attempts.find_one_and_update(
                 {"state": "running", "attempt_count": {"$gte": max_attempts},
-                 "lease_expires_at": {"$lte": now}},
-                {"$set": {
+                 "$expr": {"$lte": ["$lease_expires_at", "$" + "$NOW"]}},
+                [{"$set": {
                     "state": "failed", "lease_expires_at": None, "verified": False,
                     "result_summary": "Worker lease expired and retry limit was exhausted",
-                    "finished_at": now, "updated_at": now,
-                }},
+                    "finished_at": "$" + "$NOW", "updated_at": "$" + "$NOW",
+                }}],
                 sort=[("lease_expires_at", ASCENDING)],
                 return_document=True,
             )
@@ -208,12 +207,12 @@ class MongoMacDeploymentStore:
             {"attempt_count": {"$lt": max_attempts},
              "$or": [
                  {"state": "queued"},
-                 {"state": "running", "lease_expires_at": {"$lte": now}},
+                 {"state": "running", "$expr": {"$lte": ["$lease_expires_at", "$" + "$NOW"]}},
              ]},
-            {"$set": {"state": "running", "worker_id": worker_id,
-                      "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "started_at": now, "updated_at": now},
-             "$inc": {"attempt_count": 1}},
+            [{"$set": {"state": "running", "worker_id": worker_id,
+                       "lease_expires_at": {"$add": ["$" + "$NOW", lease_seconds * 1000]},
+                       "started_at": "$" + "$NOW", "updated_at": "$" + "$NOW",
+                       "attempt_count": {"$add": ["$attempt_count", 1]}}}],
             sort=[("created_at", ASCENDING)],
             return_document=True,
         )
@@ -230,30 +229,29 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
             raise MacDeploymentError("Maximum attempts must be between 1 and 20")
-        now = datetime.now(timezone.utc)
         # Targeted claims must terminalize expired leases at the retry ceiling,
         # matching claim_next so these records cannot remain "running" forever.
         await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running",
              "attempt_count": {"$gte": max_attempts},
-             "lease_expires_at": {"$lte": now}},
-            {"$set": {
+             "$expr": {"$lte": ["$lease_expires_at", "$" + "$NOW"]}},
+            [{"$set": {
                 "state": "failed", "lease_expires_at": None, "verified": False,
                 "result_summary": "Worker lease expired and retry limit was exhausted",
-                "finished_at": now, "updated_at": now,
-            }},
+                "finished_at": "$" + "$NOW", "updated_at": "$" + "$NOW",
+            }}],
             return_document=True,
         )
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "attempt_count": {"$lt": max_attempts},
              "$or": [
                  {"state": "queued"},
-                 {"state": "running", "lease_expires_at": {"$lte": now}},
+                 {"state": "running", "$expr": {"$lte": ["$lease_expires_at", "$" + "$NOW"]}},
              ]},
-            {"$set": {"state": "running", "worker_id": worker_id,
-                      "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "started_at": now, "updated_at": now},
-             "$inc": {"attempt_count": 1}},
+            [{"$set": {"state": "running", "worker_id": worker_id,
+                       "lease_expires_at": {"$add": ["$" + "$NOW", lease_seconds * 1000]},
+                       "started_at": "$" + "$NOW", "updated_at": "$" + "$NOW",
+                       "attempt_count": {"$add": ["$attempt_count", 1]}}}],
             return_document=True,
         )
         if result is None:
@@ -266,12 +264,11 @@ class MongoMacDeploymentStore:
         _validate_attempt_identity(attempt_id, worker_id)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
-        now = datetime.now(timezone.utc)
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
-             "lease_expires_at": {"$gt": now}},
-            {"$set": {"lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "updated_at": now}},
+             "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]}},
+            [{"$set": {"lease_expires_at": {"$add": ["$" + "$NOW", lease_seconds * 1000]},
+                       "updated_at": "$" + "$NOW"}}],
             return_document=True,
         )
         if result is None:
@@ -286,16 +283,15 @@ class MongoMacDeploymentStore:
             ord(char) < 32 for char in provider_deployment_id
         ):
             raise MacDeploymentError("Provider deployment identifier is invalid")
-        now = datetime.now(timezone.utc)
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
-             "lease_expires_at": {"$gt": now},
+             "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]},
              "$or": [
                  {"provider_deployment_id": None},
                  {"provider_deployment_id": provider_deployment_id},
              ]},
-            {"$set": {"provider_deployment_id": provider_deployment_id,
-                      "updated_at": now}},
+            [{"$set": {"provider_deployment_id": provider_deployment_id,
+                       "updated_at": "$" + "$NOW"}}],
             return_document=True,
         )
         if result is None:
@@ -317,17 +313,16 @@ class MongoMacDeploymentStore:
             raise MacDeploymentError("Provider deployment identifier is invalid")
         if not isinstance(result_summary, str) or not 1 <= len(result_summary.strip()) <= 500:
             raise MacDeploymentError("A bounded result summary is required")
-        now = datetime.now(timezone.utc)
         state = "succeeded" if verified else "verification_failed"
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
-             "lease_expires_at": {"$gt": now}},
-            {"$set": {
+             "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]}},
+            [{"$set": {
                 "state": state, "lease_expires_at": None, "verified": verified,
                 "provider_deployment_id": provider_deployment_id,
                 "result_summary": result_summary.strip(),
-                "finished_at": now, "updated_at": now,
-            }},
+                "finished_at": "$" + "$NOW", "updated_at": "$" + "$NOW",
+            }}],
             return_document=True,
         )
         if result is None:
@@ -340,12 +335,11 @@ class MongoMacDeploymentStore:
         _validate_attempt_identity(attempt_id, worker_id)
         if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
             raise MacDeploymentError("A bounded failure reason is required")
-        now = datetime.now(timezone.utc)
         result = await self.attempts.find_one_and_update(
             {"_id": attempt_id, "state": "running", "worker_id": worker_id,
-             "lease_expires_at": {"$gt": now}},
-            {"$set": {"state": "failed", "lease_expires_at": None, "result_summary": reason.strip(),
-                      "verified": False, "finished_at": now, "updated_at": now}},
+             "$expr": {"$gt": ["$lease_expires_at", "$" + "$NOW"]}},
+            [{"$set": {"state": "failed", "lease_expires_at": None, "result_summary": reason.strip(),
+                       "verified": False, "finished_at": "$" + "$NOW", "updated_at": "$" + "$NOW"}}],
             return_document=True,
         )
         if result is None:

@@ -1,6 +1,9 @@
+import os
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
+from pymongo import AsyncMongoClient
 
 from odei_api.services.mac_deployments import (
     MacDeploymentConflict,
@@ -16,6 +19,24 @@ class DuplicateKeyError(Exception):
 class Attempts:
     def __init__(self):
         self.items = {}
+        self.server_now = datetime.now(timezone.utc)
+
+    def _value(self, expression, row):
+        if expression == "$" + "$NOW":
+            return self.server_now
+        if isinstance(expression, str) and expression.startswith("$"):
+            return row.get(expression[1:])
+        if isinstance(expression, dict) and "$add" in expression:
+            values = [self._value(value, row) for value in expression["$add"]]
+            if isinstance(values[0], datetime):
+                return values[0] + timedelta(milliseconds=values[1])
+            return sum(values)
+        return expression
+
+    def _matches_expression(self, expression, row):
+        operator, operands = next(iter(expression.items()))
+        left, right = (self._value(value, row) for value in operands)
+        return left > right if operator == "$gt" else left <= right
 
     async def create_index(self, *_args, **_kwargs):
         return None
@@ -35,6 +56,9 @@ class Attempts:
             for key, value in condition.items():
                 if key == "$or":
                     if not any(matches(candidate, branch) for branch in value):
+                        return False
+                elif key == "$expr":
+                    if not self._matches_expression(value, candidate):
                         return False
                 elif isinstance(value, dict):
                     actual = candidate.get(key)
@@ -56,9 +80,14 @@ class Attempts:
         item = candidates[0] if candidates else None
         if item is None:
             return None
-        item.update(update.get("$set", {}))
-        for key, value in update.get("$inc", {}).items():
-            item[key] = item.get(key, 0) + value
+        if isinstance(update, list):
+            for stage in update:
+                for key, value in stage.get("$set", {}).items():
+                    item[key] = self._value(value, item)
+        else:
+            item.update(update.get("$set", {}))
+            for key, value in update.get("$inc", {}).items():
+                item[key] = item.get(key, 0) + value
         return dict(item)
 
 
@@ -69,6 +98,82 @@ class Environments:
     async def get(self, environment, session=None):
         return {"versions": [{"version": 7, "status": self.status, "config": {}}]}
 
+
+
+def _install_mac_worker_clock_skew(monkeypatch, *, days):
+    from odei_api.services import mac_deployments
+
+    class SkewedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + timedelta(days=days)
+
+    monkeypatch.setattr(mac_deployments, "datetime", SkewedDateTime)
+
+
+@pytest.mark.asyncio
+async def test_mac_deployment_worker_lease_uses_database_clock_when_worker_is_ahead(monkeypatch):
+    _install_mac_worker_clock_skew(monkeypatch, days=2)
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="clock-ahead-request", actor="oidc-operator",
+    )
+
+    claimed = await store.claim(
+        attempt_id=attempt["_id"], worker_id="worker-a", lease_seconds=60,
+    )
+    assert claimed["lease_expires_at"] == attempts.server_now + timedelta(seconds=60)
+    heartbeat = await store.heartbeat(
+        attempt_id=attempt["_id"], worker_id="worker-a", lease_seconds=90,
+    )
+    assert heartbeat["lease_expires_at"] == attempts.server_now + timedelta(seconds=90)
+    finished = await store.finish(
+        attempt_id=attempt["_id"], worker_id="worker-a", verified=True,
+        provider_deployment_id="deployment-clock", result_summary="Verified",
+    )
+    assert finished["finished_at"] == attempts.server_now
+
+
+@pytest.mark.asyncio
+async def test_mac_deployment_expiry_uses_database_clock_when_worker_is_behind(monkeypatch):
+    _install_mac_worker_clock_skew(monkeypatch, days=-2)
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="clock-behind-request", actor="oidc-operator",
+    )
+    await store.claim(
+        attempt_id=attempt["_id"], worker_id="worker-a", lease_seconds=15,
+    )
+    attempts.items[attempt["_id"]]["lease_expires_at"] = attempts.server_now - timedelta(seconds=1)
+
+    with pytest.raises(MacDeploymentConflict, match="expired"):
+        await store.heartbeat(
+            attempt_id=attempt["_id"], worker_id="worker-a", lease_seconds=30,
+        )
+    reclaimed = await store.claim(
+        attempt_id=attempt["_id"], worker_id="worker-b", lease_seconds=30,
+    )
+    assert reclaimed["worker_id"] == "worker-b"
+    assert reclaimed["attempt_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_mac_claim_next_uses_database_clock_when_worker_is_ahead(monkeypatch):
+    _install_mac_worker_clock_skew(monkeypatch, days=2)
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="claim-next-clock-123", actor="oidc-operator",
+    )
+    claimed = await store.claim_next(worker_id="queue-worker", lease_seconds=45)
+    assert claimed is not None
+    assert claimed["lease_expires_at"] == attempts.server_now + timedelta(seconds=45)
+    assert claimed["started_at"] == attempts.server_now
 
 @pytest.mark.asyncio
 async def test_deployment_attempt_is_idempotent_and_only_approved_revisions_are_eligible():
@@ -334,3 +439,71 @@ async def test_targeted_claim_terminalizes_expired_lease_at_retry_ceiling():
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 1
     assert terminal["finished_at"] is not None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("worker_clock_skew_days", [2, -2])
+async def test_mac_deployment_worker_lease_uses_real_mongodb_clock(
+    monkeypatch, worker_clock_skew_days,
+):
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    from odei_api.services import mac_deployments
+
+    class SkewedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + timedelta(days=worker_clock_skew_days)
+
+    monkeypatch.setattr(mac_deployments, "datetime", SkewedDateTime)
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_mac_clock_{uuid4().hex}"
+    database = client[database_name]
+    store = MongoMacDeploymentStore(database["attempts"], Environments())
+    try:
+        await store.initialize()
+        attempt = await store.create_attempt(
+            environment="staging", version=7, provider="aws",
+            idempotency_key=f"clock-skew-{uuid4().hex}",
+            actor="oidc-operator",
+        )
+        await store.claim(
+            attempt_id=attempt["_id"], worker_id="clock-worker-a",
+            lease_seconds=60,
+        )
+        row = await database["attempts"].find_one({"_id": attempt["_id"]})
+        real_now = datetime.now(timezone.utc)
+        assert row is not None
+        expiry = row["lease_expires_at"].replace(tzinfo=timezone.utc)
+        assert real_now + timedelta(seconds=45) < expiry
+        assert expiry < real_now + timedelta(seconds=75)
+
+        if worker_clock_skew_days > 0:
+            renewed = await store.heartbeat(
+                attempt_id=attempt["_id"], worker_id="clock-worker-a",
+                lease_seconds=90,
+            )
+            renewed_expiry = renewed["lease_expires_at"].replace(tzinfo=timezone.utc)
+            renewed_now = datetime.now(timezone.utc)
+            assert renewed_now + timedelta(seconds=75) < renewed_expiry
+            assert renewed_expiry < renewed_now + timedelta(seconds=105)
+        else:
+            await database["attempts"].update_one(
+                {"_id": attempt["_id"]},
+                {"$set": {"lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+            )
+            with pytest.raises(MacDeploymentConflict):
+                await store.heartbeat(
+                    attempt_id=attempt["_id"], worker_id="clock-worker-a",
+                )
+            reclaimed = await store.claim(
+                attempt_id=attempt["_id"], worker_id="clock-worker-b",
+                lease_seconds=30,
+            )
+            assert reclaimed["worker_id"] == "clock-worker-b"
+            assert reclaimed["attempt_count"] == 2
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
