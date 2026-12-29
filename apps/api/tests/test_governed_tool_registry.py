@@ -63,19 +63,28 @@ def test_side_effecting_tool_requires_scope_bound_one_use_approval():
 
 
 @pytest.mark.parametrize("changes", [
-    {"project_id": "other"}, {"actor_subject": "other"},
-    {"tool_name": "delete_workspace"}, {"arguments_sha256": "0" * 64},
-    {"expires_at": 0},
+    {"organization_id": "other"}, {"project_id": "other"},
+    {"actor_issuer": "https://other-identity.example"},
+    {"actor_subject": "other"}, {"tool_name": "delete_workspace"},
+    {"arguments_sha256": "0" * 64}, {"expires_at": 0},
 ])
 def test_approval_is_bound_to_identity_scope_tool_and_exact_arguments(changes):
     calls = []
-    registry, _ = _registry(lambda args: calls.append(args))
+    consumed = []
+    events = []
+    registry, _ = _registry(
+        lambda args: calls.append(args),
+        audit=events.append,
+        consume=lambda approval: consumed.append(approval) or True,
+    )
     with pytest.raises(GovernedToolError, match="approval"):
         registry.execute(
             "run_diagnostics", {"profile": "python"},
             approval=_approval({"profile": "python"}, **changes),
         )
     assert calls == []
+    assert consumed == []
+    assert events == []
 
 
 def test_unknown_and_mode_unauthorized_tools_fail_closed():
