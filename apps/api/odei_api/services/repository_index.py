@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import os
-import regex as bounded_regex
+import re
 import stat
+
+import regex as bounded_regex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
