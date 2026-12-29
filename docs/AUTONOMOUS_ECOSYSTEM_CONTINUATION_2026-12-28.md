@@ -584,3 +584,24 @@ No branch protection, production deployment, production database, NEXUS write ca
 ### Latest PR #554/#555 workflow scheduling refresh — 2026-12-29
 - Parent #554 latest head `99db6b878d63e38c7ed98671b988e11a84a3e92c`: PR API CI `52523144879` and Security Scanning `52523144963` now have jobs created. API smoke and desktop-security passed; remaining API matrix/MongoDB/web and security audit/CodeQL jobs are queued or running. No complete parent-head pass claimed.
 - Child #555 latest head `96ed2ba80913518686fe7380ded9fe06a1ab15cb`: PR API CI `52523019321` has all eight jobs created (production smoke passed; remaining matrix/MongoDB/web/desktop jobs queued or running). Security Scanning `52523019137` has now created all five jobs, currently queued; no pass claimed.
+
+## Parallel engineering continuation — 2026-12-29 (late update)
+
+### PR #560 — companion durable journal receipt integrity
+- Corrected head `0711a8e82ba11ce89f17682f3ada34214f241400` passed exact-head API CI `52530307954` (8/8), Security Scanning `52530307934` (5/5 including CodeQL), and API Container Build `52530307924`.
+- Initial CI caught decoded JSON `null` accepted for a terminal receipt; corrected by requiring object receipts for all terminal states. PR #560 remains draft/open/unmerged. It is only a receipt-integrity increment; full issue #87 atomicity, process-death recovery and Windows/POSIX parity remain outstanding.
+
+### PR #561 — repository semantic vector integer overflow
+- Added draft PR #561, initially head `a268a58cca40ed8d2449440d8aa2946279b9f840`, stacked on PR #413. Fixes `math.isfinite()` coercion overflow for arbitrary-precision Python/JSON integer vector components and adds a 10,001-digit query-vector regression.
+- First exact-head PR API CI `52531458138` reached all Linux jobs, Web, MongoDB and desktop security successfully; Windows Python 3.10 was still running at last poll. First Security Scanning `52531458296` failed only Web dependency audit because the PR merge ref inherited vulnerable Monaco DOMPurify from its base branch. Other security jobs and CodeQL passed.
+- Synchronized the exact four web remediation files from PR #328's validated head onto the child branch, commit `f14fa91ad98dbdcaee5ea357a4fe4d00bf4d2670`. Fresh exact-head runs: API CI `52531848383` queued; Security Scanning `52531848389` Web audit passed and CodeQL running, other audits queued; API Container Build `52531848395` running. No complete pass claimed yet.
+
+### PR #562 — MAD incident version overflow
+- Added draft PR #562, branch `fix/mad-incident-bson-version-overflow-20261229`, latest head `7d0e702e1d1e771fc772a39def4b0e122ec6e6d1`, stacked on PR #521.
+- Constrains persisted aggregate/history versions to signed BSON int64, rejects corrupt out-of-range versions, and blocks alert reopen/metadata updates and operator transitions that would increment the maximum value. Tests assert no state mutation on overflow.
+- Exact-head PR API CI `52531691564` and Security Scanning `52531691523` were in progress at latest poll; API Container Build `52531691447` passed. API matrix/Web/MongoDB and CodeQL were still running; no complete pass claimed.
+
+### Repository intelligence and MAD scope
+- PR #561 is a bounded correctness fix only. Issue #86 still requires language-aware symbol/reference extraction, incremental indexing, secret/vendor exclusion, tenant isolation, stale provenance, deletion propagation, retrieval-quality measurement and authenticated browser provenance.
+- PR #562 is a bounded persistence-boundary fix only. MAD operational telemetry, operator authorization, alert lifecycle integration and recovery drills remain outstanding.
+- No PR was merged, no protected branch changed, no production data/deployment altered, and no write-capable NEXUS tool was enabled.
