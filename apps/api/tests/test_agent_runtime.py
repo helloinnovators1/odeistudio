@@ -444,7 +444,10 @@ def test_agent_propagates_governed_audit_failure_without_model_retry(tmp_path):
     governed.register(ToolDefinition(
         name="read_attached_excerpt",
         capability="workspace.read",
-        schema=tools.schemas()[0]["parameters"],
+        schema=next(
+            item["parameters"] for item in tools.schemas()
+            if item["name"] == "read_attached_excerpt"
+        ),
         handler=lambda arguments: handler_calls.append(arguments) or "content",
         description="Read an attached file excerpt.",
         approval_required=False,
