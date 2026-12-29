@@ -62,7 +62,7 @@ def _reject_duplicate_json_object_keys(pairs: list[tuple[str, Any]]) -> dict[str
 def _strict_json_loads(value: Any, *, max_bytes: int) -> Any:
     """Decode bounded UTF-8 JSON without ambiguous keys or non-finite numbers."""
     if not isinstance(value, str):
-        raise ValueError("Persisted JSON must be UTF-8 text")
+        raise TypeError("Persisted JSON must be UTF-8 text")
     try:
         if len(value.encode("utf-8")) > max_bytes:
             raise ValueError("Persisted JSON exceeds its size limit")
