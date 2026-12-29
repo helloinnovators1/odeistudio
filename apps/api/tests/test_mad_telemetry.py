@@ -488,3 +488,32 @@ def test_mad_alert_evaluation_allows_missing_queue_timestamps_when_queue_is_empt
         "executions_24h": {"failed": 0},
     }
     assert evaluate_mad_alerts(metrics) == []
+
+
+
+@pytest.mark.parametrize(
+    ("oldest_queued_at", "observed_at"),
+    [
+        ("2026-11-22T11:30:00", "2026-11-22T12:00:00"),
+        ("2026-11-22T11:30:00", "2026-11-22T12:00:00+00:00"),
+        ("2026-11-22T11:30:00+00:00", "2026-11-22T12:00:00"),
+    ],
+)
+def test_mad_queue_age_treats_timezone_naive_timestamps_as_utc_consistently(
+    oldest_queued_at, observed_at,
+):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    metrics = {
+        "observed_at": observed_at,
+        "workers": {"state": "healthy", "fresh": 1},
+        "queue": {
+            "queued": 1,
+            "active": 0,
+            "oldest_queued_at": oldest_queued_at,
+        },
+        "executions_24h": {"failed": 0},
+    }
+    alerts = evaluate_mad_alerts(metrics)
+    backlog = next(alert for alert in alerts if alert["id"] == "mad.execution.queue_backlog")
+    assert backlog["age_seconds"] == 30 * 60
