@@ -312,3 +312,21 @@ def test_mcp_gateway_rejects_invalid_call_arguments_before_network_dispatch():
     assert methods == before_call
     client.close()
 
+@pytest.mark.parametrize(("property_type", "enum_values"), [
+    ("string", [1]),
+    ("integer", [True]),
+    ("number", [False]),
+    ("boolean", [1]),
+])
+def test_mcp_tool_schema_rejects_enum_values_with_mismatched_primitive_types(
+    property_type, enum_values,
+):
+    with pytest.raises(McpGatewayError, match="enum values do not match"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {
+                "value": {"type": property_type, "enum": enum_values},
+            },
+            "required": [],
+        })
+
