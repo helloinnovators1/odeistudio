@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
+    _strict_tool_schema,
     load_mcp_servers,
 )
 
@@ -170,3 +171,55 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+
+def test_mcp_tool_schema_preserves_and_validates_optional_primitive_properties():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+
+    assert set(schema["properties"]) == {"query", "limit"}
+    assert schema["required"] == ["query"]
+    assert schema["properties"]["limit"]["minimum"] == 1
+    assert schema["properties"]["limit"]["maximum"] == 20
+
+
+@pytest.mark.parametrize("optional_property", [
+    ("bad-name", {"type": "string"}),
+    ("nested", {"type": "object"}),
+    ("untyped", {}),
+    ("items", {"type": "array"}),
+])
+def test_mcp_tool_schema_rejects_invalid_optional_properties(optional_property):
+    name, spec = optional_property
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {name: spec},
+            "required": [],
+        })
+
+
+@pytest.mark.parametrize("bound", [float("inf"), float("-inf"), float("nan")])
+def test_mcp_tool_schema_rejects_non_finite_numeric_bounds(bound):
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"limit": {"type": "number", "maximum": bound}},
+            "required": [],
+        })
+
+
+def test_mcp_tool_schema_rejects_non_finite_enum_values():
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"ratio": {"type": "number", "enum": [1.0, float("inf")]}},
+            "required": [],
+        })
