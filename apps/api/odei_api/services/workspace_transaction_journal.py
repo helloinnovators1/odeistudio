@@ -410,7 +410,7 @@ class DurableWorkspaceJournal:
         try:
             with closing(self._connect()) as connection:
                 row = connection.execute(
-                    "SELECT state, receipt_json FROM patch_transactions "
+                    "SELECT state, payload_json, receipt_json FROM patch_transactions "
                     "WHERE root_key=? AND transaction_id=?",
                     (root_key, transaction_id),
                 ).fetchone()
@@ -421,6 +421,15 @@ class DurableWorkspaceJournal:
         state = row["state"]
         if state not in {"pending", "committed", "recovered", "conflict"}:
             raise WorkspaceJournalError("Workspace transaction state is corrupt")
+        raw_payload = row["payload_json"]
+        if not isinstance(raw_payload, str):
+            raise WorkspaceJournalError("Workspace transaction payload is corrupt")
+        # finish() compacts before-images only after a committed/recovered
+        # outcome. A conflict must retain them for a later safe retry.
+        if state in {"committed", "recovered"} and raw_payload != "[]":
+            raise WorkspaceJournalError("Finalized workspace transaction payload is corrupt")
+        if state in {"pending", "conflict"} and raw_payload == "[]":
+            raise WorkspaceJournalError("Recoverable workspace transaction payload is missing")
         if state == "pending" and row["receipt_json"] is not None:
             raise WorkspaceJournalError("Pending workspace transaction receipt is corrupt")
         if state != "pending" and row["receipt_json"] is None:
