@@ -765,6 +765,7 @@ def test_prepare_rejects_serialized_payload_over_limit_before_journal_write(
     tmp_path, monkeypatch,
 ):
     import sqlite3
+
     from odei_api.services import workspace_transaction_journal as journal_module
 
     database = tmp_path / "journal.sqlite3"
