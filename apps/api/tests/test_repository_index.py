@@ -87,6 +87,25 @@ def test_rejects_symlink_workspace_and_does_not_follow_file_symlinks(tmp_path):
         RepositoryIndex(root / "linked.txt")
 
 
+def test_does_not_follow_directory_symlink_outside_authorized_workspace(tmp_path):
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    (outside / "secret.py").write_text("external directory marker", encoding="utf-8")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    try:
+        (root / "linked-directory").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    index = RepositoryIndex(root)
+    result = index.rebuild_or_update()
+
+    assert result.indexed == 0
+    assert index.search("external directory marker") == []
+    assert index.file_provenance("linked-directory/secret.py") is None
+
+
 def test_search_validates_limits_and_invalid_regex(tmp_path):
     (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
     index = RepositoryIndex(tmp_path)
