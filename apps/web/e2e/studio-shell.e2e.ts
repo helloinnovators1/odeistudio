@@ -392,3 +392,14 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
   await expect(editor.locator(".view-lines")).toContainText("ODEI Monaco");
   expect(externalMonacoRequests).toEqual([]);
 });
+
+
+test("Monaco's vendored sanitizer entry executes patched DOMPurify against hostile HTML", async ({ page }) => {
+  await page.goto("/e2e/fixtures/monaco-sanitizer.html");
+  const body = page.locator("body");
+  await expect(body).toHaveAttribute("data-sanitizer-version", "3.5.2");
+  await expect(body).toHaveAttribute("data-unsafe-attributes", "false");
+  await expect(body).toHaveAttribute("data-unsafe-href", "false");
+  await expect(body).toHaveAttribute("data-xss-executed", "false");
+  await expect(page.locator("#output")).toContainText("unsafe link");
+});
