@@ -303,3 +303,34 @@ async def test_worker_ledger_rejects_malformed_attempt_and_worker_identity_befor
     store = MongoMacDeploymentStore(NeverUsedAttempts(), Environments())
     with pytest.raises(MacDeploymentError, match="invalid"):
         await getattr(store, method)(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_targeted_claim_terminalizes_expired_lease_at_retry_ceiling():
+    attempts = Attempts()
+    store = MongoMacDeploymentStore(attempts, Environments())
+    queued = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="targeted-exhaustion-123", actor="oidc-operator",
+    )
+    running = await store.claim(
+        attempt_id=queued["_id"], worker_id="worker-crashed",
+        lease_seconds=15, max_attempts=1,
+    )
+    assert running["attempt_count"] == 1
+    attempts.items[queued["_id"]]["lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+
+    with pytest.raises(MacDeploymentConflict, match="retry limit"):
+        await store.claim(
+            attempt_id=queued["_id"], worker_id="worker-retry",
+            lease_seconds=15, max_attempts=1,
+        )
+
+    terminal = attempts.items[queued["_id"]]
+    assert terminal["state"] == "failed"
+    assert terminal["verified"] is False
+    assert terminal["lease_expires_at"] is None
+    assert terminal["attempt_count"] == 1
+    assert terminal["finished_at"] is not None
