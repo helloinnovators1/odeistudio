@@ -145,7 +145,7 @@ async def test_mac_deployment_expiry_uses_database_clock_when_worker_is_behind(m
         environment="staging", version=7, provider="aws",
         idempotency_key="clock-behind-request", actor="oidc-operator",
     )
-    claimed = await store.claim(
+    await store.claim(
         attempt_id=attempt["_id"], worker_id="worker-a", lease_seconds=15,
     )
     attempts.items[attempt["_id"]]["lease_expires_at"] = attempts.server_now - timedelta(seconds=1)
