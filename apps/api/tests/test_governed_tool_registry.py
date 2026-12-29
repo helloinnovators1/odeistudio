@@ -253,3 +253,45 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+def test_approval_consumption_race_dispatches_at_most_once():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    calls = []
+    registry, _events = _registry(lambda args: calls.append(args) or {"ok": True})
+    arguments = {"profile": "python"}
+    approval = _approval(arguments)
+    barrier = Barrier(2)
+
+    def execute():
+        barrier.wait(timeout=5)
+        try:
+            registry.execute("run_diagnostics", arguments, approval=approval)
+        except GovernedToolError:
+            return "blocked"
+        return "executed"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _index: execute(), range(2)))
+
+    assert sorted(outcomes) == ["blocked", "executed"]
+    assert calls == [arguments]
+
+
+def test_durable_approval_consumer_rejection_prevents_audit_and_handler():
+    calls = []
+    registry, events = _registry(
+        lambda args: calls.append(args),
+        consume=lambda _approval: False,
+    )
+    arguments = {"profile": "python"}
+
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute(
+            "run_diagnostics", arguments, approval=_approval(arguments)
+        )
+
+    assert calls == []
+    assert events == []
+
