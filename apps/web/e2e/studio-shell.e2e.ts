@@ -321,7 +321,7 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
     const url = new URL(request.url());
     if (
       url.origin !== "http://127.0.0.1:3002" &&
-      /monaco-editor|\\/vs\\/loader\\.js|\\/vs\\/editor\\.editor\.main/i.test(url.pathname)
+      /monaco-editor|\/vs\/loader\.js|\/vs\/editor\/editor\.main/i.test(url.pathname)
     ) externalMonacoRequests.push(request.url());
   });
 
@@ -344,7 +344,7 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
         { path: "src/hello.ts", size: 36 },
       ] }) });
     } else if (url.pathname === "/v1/workspaces/workspace-1/file" && url.searchParams.get("path") === "src/hello.ts") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ content: "export const greeting = 'ODEI Monaco';\\n" }) });
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ content: "export const greeting = 'ODEI Monaco';\n" }) });
     } else if (url.pathname === "/v1/session/revoke") {
       await route.fulfill({ status: 204, body: "" });
     } else {
@@ -359,7 +359,7 @@ test("workspace file opens the self-hosted Monaco runtime without a CDN loader",
   await page.getByRole("button", { name: "Pair device" }).click();
   await expect(page.getByLabel("WORKSPACE")).toBeVisible();
   await page.getByLabel("WORKSPACE").selectOption("workspace-1");
-  await page.getByRole("treeitem", { name: /hello\\.ts/ }).click();
+  await page.getByRole("treeitem", { name: /hello\.ts/ }).click();
 
   const editor = page.locator(".monaco-editor");
   await expect(editor).toBeVisible();
