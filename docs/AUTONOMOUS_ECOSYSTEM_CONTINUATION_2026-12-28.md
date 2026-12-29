@@ -388,3 +388,10 @@ The following current PR heads were re-queried after the previous programme upda
 - **PR #525** `6685f21e6247cd212af581c08f459fb4715ef65a`: no PR-event workflow runs were returned for this exact head; its push API CI `52464774530` and Security Scanning `52464774515` completed successfully. The PR remains non-mergeable against its stacked base and broader crash/recovery acceptance is outstanding.
 
 These results are exact-head CI evidence only. They do not constitute independent review, protected-main merge, issue acceptance, staging acceptance or production readiness.
+
+
+### PR #555 latest prospectus increment
+
+- Advanced PR #555 to `fce50f0d011f05a224873d43f982a764d8d26df8` with an additional partner-safety clarification: in-kind contributions must record ownership, permitted use, valuation basis, access scope/expiry, security responsibilities and return/disposal obligations; partner support does not grant production/customer-data/credential/agent-execution access.
+- PR #555 remains stacked on #554. The current PR fetch reports mergeable=true after GitHub recalculation; the base branch's latest strategy/specification head is `ac9cf076191e60c92f91a11577867a7ff16acb34`.
+- No workflow run was returned for the new #555 head at the latest query. Do not carry forward the old stale-merge-context failure as a current-head result, and do not claim the new head is CI-verified. Fresh workflow evidence is still required.
