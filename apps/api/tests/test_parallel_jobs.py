@@ -60,6 +60,46 @@ class Collection:
     def __init__(self):
         self.rows = {}
         self.events = []
+        self.server_now = datetime.now(timezone.utc)
+
+    def _value(self, expression, row):
+        if expression == "$$NOW":
+            return self.server_now
+        if isinstance(expression, str) and expression.startswith("$"):
+            return row.get(expression[1:])
+        if isinstance(expression, dict) and "$add" in expression:
+            values = [self._value(value, row) for value in expression["$add"]]
+            if isinstance(values[0], datetime):
+                return values[0] + timedelta(milliseconds=values[1])
+            return sum(values)
+        return expression
+
+    def _matches_expression(self, expression, row):
+        operator, operands = next(iter(expression.items()))
+        left, right = (self._value(value, row) for value in operands)
+        if operator == "$gt":
+            return left > right
+        if operator == "$lte":
+            return left <= right
+        raise AssertionError(f"unsupported fake MongoDB expression: {operator}")
+
+    def _apply_update(self, row, update):
+        if isinstance(update, list):
+            for stage in update:
+                if "$set" in stage:
+                    for key, value in stage["$set"].items():
+                        row[key] = self._value(value, row)
+                if "$unset" in stage:
+                    fields = stage["$unset"]
+                    for key in ([fields] if isinstance(fields, str) else fields):
+                        row.pop(key, None)
+            return
+        row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            row[key] = row.get(key, 0) + amount
+        for key in update.get("$unset", {}):
+            row.pop(key, None)
+
     async def create_index(self, *_args, **_kwargs):
         return None
     async def insert_one(self, row, **_kwargs):
@@ -73,7 +113,9 @@ class Collection:
     def find(self, query):
         rows = list(self.rows.values())
         for key, value in query.items():
-            if isinstance(value, dict) and "$lte" in value:
+            if key == "$expr":
+                rows = [row for row in rows if self._matches_expression(value, row)]
+            elif isinstance(value, dict) and "$lte" in value:
                 rows = [r for r in rows if r.get(key) and r[key] <= value["$lte"]]
             elif isinstance(value, dict) and "$in" in value:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
@@ -89,24 +131,18 @@ class Collection:
         row = await self.find_one(query)
         if row is None:
             return None
-        row.update(update.get("$set", {}))
-        for key, amount in update.get("$inc", {}).items():
-            row[key] = row.get(key, 0) + amount
+        self._apply_update(row, update)
         return row
     async def update_one(self, query, update, **_kwargs):
         row = await self.find_one(query)
         if row is None:
             return Result(0)
-        row.update(update.get("$set", {}))
-        for key, amount in update.get("$inc", {}).items():
-            row[key] = row.get(key, 0) + amount
+        self._apply_update(row, update)
         return Result()
     async def update_many(self, query, update, **_kwargs):
         rows = await self.find(query).to_list(1000)
         for row in rows:
-            row.update(update.get("$set", {}))
-            for key, amount in update.get("$inc", {}).items():
-                row[key] = row.get(key, 0) + amount
+            self._apply_update(row, update)
         return Result(len(rows))
 
 
@@ -752,4 +788,88 @@ async def test_parallel_job_heartbeat_rejects_non_integer_or_out_of_range_lease(
             worker_id="worker-a",
             lease_token="a" * 32,
             lease_seconds=lease_seconds,
+        )
+
+
+def _install_parallel_worker_clock_skew(monkeypatch, *, days):
+    from odei_api.services import parallel_jobs
+
+    class SkewedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + timedelta(days=days)
+
+    monkeypatch.setattr(parallel_jobs, "datetime", SkewedDateTime)
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_lease_uses_mongodb_clock_when_worker_clock_is_ahead(monkeypatch):
+    _install_parallel_worker_clock_skew(monkeypatch, days=2)
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="clock-ahead",
+        jobs=[{"job_id": "clock-ahead-job"}],
+    )
+
+    claimed = await store.claim_next(worker_id="worker-a", lease_seconds=60)
+    assert claimed is not None
+    assert claimed.lease_expires_at == jobs.server_now + timedelta(seconds=60)
+    assert await store.get_claimed(
+        organization_id="org", project_id="project", job_id=claimed.id,
+        worker_id="worker-a", lease_token=claimed.lease_token,
+    ) is not None
+
+    await store.heartbeat(
+        organization_id="org", job_id=claimed.id, worker_id="worker-a",
+        lease_token=claimed.lease_token, lease_seconds=90,
+    )
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    assert row["lease_expires_at"] == jobs.server_now + timedelta(seconds=90)
+
+
+@pytest.mark.asyncio
+async def test_parallel_job_expiry_uses_mongodb_clock_when_worker_clock_is_behind(monkeypatch):
+    _install_parallel_worker_clock_skew(monkeypatch, days=-2)
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="clock-behind",
+        jobs=[{"job_id": "clock-behind-job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker-a")
+    assert claimed is not None
+    row = next(row for row in jobs.rows.values() if row["job_id"] == claimed.id)
+    row["lease_expires_at"] = jobs.server_now - timedelta(seconds=1)
+
+    assert await store.get_claimed(
+        organization_id="org", project_id="project", job_id=claimed.id,
+        worker_id="worker-a", lease_token=claimed.lease_token,
+    ) is None
+    with pytest.raises(ParallelJobConflict, match="expired|missing"):
+        await store.cancellation_requested(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.heartbeat(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.checkpoint(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            checkpoint={"step": 1},
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.retry(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+        )
+    with pytest.raises(ParallelJobConflict):
+        await store.finish(
+            organization_id="org", job_id=claimed.id, worker_id="worker-a",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            outcome="completed",
         )
