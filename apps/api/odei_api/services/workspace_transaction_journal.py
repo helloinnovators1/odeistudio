@@ -290,6 +290,8 @@ class DurableWorkspaceJournal:
         """Persist a terminal transaction state and compact away source before-images."""
         if state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
+        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+            raise ValueError("Transaction ID is invalid")
         if not isinstance(receipt, dict):
             raise TypeError("Transaction receipt must be an object")
         try:
@@ -305,7 +307,7 @@ class DurableWorkspaceJournal:
                 cursor = connection.execute(
                     "UPDATE patch_transactions SET state=?, updated_at=?, "
                     "payload_json=CASE WHEN ?='conflict' THEN payload_json ELSE '[]' END, "
-                    "receipt_json=? WHERE transaction_id=? AND state IN ('pending', 'conflict')",
+                    "receipt_json=? WHERE transaction_id=? AND state='pending'",
                     (state, time.time(), state, receipt_json, transaction_id),
                 )
                 if cursor.rowcount != 1:
