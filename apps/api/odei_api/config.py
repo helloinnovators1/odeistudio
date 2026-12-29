@@ -116,6 +116,12 @@ class Settings(BaseSettings):
             try:
                 proxy = urlsplit(self.nexus_mcp_egress_proxy_url.strip())
                 proxy_port = proxy.port
+                proxy_host = proxy.hostname
+                if proxy.netloc.startswith("["):
+                    # urllib exposes bracket contents as hostname without guaranteeing
+                    # that they are a valid IPv6 literal (notably on Windows).
+                    import ipaddress
+                    ipaddress.IPv6Address(proxy_host or "")
             except ValueError as exc:
                 raise ValueError("NEXUS_MCP_EGRESS_PROXY_URL is invalid") from exc
             if (
