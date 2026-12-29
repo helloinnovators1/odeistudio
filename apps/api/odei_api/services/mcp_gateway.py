@@ -119,10 +119,9 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     ):
         raise McpGatewayError("MCP tool input schema is invalid")
     narrowed: dict[str, Any] = {}
-    for name in required:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+    for name, spec in properties.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        spec = properties[name]
         if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
             raise McpGatewayError("MCP tool arguments must use supported primitive types")
         item = {"type": spec["type"]}
@@ -131,12 +130,16 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 candidate = spec[key]
                 if key == "enum" and (
                     not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
+                    or any(
+                        not isinstance(x, (str, int, float, bool))
+                        or (isinstance(x, float) and not __import__("math").isfinite(x))
+                        for x in candidate
+                    )
                 ):
                     raise McpGatewayError("MCP tool enum is invalid")
                 if key != "enum" and (
                     isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0
+                    or candidate < 0 or (isinstance(candidate, float) and not __import__("math").isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 item[key] = candidate
