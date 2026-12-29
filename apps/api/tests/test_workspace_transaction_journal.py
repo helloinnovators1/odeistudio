@@ -486,3 +486,31 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+@pytest.mark.parametrize("corruption", ["invalid_before_image", "tampered_patch_hash", "unsafe_patch_path"])
+def test_pending_rejects_corrupted_persisted_recovery_manifest(tmp_path, corruption):
+    import json
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    patch = _patch("src/main.py", "before", "after")
+    transaction_id = journal.prepare(root_key, [patch], ["before"])
+
+    payload = [{"patch": patch, "before": "before"}]
+    if corruption == "invalid_before_image":
+        payload[0]["before"] = 42
+    elif corruption == "tampered_patch_hash":
+        payload[0]["patch"]["result_sha256"] = "0" * 64
+    else:
+        payload[0]["patch"]["path"] = "../outside.py"
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="record is corrupt"):
+        journal.pending(root_key)
