@@ -104,7 +104,7 @@ test("node-gyp 13 tar v8 async-iterable implementation needs no compatibility re
       "    await finished(source.resume())",
       "  }",
       ")",
-    ].join("\\n"));
+    ].join("\n"));
     const before = fs.readFileSync(fixture, "utf8");
     assert.equal(patchNodeGypInstallFile(fixture), false);
     assert.equal(fs.readFileSync(fixture, "utf8"), before);
