@@ -248,3 +248,52 @@ For every component, report one of:
 - Production-ready (only with evidence).
 
 Attach code paths, commit/PR references, test commands/results, provider sandbox evidence and known limitations. Documentation alone is not implementation evidence.
+
+
+## 12. Supplemental domain invariants and reconciliation details
+
+The following detailed controls preserve the domain-level requirements from the earlier partner-finance research and must be treated as normative when this proposal is translated into implementation.
+
+### Agreement and contribution invariants
+
+- Every query and record is scoped to an authenticated organization; partner-facing access is additionally scoped to the partner principal and its agreements.
+- A signed, immutable, effective agreement version is the only authority for a financial entitlement. A package label, admin field or unsigned draft cannot create a payable.
+- Donations, grants and non-return sponsorships cannot accrue ROI or repayment entitlements unless a separate, lawful, signed agreement expressly changes the arrangement's classification.
+- Cash contributions, in-kind contributions, grants, donations, sponsorships and financing remain distinct classifications. An in-kind valuation is not cash received.
+- Only active signed agreement versions inside their effective period may accrue entitlements. Agreement activation must be separately authorized from authoring.
+
+### Money, FX and ledger invariants
+
+- Store money as integer minor units with ISO currency and the applicable currency exponent captured at event time. Never use binary floating point for persisted financial amounts.
+- Never combine currencies without a separately recorded, sourced and timestamped FX conversion event and corresponding journal entries.
+- Financial history is append-only. Correct errors with reversing/adjusting journal entries and a new calculation run; never edit a settled journal entry or published statement.
+- Journal entries are balanced per currency: total debits equal total credits for each currency in each journal.
+- A unique source-event/idempotency key prevents duplicate posting. Keep customer revenue, tax payable, refunds/chargebacks, restricted funds, operating cash, partner payable and payout-clearing accounts distinguishable.
+- Revenue eligibility is based on settled, reconciled receipts—not invoices, estimates, authorizations, internal transfers or unpaid receivables.
+- A calculation must be reproducible from its immutable input snapshot, agreement version, formula version, source watermark and code version. Late refunds or chargebacks create adjustment events and a new run; they do not mutate an earlier run.
+- A published statement is immutable. Corrections issue a new statement version linked to an adjustment and preserve the original content digest.
+
+### Beneficiary and payout invariants
+
+- Store only opaque provider beneficiary references and masked destination displays. Do not persist wallet PINs, bank credentials, full card details or unnecessary raw identity evidence in ordinary application documents.
+- Destination changes require step-up verification, risk controls/cooling-off where appropriate, notification and immutable audit events.
+- Payout idempotency identity must survive retries and worker restarts. A retry must not create a second payable or transfer.
+- Use a transactional outbox: reserve the payable and commit a payout-intent event atomically, then dispatch to the provider. Provider webhooks enter a signature-verified, deduplicated inbox with replay protection.
+- A timeout or ambiguous provider response is an unknown/pending outcome, not proof of failure and never proof of settlement. Reconcile against provider settlement records before marking a payout settled.
+- A failed, returned or reversed transfer restores or adjusts the payable through a compensating journal entry only after provider reconciliation.
+- Do not expose generic endpoints that accept a client-supplied ROI percentage, payable amount, arbitrary wallet destination or provider transfer status.
+
+### Additional calculation and recovery acceptance tests
+
+- Contract effective-date boundaries, suspended/expired agreements, threshold and cap exhaustion, prior cumulative entitlement and paid/credited amounts.
+- Distinct currency ledgers cannot net without a recorded FX event; journal balancing is enforced per currency.
+- Frozen input snapshots reproduce identical integer results and statement digests.
+- Two workers closing the same period concurrently cannot create duplicate calculations, statements or liabilities.
+- Crash after payable reservation, after provider submission and before webhook acknowledgement recovers without duplicate transfer.
+- Unknown provider outcomes reconcile without creating a second payout; failed, returned and reversed payments restore the payable exactly once.
+- Signer/approver separation-of-duties violations, unauthorized agreement activation, beneficiary changes and payout approvals are rejected and audited.
+- Forged, replayed, stale and out-of-order webhooks are rejected or quarantined without changing settled financial state.
+- Sensitive beneficiary and identity data never appear in logs, traces, errors or ordinary audit payloads.
+- Provider acceptance evidence explicitly covers the ODEI legal entity, country, settlement currency, recipient country and destination type. Checkout/collection support alone is not evidence of partner-payout support.
+
+These requirements are design and acceptance criteria only. They do not mean that partner accounts, agreements, ledgers, statements, beneficiary records, payout adapters or production finance workflows have been implemented.
