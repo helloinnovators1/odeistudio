@@ -598,3 +598,31 @@ def test_finish_rejects_invalid_transaction_ids_before_database_update(tmp_path,
         journal.finish(
             transaction_id, state="committed", receipt={"ok": True}
         )
+
+
+
+def test_durable_workspace_lease_serializes_same_root_and_isolates_other_roots(tmp_path):
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceLease,
+    )
+
+    lease_directory = tmp_path / "workspace-leases"
+    first = DurableWorkspaceLease(lease_directory, timeout_seconds=0.1)
+    second = DurableWorkspaceLease(lease_directory, timeout_seconds=0.1)
+    root_key = "a" * 64
+    other_root_key = "b" * 64
+
+    with first.acquire(root_key):
+        # A separate selected workspace has an independent lock identity.
+        with second.acquire(other_root_key):
+            pass
+
+        # A second companion instance cannot enter the same workspace while
+        # the first transaction holds its SQLite write lock.
+        with pytest.raises(WorkspaceJournalError, match="busy"):
+            with second.acquire(root_key):
+                pytest.fail("a concurrent lease entered the same workspace")
+
+    # Releasing the first lease makes the workspace available again.
+    with second.acquire(root_key):
+        pass
