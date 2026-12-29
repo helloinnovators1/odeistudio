@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import stat
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from odei_api.services.repository_index import RepositoryIndex, RepositoryIndexError
@@ -157,3 +161,35 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+def test_repository_walk_excludes_windows_reparse_directories_and_files(tmp_path, monkeypatch):
+    from odei_api.services import repository_index
+
+    index = RepositoryIndex(tmp_path)
+    junction = tmp_path / "linked-directory"
+    linked_file = tmp_path / "linked-file.txt"
+    real_lstat = Path.lstat
+
+    def fake_walk(_root, *, topdown, followlinks):
+        assert topdown is True
+        assert followlinks is False
+        yield str(tmp_path), ["linked-directory"], ["linked-file.txt"]
+
+    def fake_lstat(path):
+        if path == junction:
+            return SimpleNamespace(
+                st_mode=stat.S_IFDIR | 0o755,
+                st_file_attributes=0x400,
+            )
+        if path == linked_file:
+            return SimpleNamespace(
+                st_mode=stat.S_IFREG | 0o644,
+                st_file_attributes=0x400,
+            )
+        return real_lstat(path)
+
+    monkeypatch.setattr(repository_index.os, "walk", fake_walk)
+    monkeypatch.setattr(Path, "lstat", fake_lstat)
+
+    assert list(index._walk()) == []
+

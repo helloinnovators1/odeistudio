@@ -74,6 +74,12 @@ class IndexUpdate:
     total_bytes: int
 
 
+def _is_reparse_point(metadata: os.stat_result) -> bool:
+    """Reject Windows junctions and other reparse points as well as symlinks."""
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(metadata, "st_file_attributes", 0) & reparse_flag)
+
+
 def _excluded(relative: Path, *, is_directory: bool) -> bool:
     parts = relative.parts
     lowered = tuple(part.casefold() for part in parts)
@@ -234,7 +240,12 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and not _excluded(relative, is_directory=True):
+                if (
+                    stat.S_ISDIR(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                    and not _excluded(relative, is_directory=True)
+                ):
                     safe_directories.append(name)
             directories[:] = safe_directories
             for name in sorted(filenames):
@@ -246,7 +257,11 @@ class RepositoryIndex:
                     info = candidate.lstat()
                 except OSError:
                     continue
-                if stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode):
+                if (
+                    stat.S_ISREG(info.st_mode)
+                    and not stat.S_ISLNK(info.st_mode)
+                    and not _is_reparse_point(info)
+                ):
                     yield candidate
 
     def rebuild_or_update(self) -> IndexUpdate:
