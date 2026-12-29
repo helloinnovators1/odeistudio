@@ -726,10 +726,10 @@ export default function App() {
 
       <div className={`workbench ${chatOpen ? `chat-${chatSide}` : "chat-closed"} mobile-${mobileView}`}>
         <nav className="activity-rail" aria-label="Activity bar">
-          <button className="rail-button active" title="Explorer" aria-label="Explorer" onClick={() => runWorkbenchCommand("explorer")}>▤</button>
-          <button className="rail-button" title="Search workspace files" aria-label="Search workspace files" onClick={() => runWorkbenchCommand("search")}>⌕</button>
-          <button className="rail-button" title="Source control status" aria-label="Source control status" onClick={() => runWorkbenchCommand("source-control")}>⑂</button>
-          <button className="rail-button" title="Open Agents and NEXUS" aria-label="Open Agents and NEXUS" onClick={() => runWorkbenchCommand("agents")}>✧</button>
+          <button className={`rail-button ${ideSidebarView === "explorer" ? "active" : ""}`} title="Explorer" aria-label="Explorer" aria-pressed={ideSidebarView === "explorer"} onClick={() => runWorkbenchCommand("explorer")}>▤</button>
+          <button className={`rail-button ${ideSidebarView === "search" ? "active" : ""}`} title="Search workspace files" aria-label="Search workspace files" aria-pressed={ideSidebarView === "search"} onClick={() => runWorkbenchCommand("search")}>⌕</button>
+          <button className={`rail-button ${ideSidebarView === "source-control" ? "active" : ""}`} title="Source control status" aria-label="Source control status" aria-pressed={ideSidebarView === "source-control"} onClick={() => runWorkbenchCommand("source-control")}>⑂</button>
+          <button className={`rail-button ${chatOpen ? "active" : ""}`} title="Open Agents and NEXUS" aria-label="Open Agents and NEXUS" aria-pressed={chatOpen} onClick={() => runWorkbenchCommand("agents")}>✧</button>
           <span className="rail-spacer" />
           <button className="rail-button" title="Settings" aria-label="Settings" onClick={() => setSettingsOpen(true)}>⚙</button>
         </nav>
