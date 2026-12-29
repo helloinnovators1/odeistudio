@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+test("Studio loads the shared Google Fonts Inter family", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('link[rel="stylesheet"][href*="fonts.googleapis.com/css2?family=Inter"]')).toHaveCount(1);
+  const family = await page.locator("body").evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(family).toContain("Inter");
+});
+
 test("ODEI Studio is the first screen and opens the workspace", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("ODEI Studio");
