@@ -166,6 +166,17 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_non_finite_numbers(value):
+    store = MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), FakeProjects())
+    with pytest.raises(ValueError, match="finite JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="finite-payload",
+            jobs=[{"job_id": "job", "payload": {"nested": {"score": value}}}],
+        )
+
+
+@pytest.mark.asyncio
 async def test_dependency_cycles_and_unknown_dependencies_are_rejected():
     store = MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), FakeProjects())
     with pytest.raises(ValueError, match="dependencies"):
