@@ -375,3 +375,16 @@ Complete a section-level diff of #543's strategy and engineering specification a
 - PR #555 remains head `9cd9f8b4991a9b5a274a3add576834719da9b368`, based on the #554 branch. Its previously completed Security Scanning run `52471314364` failed the Web dependency audit, but the downloaded job log shows it checked out stale merge commit `fd1a63f` with the old #554 base head `3d505cdf5d0ab0bbff9d78f571769f8061071a5a`. It therefore does not validate the subsequently retargeted/advanced #554 dependency chain. A fresh post-base-update merge-context check is still required; do not mark #555 green or treat the stale failure as proof of the new base's status.
 - The #555 Security Scanning run did pass Desktop/Python dependency audits, secret scanning and CodeQL; only Web dependency audit failed on that stale merge context. Desktop Release from the earlier run was still queued/running at the last observed poll.
 - #543 remains open as the source branch while #554/#555 complete review and exact-head validation. No unique strategy or prospectus content was discarded. No finance implementation or live money movement is claimed.
+
+
+## Exact-head CI refresh — 2026-12-28
+
+The following current PR heads were re-queried after the previous programme update:
+
+- **PR #527** `598be83ea18e8d489260f471a4e2a3a442074ace`: PR API CI `52465394125`, Security Scanning `52465394282` and API Container Build `52465394076` all completed successfully. This closes the pending Web job from the prior poll. Recovery candidate-ID validation is CI-verified on this head, but the integrated NEXUS approval-to-dispatch lifecycle remains incomplete.
+- **PR #529** `b8e53aa5a99a6e72ec3c1b3addeac05fe46a2b5c`: PR API CI `52465151118`, Security Scanning `52465151121` and API Container Build `52465151170` all completed successfully.
+- **PR #532** `560711966cce84e3bb39d1b743c7212ce64d5a07`: PR API CI `52464457957`, Security Scanning `52464459135` and API Container Build `52464457948` all completed successfully.
+- **PR #546** `d97fac35d24ef1c9c0a7498993828c1569672b6b`: PR API CI `52464420894`, Security Scanning `52464420944` and API Container Build `52464420897` all completed successfully.
+- **PR #525** `6685f21e6247cd212af581c08f459fb4715ef65a`: no PR-event workflow runs were returned for this exact head; its push API CI `52464774530` and Security Scanning `52464774515` completed successfully. The PR remains non-mergeable against its stacked base and broader crash/recovery acceptance is outstanding.
+
+These results are exact-head CI evidence only. They do not constitute independent review, protected-main merge, issue acceptance, staging acceptance or production readiness.
