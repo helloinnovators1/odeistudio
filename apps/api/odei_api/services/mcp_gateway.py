@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -106,6 +107,16 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     return servers
 
 
+def _enum_value_matches_type(value: Any, expected_type: str) -> bool:
+    if expected_type == "string":
+        return isinstance(value, str)
+    if expected_type == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected_type == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, bool)
+
+
 def _strict_tool_schema(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or value.get("type") != "object":
         raise McpGatewayError("MCP tool input schema must be an object")
@@ -119,10 +130,9 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     ):
         raise McpGatewayError("MCP tool input schema is invalid")
     narrowed: dict[str, Any] = {}
-    for name in required:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+    for name, spec in properties.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        spec = properties[name]
         if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
             raise McpGatewayError("MCP tool arguments must use supported primitive types")
         item = {"type": spec["type"]}
@@ -131,14 +141,23 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 candidate = spec[key]
                 if key == "enum" and (
                     not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
+                    or any(
+                        not isinstance(x, (str, int, float, bool))
+                        or (isinstance(x, float) and not math.isfinite(x))
+                        for x in candidate
+                    )
                 ):
                     raise McpGatewayError("MCP tool enum is invalid")
                 if key != "enum" and (
                     isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0
+                    or candidate < 0 or (isinstance(candidate, float) and not math.isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
+                if key == "enum" and any(
+                    not _enum_value_matches_type(enum_value, spec["type"])
+                    for enum_value in candidate
+                ):
+                    raise McpGatewayError("MCP tool enum values do not match the property type")
                 item[key] = candidate
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
@@ -147,6 +166,88 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
+
+
+def _validate_mcp_arguments(schema: dict[str, Any], arguments: Any) -> None:
+    """Validate tool arguments against the exact narrowed schema exposed to NEXUS."""
+    if not isinstance(arguments, dict):
+        raise McpGatewayError("MCP tool arguments must be an object")
+    properties = schema["properties"]
+    required = schema["required"]
+    if set(arguments) - set(properties):
+        raise McpGatewayError("MCP tool arguments contain unsupported fields")
+    if set(required) - set(arguments):
+        raise McpGatewayError("MCP tool arguments are missing required fields")
+
+    for name, value in arguments.items():
+        specification = properties[name]
+        expected = specification["type"]
+        valid = (
+            (expected == "string" and isinstance(value, str))
+            or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value)))
+            or (expected == "boolean" and isinstance(value, bool))
+        )
+        if not valid:
+            raise McpGatewayError("MCP tool argument has an invalid type or non-finite value")
+        if expected == "string" and (
+            len(value) < specification.get("minLength", 0)
+            or len(value) > specification.get("maxLength", 2048)
+        ):
+            raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if expected in {"integer", "number"}:
+            if "minimum" in specification and value < specification["minimum"]:
+                raise McpGatewayError("MCP tool numeric argument is below its allowed minimum")
+            if "maximum" in specification and value > specification["maximum"]:
+                raise McpGatewayError("MCP tool numeric argument exceeds its allowed maximum")
+        if "enum" in specification and value not in specification["enum"]:
+            raise McpGatewayError("MCP tool argument is not an allowed enum value")
+
+
+def _bounded_json_argument_size(value: Any) -> int:
+    """Reject non-JSON values, cycles and pathological nesting before serialization."""
+    stack = [(value, 0, False)]
+    active: set[int] = set()
+    nodes = 0
+    while stack:
+        current, depth, leaving = stack.pop()
+        if leaving:
+            active.remove(id(current))
+            continue
+        nodes += 1
+        if nodes > 10_000 or depth > 64:
+            raise McpGatewayError("MCP tool arguments exceed structural limits")
+        if isinstance(current, (dict, list)):
+            identity = id(current)
+            if identity in active:
+                raise McpGatewayError("MCP tool arguments contain a reference cycle")
+            if isinstance(current, dict):
+                if any(not isinstance(key, str) for key in current):
+                    raise McpGatewayError("MCP tool argument object keys must be strings")
+                children = current.values()
+            else:
+                children = current
+            active.add(identity)
+            stack.append((current, depth, True))
+            stack.extend((item, depth + 1, False) for item in children)
+        elif (
+            current is None
+            or isinstance(current, (str, bool, int))
+            or (isinstance(current, float) and math.isfinite(current))
+        ):
+            continue
+        else:
+            raise McpGatewayError("MCP tool arguments contain a non-JSON value")
+    try:
+        encoded = json.dumps(
+            value, allow_nan=False, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8", errors="strict")
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise McpGatewayError("MCP tool arguments are not valid bounded JSON") from exc
+    if len(encoded) > 16_384:
+        raise McpGatewayError("MCP tool arguments exceed the size limit")
+    return len(encoded)
 
 
 class McpGateway:
@@ -168,6 +269,7 @@ class McpGateway:
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
         self._tool_schema_digests: dict[tuple[str, str], str] = {}
+        self._tool_schemas: dict[tuple[str, str], dict[str, Any]] = {}
 
     @property
     def configured(self) -> bool:
@@ -300,6 +402,9 @@ class McpGateway:
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
+                self._tool_schemas[(server.server_id, tool_name)] = json.loads(
+                    json.dumps(schema, separators=(",", ":"))
+                )
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
@@ -317,8 +422,11 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
-            raise McpGatewayError("MCP tool arguments exceed the size limit")
+        schema = self._tool_schemas.get((server_id, tool_name))
+        if schema is None:
+            raise McpGatewayError("MCP tool schema has not been discovered for this session")
+        _validate_mcp_arguments(schema, arguments)
+        _bounded_json_argument_size(arguments)
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
         if not isinstance(current, list):
