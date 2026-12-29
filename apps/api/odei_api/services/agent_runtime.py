@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -11,6 +11,7 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolError,
     GovernedToolRegistry,
+    ToolApproval,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.secret_redaction import redact_secrets
@@ -86,6 +87,7 @@ def run_nexus_agent(
     cancel_check: Callable[[], bool] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
+    tool_approvals: Mapping[str, ToolApproval] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -101,6 +103,15 @@ def run_nexus_agent(
         raise TypeError("cancel_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
+    if tool_approvals is not None:
+        if governed_registry is None or not isinstance(tool_approvals, Mapping):
+            raise ValueError("tool_approvals require a governed registry and a mapping")
+        if len(tool_approvals) > MAX_AGENT_TOOL_CALLS or any(
+            not isinstance(call_id, str) or not call_id
+            or not isinstance(approval, ToolApproval)
+            for call_id, approval in tool_approvals.items()
+        ):
+            raise ValueError("tool_approvals contains an invalid call binding")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -229,7 +240,10 @@ def run_nexus_agent(
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
                 result = (
-                    governed_registry.execute(name, arguments)
+                    governed_registry.execute(
+                        name, arguments,
+                        approval=tool_approvals.get(call_id) if tool_approvals is not None else None,
+                    )
                     if governed_registry is not None
                     else workspace_tools.execute(name, arguments)
                 )
