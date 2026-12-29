@@ -122,6 +122,22 @@ def test_regex_search_rejects_quantified_groups_but_allows_simple_patterns(tmp_p
 
 
 
+
+def test_repository_walk_bounds_skipped_and_unindexable_entries(tmp_path, monkeypatch):
+    # Binary files are intentionally skipped by the text indexer. They must
+    # still consume the traversal budget so a tree of empty/binary files
+    # cannot bypass the indexed-file count and force an unbounded walk.
+    for name in ("one.bin", "two.bin", "three.bin"):
+        (tmp_path / name).write_bytes(b"\\x00")
+
+    monkeypatch.setattr(
+        "odei_api.services.repository_index._MAX_WALK_ENTRIES", 2
+    )
+    index = RepositoryIndex(tmp_path)
+    with pytest.raises(RepositoryIndexError, match="directory-walk entry limit"):
+        index.rebuild_or_update()
+
+
 def test_clear_drops_content_and_advances_revision(tmp_path):
     (tmp_path / "a.txt").write_text("classified source", encoding="utf-8")
     index = RepositoryIndex(tmp_path)
