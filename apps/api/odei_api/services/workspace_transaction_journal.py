@@ -363,7 +363,7 @@ class DurableWorkspaceJournal:
                     (state, time.time(), state, receipt_json, transaction_id, state),
                 )
                 if cursor.rowcount != 1:
-                    raise WorkspaceJournalError("Pending or recoverable conflict transaction was not found")
+                    raise WorkspaceJournalError("Pending transaction was not found or recoverable conflict transition is invalid")
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not finalize workspace transaction") from exc
 
