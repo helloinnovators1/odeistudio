@@ -694,3 +694,33 @@ Production remains **NO-GO**. No protected-main merge, production deployment/tra
 - **PR #553** — head `c1b6e9e1a309e029094b9e26c063348a8ac59b26`: API CI `52414406253` passed 8/8; Security Scanning `52414406310` passed 5/5. Validates the bounded persistent editor word-wrap preference only.
 - Both remain Draft/open/unmerged. These settings increments do not complete account-wide settings, model registry, permission/approval controls, MCP/skills, queueing, voice, cloud sync or issue #64's authenticated browser/accessibility acceptance.
 - This continuation-register update itself created exact-head API CI `52535849115` and Security Scanning `52535849028`; at the latest poll their jobs were queued/in progress, so no pass is claimed for the documentation commit.
+
+
+### Parallel engineering continuation — 2026-12-29 (verified 09:xx PST)
+
+#### Additional exact-head CI reconciliation
+
+- **PR #468 — Companion patch capability/challenge ordering:** head `239b94485e22067d478dae757debb305eea9398d`; API CI, Security Scanning, API Container Build and Desktop Release passed. A prior superseded Desktop Release run failed; the later PR-event run for the current head passed. This validates challenge-consumption ordering only, not multi-file transaction recovery.
+- **PR #467 — NEXUS task-version strictness:** head `7d60c17513c5572154440b54eca3c62e17a434e2`; API CI, Security Scanning, API Container Build and Desktop Release passed. A previous Desktop Release run failed on an older run; current exact-head PR run passed.
+- **PR #453 — capability policy fail-closed:** head `2d8781b073c6d914e03bc1e09acf108dcb759aaf`; API CI, Security Scanning, API Container Build and Desktop Release passed.
+- **PR #456 — strict parallel retry count:** head `dbbffb4409235f9787be18698f1e6024f649d180`; API CI, Security Scanning, API Container Build and Desktop Release passed.
+- **PR #548 — governed MCP egress proxy requirement:** head `672647c05d714123fecd95f8836a52250b8287d8`; API CI, Security Scanning and API Container Build passed. A mandatory proxy URL is not proof of proxy-side destination filtering, DNS-rebinding resistance, metadata/private-address denial or CONNECT policy.
+- **PR #549 — repository-index credential exclusions:** head `8dff782f6cb212950be6399567decdeebccde917`; API CI, Security Scanning and API Container Build passed. Pattern coverage is defense-in-depth, not a guarantee of secret detection.
+- **PR #550 — finite governed-tool arguments:** head `ad077706282b2697b06ad418e018712ae43e52cc`; API CI, Security Scanning and API Container Build passed. This preserves strict JSON approval digest inputs; it does not close durable approval-to-dispatch.
+- **PR #557 — MCP arbitrary-precision integer handling:** head `bf692737cd63a317270ff1df254898c2ff341371`; API CI 8/8, Security Scanning 5/5 and API Container Build passed.
+- **PR #527 — expired governed-tool dispatch lease recovery:** head `598be83ea18e8d489260f471a4e2a3a442074ace`; API CI, Security Scanning and API Container Build passed. This marks expired ambiguous dispatches uncertain and does not authorize retries or side-effect replay; dispatcher integration and authenticated approval issuance remain outstanding.
+- **PR #529 — MAC deployment revision validation:** head `b8e53aa5a99a6e72ec3c1b3addeac05fe46a2b5c`; API CI, Security Scanning and API Container Build passed. This validates persisted revision fencing only, not a live provider deployment.
+
+All listed PRs remain open/draft and unmerged. Exact-head workflow success is scoped evidence, not full module acceptance or release authorization.
+
+#### Current parallel gates retained
+
+1. #88/#195: connect durable approval ledger, dispatch lease recovery and dependency gating into the actual agent/tool dispatch path; preserve no-write default until restart, replay, tenant-binding and crash/concurrency tests pass.
+2. #87: continue multi-file journal, before-image, atomic commit/rollback and fault-injection recovery; current JSON/receipt hardening is only a prerequisite.
+3. #90: MCP egress and schema validation have advanced; isolated browser worker, per-tenant OAuth/grant revocation, webhook replay protection, quotas and background scheduler remain open.
+4. #86: secret exclusion and numeric stability have advanced; language-aware symbol/reference indexing, incremental provenance, tenant isolation and retrieval evaluation remain open.
+5. #170/#265/#84: production deletion, MongoDB readiness and deployment remain NO-GO pending independent lifecycle and infrastructure evidence.
+6. #64/#175: keep browser accessibility/authenticated journeys and runtime Monaco sanitizer execution as distinct acceptance gates.
+7. #269: continue exact workflow-ID tracking; pending runs with zero jobs are not passes.
+
+Production remains **NO-GO**. No protected-main merge, production deployment/traffic change, production database mutation, secret rotation, spending, financial operation, destructive deletion or write-capable NEXUS enablement was performed.
