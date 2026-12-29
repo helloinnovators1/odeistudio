@@ -193,3 +193,36 @@ def test_repository_walk_excludes_windows_reparse_directories_and_files(tmp_path
 
     assert list(index._walk()) == []
 
+
+
+def test_excludes_common_generated_and_package_cache_directories(tmp_path):
+    ignored = (
+        ".cache", ".tox", ".nox", ".gradle", ".terraform", ".parcel-cache",
+        ".svelte-kit", ".angular", ".pnpm-store", ".yarn", ".serverless", ".vercel",
+        "bower_components", "Pods", "site-packages", "__pypackages__",
+        "storybook-static", "htmlcov", "out",
+    )
+    for directory in ignored:
+        target = tmp_path / directory / "nested" / "generated.txt"
+        target.parent.mkdir(parents=True)
+        target.write_text("generated cache marker", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path)
+    result = index.rebuild_or_update()
+
+    assert result.indexed == 0
+    assert index.search("generated cache marker") == []
+    assert all(index.file_provenance(f"{directory}/nested/generated.txt") is None for directory in ignored)
+
+
+def test_excludes_generated_cache_directories_case_insensitively(tmp_path):
+    generated = tmp_path / "BoWeR_CoMpOnEnTs" / "dependency.js"
+    generated.parent.mkdir()
+    generated.write_text("generated dependency marker", encoding="utf-8")
+
+    index = RepositoryIndex(tmp_path)
+    result = index.rebuild_or_update()
+
+    assert result.indexed == 0
+    assert result.skipped == 0
+    assert index.search("generated dependency marker") == []
