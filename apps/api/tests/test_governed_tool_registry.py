@@ -231,11 +231,11 @@ def test_tool_argument_digest_rejects_excessive_json_nesting():
     ))
     nested = {}
     cursor = nested
-    for _ in range(1200):
+    for _ in range(100):
         child = {}
         cursor["child"] = child
         cursor = child
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    with pytest.raises(GovernedToolError, match="nesting or node limits"):
         registry.execute("inspect_payload", {"payload": nested})
     assert calls == []
 
