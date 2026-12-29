@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 
 CALCULATION_VERSION = "partner-return-v1"
+# Persisted monetary values use signed BSON/SQL-compatible 64-bit minor units.
+MAX_MINOR_UNITS = (1 << 63) - 1
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 
 
@@ -50,8 +52,15 @@ class PartnerReturnSnapshot:
 
 
 def _non_negative_integer(name: str, value: int) -> None:
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise PartnerFinanceValidationError(f"{name} must be a non-negative integer minor-unit amount")
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < 0
+        or value > MAX_MINOR_UNITS
+    ):
+        raise PartnerFinanceValidationError(
+            f"{name} must be a non-negative signed 64-bit integer minor-unit amount"
+        )
 
 
 def calculate_partner_return(inputs: PartnerReturnInputs) -> PartnerReturnSnapshot:
@@ -91,6 +100,10 @@ def calculate_partner_return(inputs: PartnerReturnInputs) -> PartnerReturnSnapsh
         + inputs.payment_fees_minor
         + inputs.excluded_receipts_minor
     )
+    if deductions > MAX_MINOR_UNITS:
+        raise PartnerFinanceValidationError(
+            "combined deductions exceed the supported signed 64-bit minor-unit range"
+        )
     eligible = max(0, inputs.settled_receipts_minor - deductions)
     distributable = max(
         0,
