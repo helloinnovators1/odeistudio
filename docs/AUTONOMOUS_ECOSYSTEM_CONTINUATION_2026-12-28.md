@@ -302,3 +302,25 @@ A workflow result is tied to its exact commit and event. Retargeting a PR change
 ### Status language
 
 Use the following states consistently: **planned**, **in progress**, **implemented on a branch**, **exact-head CI-verified**, **reviewed**, **merged to protected main**, **staging-accepted**, and **production-accepted**. These states are not interchangeable. This refresh does not certify the ecosystem as complete or production-ready.
+
+
+## Additional parallel engineering commits — 2026-12-29
+
+### Partner finance calculation hardening — PR #546
+- Extended the deterministic partner-return calculator's input validation to the signed 64-bit minor-unit range used by BSON/SQL-compatible persistence.
+- Bounded the combined deductions aggregate before storing it in the immutable result snapshot.
+- Added regression coverage for a single out-of-range amount, aggregate deduction overflow, and the maximum valid signed 64-bit amount.
+- Clarified the currency contract: the calculation primitive checks a three-letter uppercase token; callers must validate ISO 4217 membership and supply amounts at the currency's minor-unit exponent. The primitive performs no conversion or currency metadata lookup.
+- Latest head: `d97fac35d24ef1c9c0a7498993828c1569672b6b`. API Container Build is in progress; Security Scanning jobs have materialized but remain queued; API CI is still pending with zero jobs. No exact-head pass is claimed.
+
+### MAD alert timestamp regression coverage — PR #532
+- Added parameterized tests for naive/aware combinations of `oldest_queued_at` and `observed_at`, preserving the established rule that timezone-naive ISO timestamps are interpreted as UTC.
+- Latest head: `560711966cce84e3bb39d1b743c7212ce64d5a07`. API Container Build passed; API CI has eight jobs created and is running; Security Scanning has two jobs passed and remaining jobs queued/running. No full exact-head pass is claimed.
+
+### CI scheduling issue — #269
+- Added the PR #546 exact-head run/job observation to the open CI scheduling issue. The latest poll showed a pending API CI run with zero jobs, queued Security Scanning jobs, and an active API Container Build. This is a scheduling observation, not a code failure or a pass.
+
+### Programme controls
+- Both code changes remain on their existing PR branches and unmerged.
+- No production services, databases, credentials, payment providers or deployment traffic were changed.
+- Keep the existing gates: exact-head checks, review, integration, and production acceptance are separate states.
