@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
+from odei_api.services import parallel_jobs as parallel_jobs_module
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_runs import (
     ExecutionRun,
@@ -16,7 +17,6 @@ from odei_api.services.execution_runs import (
 )
 from odei_api.services.nexus_parallel_execution import NexusParallelExecutionHandler
 from odei_api.services.parallel_job_worker import ParallelJobWorker
-from odei_api.services import parallel_jobs as parallel_jobs_module
 from odei_api.services.parallel_jobs import (
     MongoParallelJobStore,
     ParallelJobConflict,
@@ -230,8 +230,9 @@ async def test_parallel_job_lease_uses_database_clock_under_worker_clock_skew(
         })
         actual_now = datetime.now(timezone.utc)
         assert stored is not None
-        assert actual_now + timedelta(seconds=45) < stored["lease_expires_at"]
-        assert stored["lease_expires_at"] < actual_now + timedelta(seconds=75)
+        stored_expiry = stored["lease_expires_at"].replace(tzinfo=timezone.utc)
+        assert actual_now + timedelta(seconds=45) < stored_expiry
+        assert stored_expiry < actual_now + timedelta(seconds=75)
 
         if worker_clock_skew_days > 0:
             await jobs.heartbeat(
@@ -244,8 +245,9 @@ async def test_parallel_job_lease_uses_database_clock_under_worker_clock_skew(
             })
             renewed_now = datetime.now(timezone.utc)
             assert renewed is not None
-            assert renewed_now + timedelta(seconds=75) < renewed["lease_expires_at"]
-            assert renewed["lease_expires_at"] < renewed_now + timedelta(seconds=105)
+            renewed_expiry = renewed["lease_expires_at"].replace(tzinfo=timezone.utc)
+            assert renewed_now + timedelta(seconds=75) < renewed_expiry
+            assert renewed_expiry < renewed_now + timedelta(seconds=105)
         else:
             await database["nexus_parallel_jobs"].update_one(
                 {"organization_id": organization_id, "job_id": claimed.id},
