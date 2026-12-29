@@ -363,7 +363,6 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
 
 def test_agent_runtime_never_dispatches_approval_required_tool_without_owner_approval(tmp_path):
     from odei_api.services.governed_tool_registry import (
-        GovernedToolError,
         GovernedToolRegistry,
         ToolDefinition,
     )
