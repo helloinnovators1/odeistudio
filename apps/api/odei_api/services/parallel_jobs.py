@@ -477,7 +477,7 @@ class MongoParallelJobStore:
                 {"_id": current["_id"], "organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "version": expected_version, "status": "leased",
-                 "$expr": {"$gt": ["$lease_expires_at", "$NOW"]}},
+                 "$expr": {"$gt": ["$lease_expires_at", "$$NOW"]}},
                 [{"$set": {"status": outcome, "worker_id": None, "lease_token": None,
                            "lease_expires_at": None, "updated_at": "$$NOW",
                            "version": {"$add": ["$version", 1]}}}],
