@@ -21,6 +21,12 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+
+def _valid_root_key(value: Any) -> bool:
+    """Accept only the lowercase SHA-256 identity produced by workspace_root_key."""
+    return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -263,7 +269,7 @@ class DurableWorkspaceJournal:
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
+        if not _valid_root_key(root_key):
             raise ValueError("Workspace root key is invalid")
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
@@ -302,6 +308,8 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        if not _valid_root_key(root_key):
+            raise ValueError("Workspace root key is invalid")
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -340,6 +348,8 @@ class DurableWorkspaceJournal:
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
+        if not _valid_root_key(root_key):
+            raise ValueError("Workspace root key is invalid")
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
             raise ValueError("Transaction ID is invalid")
         try:

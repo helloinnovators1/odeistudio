@@ -514,3 +514,25 @@ def test_pending_rejects_corrupted_persisted_recovery_manifest(tmp_path, corrupt
 
     with pytest.raises(WorkspaceJournalError, match="record is corrupt"):
         journal.pending(root_key)
+
+
+@pytest.mark.parametrize("invalid_root_key", [
+    "g" * 64,
+    "A" * 64,
+    "0" * 63,
+    "0" * 65,
+    "0" * 63 + "/",
+    7,
+    None,
+])
+def test_journal_rejects_non_sha256_root_keys_on_all_read_write_paths(
+    tmp_path, invalid_root_key
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = [_patch("main.py", "old", "new")]
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(invalid_root_key, patch, ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(invalid_root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(invalid_root_key, "transaction-a")
