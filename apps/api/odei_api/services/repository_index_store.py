@@ -40,6 +40,15 @@ def _unit_embedding(values: Any) -> list[float] | None:
     return [value / norm for value in numeric]
 
 
+def _bounded_read_limit(value: Any, *, maximum: int, parameter: str) -> int:
+    """Reject unbounded or ambiguous limits before issuing a database query."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 1 <= value <= maximum
+    ):
+        raise ValueError(f"{parameter} must be an integer between 1 and {maximum}")
+    return value
 
 
 class RepositoryIndexStoreError(RuntimeError):
@@ -103,6 +112,7 @@ class MongoRepositoryIndexStore:
     async def get_active_files(
         self, *, organization_id: str, project_id: str, limit: int = 5_000,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_read_limit(limit, maximum=5_000, parameter="file limit")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -134,6 +144,7 @@ class MongoRepositoryIndexStore:
     async def get_active_chunks(
         self, *, organization_id: str, project_id: str, limit: int = 500,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_read_limit(limit, maximum=500, parameter="chunk limit")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -385,8 +396,7 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
-            raise ValueError("semantic search parameters are invalid")
+        limit = _bounded_read_limit(limit, maximum=50, parameter="semantic search limit")
         query_unit = _unit_embedding(query_embedding)
         if query_unit is None:
             raise ValueError("query embedding is invalid")
@@ -419,6 +429,7 @@ class MongoRepositoryIndexStore:
     async def search_symbols(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 50,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_read_limit(limit, maximum=500, parameter="symbol limit")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -432,6 +443,7 @@ class MongoRepositoryIndexStore:
     async def search_references(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 100,
     ) -> list[dict[str, Any]]:
+        limit = _bounded_read_limit(limit, maximum=1_000, parameter="reference limit")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -445,6 +457,7 @@ class MongoRepositoryIndexStore:
     async def dependency_graph(
         self, *, organization_id: str, project_id: str, limit: int = 2_000,
     ) -> dict[str, Any]:
+        limit = _bounded_read_limit(limit, maximum=2_000, parameter="dependency graph limit")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return {"revision": None, "nodes": [], "edges": []}
