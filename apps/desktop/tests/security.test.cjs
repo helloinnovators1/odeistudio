@@ -83,3 +83,21 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("node-gyp native tar v8 layouts are recognized without applying the legacy patch", () => {
+  const {
+    hasNativeTarV8StreamSupport,
+    isNativeTarV8CompatibleVersion,
+  } = require("../scripts/patch-node-gyp.cjs");
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
+  assert.equal(isNativeTarV8CompatibleVersion("not-a-version"), false);
+  assert.equal(hasNativeTarV8StreamSupport([
+    "source.iterator({ destroyOnReturn: false })",
+    "finished(source.resume())",
+    "input: source.iterator(",
+  ].join("\\n")), true);
+  assert.equal(hasNativeTarV8StreamSupport("input: source"), false);
+});
