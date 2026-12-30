@@ -19,6 +19,28 @@ from odei_api.services.project_lifecycle import (
 
 logger = logging.getLogger(__name__)
 
+def _unit_embedding(values: Any) -> list[float] | None:
+    """Return a finite unit vector; reject booleans, zeroes and invalid values."""
+    if not isinstance(values, (list, tuple)) or not values:
+        return None
+    numeric: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            converted = float(value)
+        except (OverflowError, ValueError):
+            return None
+        if not math.isfinite(converted):
+            return None
+        numeric.append(converted)
+    norm = math.hypot(*numeric)
+    if not math.isfinite(norm) or norm == 0:
+        return None
+    return [value / norm for value in numeric]
+
+
+
 
 class RepositoryIndexStoreError(RuntimeError):
     """Persistent repository index storage is unavailable or inconsistent."""
@@ -363,28 +385,26 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 50 or not query_embedding:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("semantic search parameters are invalid")
+        query_unit = _unit_embedding(query_embedding)
+        if query_unit is None:
+            raise ValueError("query embedding is invalid")
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in query_embedding):
-            raise ValueError("query embedding is invalid")
-        query_norm = math.sqrt(sum(value * value for value in query_embedding))
-        if query_norm == 0:
-            raise ValueError("query embedding is invalid")
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
-            if (
-                not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector)
-            ):
+            if not isinstance(vector, list) or len(vector) != len(query_unit):
                 continue
-            norm = math.sqrt(sum(value * value for value in vector))
-            if norm == 0:
+            vector_unit = _unit_embedding(vector)
+            if vector_unit is None:
                 continue
-            score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
+            # Normalize before the dot product to avoid overflow from otherwise
+            # finite, very large provider values. Clamp floating-point drift.
+            score = sum(a * b for a, b in zip(query_unit, vector_unit))
+            score = max(-1.0, min(1.0, score))
             scored.append({
                 "path": chunk["path"],
                 "line_start": chunk["line_start"],
