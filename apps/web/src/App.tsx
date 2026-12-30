@@ -57,6 +57,7 @@ export default function App() {
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
   const [companionAvailable, setCompanionAvailable] = useState(false);
+  const companionStatusRef = useRef(false);
   const [token, setToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
@@ -279,7 +280,15 @@ export default function App() {
       if (checking || connected) return;
       checking = true;
       const available = await isCompanionAvailable();
-      if (active) setCompanionAvailable(available);
+      if (active) {
+        if (available !== companionStatusRef.current) {
+          companionStatusRef.current = available;
+          setMessage(available
+            ? "Local companion detected. Click Connect local companion to pair and access explicitly selected folders."
+            : "Local companion is offline. The hosted IDE remains available; local-folder access requires the optional desktop companion.");
+        }
+        setCompanionAvailable(available);
+      }
       checking = false;
     };
     void refreshCompanionStatus();
