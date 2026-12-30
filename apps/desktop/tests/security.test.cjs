@@ -83,3 +83,38 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("node-gyp native tar v8 layouts are recognized without applying the legacy patch", () => {
+  const {
+    hasNativeTarV8StreamSupport,
+    isNativeTarV8CompatibleVersion,
+  } = require("../scripts/patch-node-gyp.cjs");
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
+  assert.equal(isNativeTarV8CompatibleVersion("not-a-version"), false);
+  assert.equal(hasNativeTarV8StreamSupport([
+    "source.iterator({ destroyOnReturn: false })",
+    "finished(source.resume())",
+    "input: source.iterator(",
+  ].join("\\n")), true);
+  assert.equal(hasNativeTarV8StreamSupport("input: source"), false);
+});
+
+
+test("desktop dependency overrides exclude audited vulnerable tar and semver ranges", () => {
+  const fs = require("node:fs");
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+  const tarRange = manifest.overrides?.tar;
+  const semverRange = manifest.overrides?.semver;
+  const builderTarRange = manifest.overrides?.["app-builder-lib"]?.tar;
+  const builderSemverRange = manifest.overrides?.["app-builder-lib"]?.semver;
+
+  // Require a minimum tar version newer than the audited <=8.2.0 range.
+  assert.equal(tarRange, "^8.2.3");
+  assert.equal(builderTarRange, "^8.2.3");
+  // The audit reports semver 7.0.0–7.8.5 as affected.
+  assert.equal(semverRange, "^7.8.6");
+  assert.equal(builderSemverRange, "^7.8.6");
+});
