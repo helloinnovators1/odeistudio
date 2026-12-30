@@ -165,3 +165,68 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+
+
+async def test_semantic_search_rejects_boolean_nonfinite_and_zero_query_vectors():
+    import pytest
+
+    database = Database({})
+    store = MongoRepositoryIndexStore(database)
+    for vector in ([True, 0.0], [float("nan"), 1.0], [float("inf"), 1.0], [0.0, 0.0]):
+        with pytest.raises(ValueError, match="query embedding"):
+            await store.search_semantic(
+                organization_id="org-a", project_id="project-a",
+                query_embedding=vector,
+            )
+
+
+async def test_semantic_search_uses_overflow_safe_cosine_and_skips_invalid_stored_vectors():
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
+    database = Database({
+        "repository_index_state": Collection([{
+            "organization_id": "org-a", "project_id": "project-a",
+            "revision": 1, "revision_id": "revision-a", "expires_at": expires,
+        }]),
+        "repository_index_chunks": Collection([
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "huge.py", "chunk_index": 0,
+                "line_start": 1, "text": "large finite values",
+                "embedding": [1e308, 1e308], "sha256": "a" * 64,
+                "revision": 1, "snapshot_id": "snapshot-a",
+            },
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "boolean.py", "chunk_index": 0,
+                "line_start": 1, "text": "invalid boolean vector",
+                "embedding": [True, 0.0], "sha256": "b" * 64,
+                "revision": 1, "snapshot_id": "snapshot-a",
+            },
+            {
+                "organization_id": "org-a", "project_id": "project-a",
+                "revision_id": "revision-a", "path": "nan.py", "chunk_index": 0,
+                "line_start": 1, "text": "invalid nonfinite vector",
+                "embedding": [float("nan"), 1.0], "sha256": "c" * 64,
+                "revision": 1, "snapshot_id": "snapshot-a",
+            },
+        ]),
+    })
+    store = MongoRepositoryIndexStore(database)
+    results = await store.search_semantic(
+        organization_id="org-a", project_id="project-a",
+        query_embedding=[1e308, 1e308], limit=5,
+    )
+    assert [item["path"] for item in results] == ["huge.py"]
+    assert results[0]["score"] == 1.0
+
+
+async def test_semantic_search_rejects_boolean_limit():
+    import pytest
+
+    store = MongoRepositoryIndexStore(Database({}))
+    with pytest.raises(ValueError, match="parameters"):
+        await store.search_semantic(
+            organization_id="org-a", project_id="project-a",
+            query_embedding=[1.0, 0.0], limit=True,
+        )
