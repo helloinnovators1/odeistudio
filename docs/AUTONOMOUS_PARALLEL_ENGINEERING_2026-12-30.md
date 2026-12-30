@@ -115,3 +115,24 @@ This run checks the documentation programme branch based on the older main depen
 3. Run Web and Desktop audits plus Desktop Release on the final combined dependency head, then refresh each dependent PR's exact-head evidence.
 4. Keep NEXUS write-capable tools disabled until the durable approval-to-dispatch and restart-recovery acceptance gate passes.
 5. Keep production database and traffic changes blocked; the production MongoDB issue still records an empty database, public network allowlist and unresolved canonical-target/readiness questions.
+
+
+### Runtime dependency remediation and CI zero-job reproduction — 2026-12-30 19:00 UTC
+
+PR #639's desktop dependency audit fix was tightened after inspecting the exact manifest on its feature branch:
+- Previous root and `app-builder-lib` tar overrides were both `^8.1.6`; this semver range allowed vulnerable `tar 8.2.0` to resolve.
+- Both overrides now require `^8.2.3`, which is beyond the audit's affected `<=8.2.0` range.
+- Existing desktop `semver` overrides remain `^7.8.6`, beyond the audited affected range `7.0.0–7.8.5`.
+- Added a Node test to `apps/desktop/tests/security.test.cjs` that asserts both root and nested override floors, preventing accidental regression.
+- Updated PR #639 head: `c7deb249e55f596181a30f479e7ef1eee0b11805`.
+- Earlier head `a9f6cbe765d8ccdfa34a95628d8f74bd9a8e490a` had API CI 8/8 and Security Scanning 5/5; the updated head has no completed validation yet.
+
+#### Issue #269: current zero-job symptom reproduced
+
+On exact head `c7deb249e55f596181a30f479e7ef1eee0b11805`, repeated Jobs API reads for the PR-event runs returned empty job lists while both runs remained pending:
+- API CI run `52852286208`.
+- Security Scanning run `52852286292`.
+
+The same SHA also has push-event API CI `52852280242` and Security Scanning `52852280247` pending. This reproduces the historical zero-job symptom on the PR-event workflows, unlike the earlier #637–#640 sample. The findings were added to issue #269. No cancellation, rerun, workflow-policy change, branch-protection change or required-check weakening was performed. Preserve these run IDs and exact SHA for escalation if GitHub does not materialize jobs.
+
+**Acceptance remains pending:** verify the effective installed tar and semver versions; complete API CI, Security Scanning and Linux/Windows/macOS Desktop Release on the updated exact head; do not infer success from declared package ranges or pending runs.
