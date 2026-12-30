@@ -6,6 +6,7 @@ import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
+  isCompanionAvailable,
   disconnectFromCompanion,
   listWorkspaces,
   listWorkspaceFiles,
@@ -55,6 +56,7 @@ export default function App() {
   const [initialMode, setInitialMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
+  const [companionAvailable, setCompanionAvailable] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
@@ -67,7 +69,7 @@ export default function App() {
   const [activePath, setActivePath] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("Connect the local companion to open a workspace.");
+  const [message, setMessage] = useState("Hosted IDE ready. Local companion is optional and only needed to access folders on this computer.");
   const [chatOpen, setChatOpen] = useState(() => {
     if (new URLSearchParams(window.location.search).get("window") === "ide") return true;
     try {
@@ -270,6 +272,21 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [chatOpen]);
 
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const refreshCompanionStatus = async () => {
+      if (checking || connected) return;
+      checking = true;
+      const available = await isCompanionAvailable();
+      if (active) setCompanionAvailable(available);
+      checking = false;
+    };
+    void refreshCompanionStatus();
+    const timer = window.setInterval(() => void refreshCompanionStatus(), 8_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [connected]);
+
   async function connect() {
     setBusy(true);
     setError("");
@@ -278,7 +295,15 @@ export default function App() {
       setConnected(true);
       setMessage("Companion found. Enter the one-time code shown in its local console.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Connection failed.");
+      const detail = cause instanceof Error ? cause.message : "Connection failed.";
+      const unavailable = cause instanceof TypeError || /failed to fetch|networkerror|connection refused/i.test(detail);
+      setCompanionAvailable(false);
+      setMessage(unavailable
+        ? "Local companion is offline. The hosted IDE remains available; install and launch the optional desktop companion to access local folders."
+        : "The local companion could not be connected.");
+      setError(unavailable
+        ? "ODEI Studio desktop companion was not detected. Open Downloads in the top bar to check for an installer, install it, launch it, then retry."
+        : detail);
     } finally {
       setBusy(false);
     }
@@ -713,16 +738,16 @@ export default function App() {
           <div>
             <span className="eyebrow">LOCAL DEVELOPMENT ENVIRONMENT</span>
             <h1>Open your project workspace</h1>
-            <p>Connect to the loopback-only companion, pair once, and browse folders you explicitly select on your computer.</p>
+            <p>The hosted IDE works without a desktop companion. Install and launch the optional local companion only when you want to browse folders on this computer.</p>
           </div>
           <div className="connect-actions">
-            {!connected && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Connect local companion"}</button>}
+            {!connected && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Checking…" : "Connect local companion"}</button>}
             {connected && <><label htmlFor="pairing-code">One-time pairing code</label><input id="pairing-code" type="password" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Code from companion console" /><button className="primary-button" disabled={busy} onClick={() => void pair()}>Pair device</button></>}
           </div>
         </section>
       )}
 
-      <div className="connection-status" role="status" aria-live="polite">{busy ? "Working…" : message}{error && <span className="inline-error">{error}</span>}</div>
+      <div className="connection-status" role="status" aria-live="polite"><span>Local companion: {connected ? "Connected" : companionAvailable ? "Online" : "Offline (optional)"}</span>{busy ? " · Working…" : ` · ${message}`}{error && <span className="inline-error">{error}</span>}</div>
 
       <div className={`workbench ${chatOpen ? `chat-${chatSide}` : "chat-closed"} mobile-${mobileView}`}>
         <nav className="activity-rail" aria-label="Activity bar">
