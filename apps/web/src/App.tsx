@@ -889,27 +889,6 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="settings-title"
-          onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setSettingsOpen(false);
-              return;
-            }
-            if (event.key !== "Tab") return;
-            const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-              'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-            )).filter((element) => element.getAttribute("aria-hidden") !== "true");
-            if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault();
-              last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault();
-              first.focus();
-            }
-          }}
         >
           <div className="pane-heading"><strong id="settings-title">WORKSPACE SETTINGS</strong><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
           <h2>NEXUS chat panel</h2>
