@@ -103,7 +103,7 @@ test("node-gyp 13.2 native tar v8 stream handling is recognized without rewritin
     "                await finished(source.resume())",
     "              }",
     "            )",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), false);
