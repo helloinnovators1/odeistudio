@@ -202,8 +202,9 @@ class McpGateway:
             with self._client.stream("POST", server.endpoint, headers=self._headers(server), json=payload) as response:
                 if response.status_code not in {200, 202}:
                     raise McpGatewayError("MCP server returned an unsuccessful HTTP status")
-                content_type = response.headers.get("content-type", "").lower()
-                if "application/json" not in content_type:
+                content_type = response.headers.get("content-type", "")
+                media_type = content_type.split(";", 1)[0].strip().lower()
+                if media_type != "application/json":
                     raise McpGatewayError("MCP server must return a JSON response")
                 chunks = bytearray()
                 for chunk in response.iter_bytes():

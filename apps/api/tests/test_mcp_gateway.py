@@ -170,3 +170,24 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+@pytest.mark.parametrize("content_type", [
+    "application/jsonp",
+    "text/application/json",
+    "application/json-seq",
+])
+def test_mcp_gateway_requires_exact_json_response_media_type(content_type):
+    def respond(_request):
+        return httpx.Response(
+            200,
+            content=b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}',
+            headers={"content-type": content_type},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    try:
+        with pytest.raises(McpGatewayError, match="must return a JSON response"):
+            gateway.agent_tools()
+    finally:
+        client.close()
