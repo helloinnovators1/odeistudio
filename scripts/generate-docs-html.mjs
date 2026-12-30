@@ -17,5 +17,5 @@ function makePage(source,rel,title,back){
 }
 const files=[...walk(docs),...roots.map(n=>path.join(root,n)).filter(p=>fs.existsSync(p))].sort();
 let bytes=0;
-for(const file of files){const top=path.dirname(file)===root,rel=top?path.basename(file):path.relative(docs,file),dest=path.join(out,rel.replace(/\.[^.]+$/,".html")),source=fs.readFileSync(file,"utf8");bytes+=Buffer.byteLength(source);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,makePage(source,rel,path.basename(rel).replace(/\.[^.]+$/,"").replace(/[_-]+/g," ")),"utf8");}
+for(const file of files){const top=path.dirname(file)===root,rel=top?path.basename(file):path.relative(docs,file),dest=path.join(out,rel.replace(/\.[^.]+$/,".html")),source=fs.readFileSync(file,"utf8");bytes+=Buffer.byteLength(source);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,makePage(source,rel,path.basename(rel).replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),path.relative(path.dirname(dest),path.join(docs,"index.html")).split(path.sep).join("/")),"utf8");}
 console.log(JSON.stringify({generated:files.length,sourceBytes:bytes,output:path.relative(root,out)},null,2));
