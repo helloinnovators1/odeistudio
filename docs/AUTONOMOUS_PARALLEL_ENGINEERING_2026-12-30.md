@@ -84,3 +84,34 @@ GitHub's troubleshooting guidance states that queued/in-progress runs with no jo
 3. Reconcile duplicate IDE focus, companion journal and repository-index branches before adding more overlapping PRs.
 4. Keep NEXUS write-capable execution disabled until durable approval consumption, worker dispatch, crash recovery, tenant/subject binding and audit acceptance are proven end-to-end.
 5. Keep production MongoDB, deployment and traffic changes blocked until issue #265's canonical-cluster, data, network, backup/restore and application-readiness checks are independently verified.
+
+
+### Follow-up audit and dependency-stack reconciliation — 2026-12-30 18:38 UTC
+
+A fresh push-triggered Security Scanning run for programme PR #640 head `a6ff77d34278d8e475d36d116b51b2e26efb4d71` completed with **3/5 jobs passed**:
+- Python dependency audit: passed (`163387373905`).
+- CodeQL Python/TypeScript: passed (`163387374403`).
+- Secret scanning: passed (`163387374546`).
+- Desktop dependency audit: failed (`163387374643`): `tar <=8.2.0` has high-severity advisories; `semver 7.0.0–7.8.5` has a moderate ReDoS advisory in the transitive `app-builder-lib` tree.
+- Web dependency audit: failed (`163387374776`): Monaco's dependency tree resolved DOMPurify `3.4.17`, affected by high-severity advisories (the audit reports affected versions through `3.4.18`).
+
+This run checks the documentation programme branch based on the older main dependency baseline. It is not evidence that the security-remediation branches fail. It is also not evidence of an empty-job Actions scheduling failure: all five jobs materialized and completed.
+
+#### Existing remediation branches inspected
+
+- PR #639 (`a9f6cbe765d8ccdfa34a95628d8f74bd9a8e490a`) has API CI **8/8** and Security Scanning **5/5** recorded. Its current diff includes:
+  - Desktop overrides for node-gyp 13.2+, tar 8.x, plist 5.0.1 and semver 7.8.6+.
+  - Web direct/overridden DOMPurify 3.5.2 with lockfile update.
+  - node-gyp 13.2+ native tar-stream layout detection and fail-closed regression tests.
+  - **Desktop Release is still not present for this exact head**, so Linux/Windows/macOS packaging remains unverified. Confirm the effective resolved desktop tar version and rerun package audits/release on the final dependency-coherent head before treating this as cleared.
+- PR #564 is the existing self-hosted Monaco/production-bundle sanitizer remediation base; PR #567 and dependent browser work are stacked on it. Preserve that dependency order rather than introducing another Monaco loader or sanitizer implementation.
+- PR #602 and related NEXUS approval hardening branches also carry desktop transitive dependency overrides. Reconcile these branches with the dependency owner PRs (#626/#627 and the current #639 stack) before rebasing; do not assume a package override on one branch automatically reaches every dependent PR.
+- PR #585 exact-head API CI, Security Scanning and API Container Build are recorded passed, but that validates approval transport only. Durable issuance, atomic cross-process one-use consumption, encrypted continuation and restart recovery remain separate requirements.
+
+#### Updated decisions
+
+1. Keep PR #640 documented as **not fully security-green**; do not rerun or waive its audit jobs without changing its dependency baseline.
+2. Validate the effective resolved desktop dependency graph, not just the declared range: the observed high-severity tar finding is fixed only when the lock/install result is above the affected range.
+3. Run Web and Desktop audits plus Desktop Release on the final combined dependency head, then refresh each dependent PR's exact-head evidence.
+4. Keep NEXUS write-capable tools disabled until the durable approval-to-dispatch and restart-recovery acceptance gate passes.
+5. Keep production database and traffic changes blocked; the production MongoDB issue still records an empty database, public network allowlist and unresolved canonical-target/readiness questions.
