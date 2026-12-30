@@ -147,7 +147,7 @@ class MacDeploymentWorker:
             return value
 
         if not isinstance(config, Mapping):
-            raise ValueError("Provider configuration must be an object")
+            raise TypeError("Provider configuration must be an object")
         return await resolve_value(config)
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
