@@ -25,3 +25,15 @@ The interface supports keyboard focus, semantic navigation, live search-result a
 ## Statistics
 
 Document count and source-size totals are computed from the repository tree at runtime. Print capability and access mode are interface capabilities, not claims about hosting SLA.
+
+## HTML is the published format
+
+Every documentation source is published as an individual HTML page under `docs/html/`, preserving its relative folder path. For example, `docs/runbooks/EXAMPLE.md` becomes `docs/html/runbooks/EXAMPLE.html`. The generator also includes the repository-level README and recognized contributor/security guidance files. The original source files remain in place as editable canonical sources; they are not omitted or discarded.
+
+Run the complete conversion locally with:
+
+```bash
+node scripts/generate-docs-html.mjs
+```
+
+The GitHub Actions workflow `.github/workflows/docs-html-publication.yml` runs the generator on documentation changes and commits the generated HTML publication to the feature branch. The library catalogue lists the generated HTML pages, not Markdown source files. Each page has a responsive layout, library navigation and a print action.
