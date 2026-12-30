@@ -911,7 +911,7 @@ export default function App() {
             }
           }}
         >
-          <div className="pane-heading"><strong id="settings-title">WORKSPACE SETTINGS</strong><button autoFocus className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
+          <div className="pane-heading"><strong id="settings-title">WORKSPACE SETTINGS</strong><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
           <h2>NEXUS chat panel</h2>
           <p>Choose which side of the editor the AI chat panel opens on when you press Command+I (macOS) or Ctrl+I (Windows/Linux).</p>
           <fieldset className="side-options"><legend>Open chat panel on</legend>
