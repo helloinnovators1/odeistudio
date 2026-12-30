@@ -32,6 +32,13 @@ class MacDeploymentNotFound(LookupError):
     """Deployment attempt does not exist."""
 
 
+def _validate_worker_context(attempt_id: str, worker_id: str) -> None:
+    if not isinstance(attempt_id, str) or not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
+        raise MacDeploymentError("Deployment attempt identifier is invalid")
+    if not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id):
+        raise MacDeploymentError("Worker identity is invalid")
+
+
 class MongoMacDeploymentStore:
     """Append-oriented deployment ledger with explicit worker state transitions."""
 
@@ -213,6 +220,7 @@ class MongoMacDeploymentStore:
     async def heartbeat(
         self, *, attempt_id: str, worker_id: str, lease_seconds: int = 120,
     ) -> dict[str, Any]:
+        _validate_worker_context(attempt_id, worker_id)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 900:
             raise MacDeploymentError("Worker lease must be between 15 and 900 seconds")
         now = datetime.now(timezone.utc)
@@ -230,6 +238,7 @@ class MongoMacDeploymentStore:
     async def record_provider_deployment(
         self, *, attempt_id: str, worker_id: str, provider_deployment_id: str,
     ) -> dict[str, Any]:
+        _validate_worker_context(attempt_id, worker_id)
         if not isinstance(provider_deployment_id, str) or not 1 <= len(provider_deployment_id) <= 200 or any(
             ord(char) < 32 for char in provider_deployment_id
         ):
@@ -254,6 +263,7 @@ class MongoMacDeploymentStore:
         self, *, attempt_id: str, worker_id: str, verified: bool,
         provider_deployment_id: str | None, result_summary: str,
     ) -> dict[str, Any]:
+        _validate_worker_context(attempt_id, worker_id)
         if not isinstance(verified, bool):
             raise MacDeploymentError("Verification result must be boolean")
         if provider_deployment_id is not None and (
@@ -288,6 +298,7 @@ class MongoMacDeploymentStore:
     async def fail(
         self, *, attempt_id: str, worker_id: str, reason: str,
     ) -> dict[str, Any]:
+        _validate_worker_context(attempt_id, worker_id)
         if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500:
             raise MacDeploymentError("A bounded failure reason is required")
         now = datetime.now(timezone.utc)
