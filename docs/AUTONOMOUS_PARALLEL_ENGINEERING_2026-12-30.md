@@ -51,3 +51,36 @@ When evidence is missing, record **unknown / pending** rather than inferring suc
 ## Current programme boundary
 
 This document records the coordinated work programme and the evidence visible in repository issue records on 2026-12-30. It does not claim that the listed slices are all implemented, that open branches are merged, that CI is currently green, that external infrastructure is configured, or that ODEI Studio is production ready. The canonical module catalog and implementation status must be refreshed only alongside verified implementation evidence.
+
+
+## Live exact-head validation refresh — 2026-12-30
+
+The following GitHub Actions results were queried against the listed PR head SHAs. These are branch-level results only; they do not imply protected-main integration or production acceptance.
+
+| PR | Workstream / slice | Exact-head workflow evidence | Current interpretation |
+|---|---|---|---|
+| #639 | Desktop node-gyp tar v8 layout compatibility | API CI run `52777158178`: 8/8 jobs passed. Security Scanning run `52777157985`: 5/5 jobs passed. | Focused fix is validated by API/security checks. No Desktop Release run was present in this exact-head inventory; packaging acceptance is still required. |
+| #638 | Published documentation sanitizer | API CI run `52776428126`: 8/8 passed. Security Scanning run `52776428022`: Web and Desktop dependency audits failed; CodeQL, Python audit and secret scanning passed. | Do not merge as fully green. The inherited dependency graph still blocks security acceptance. |
+| #640 | Programme coordination documentation | Security Scanning run `52779659935`: Web and Desktop dependency audits failed; other three jobs passed. Desktop Release run `52779659808`: Linux and Windows packaging failed; macOS was cancelled; release publication skipped. | Documentation change is committed, but the branch is not fully validated. No API CI run appeared in the exact-head inventory. |
+| #637 | IDE settings-dialog focus restoration | API CI run `52776415307`: 8/8 passed. Security Scanning run `52776415212`: Web and Desktop dependency audits failed; other three jobs passed. | Functional CI passes; dependency security remains blocking. |
+| #632 | Repository index symlink traversal boundary | API CI `52741644570` and container build `52741644698` passed; Security Scanning `52741644711` failed. | Do not treat as fully green; inherited dependency audit failures remain to be resolved. |
+| #634 | Companion persisted recovery journal manifest validation | API CI `52750303810` and container build `52750303798` passed; Security Scanning `52750303731` failed. | Code/container checks pass; security audit remains blocking. |
+| #630 | MAD malformed telemetry section handling | API CI `52709149487`, Security Scanning `52709149354`, and container build `52709149266` passed. | Exact-head checks recorded green for this focused slice; review and stack integration remain separate. |
+| #625 | MCP strict JSON response media type | API CI `52642250992`, Security Scanning `52642251015`, container build `52642251016`, and Desktop Release `52642251076` passed. | Exact-head validation recorded green for this focused slice; tenant/OAuth/browser/event-driven acceptance remains open. |
+| #627 | Repository semantic vector validation | API CI `52646767389`, Security Scanning `52646767348`, container build `52646767318`, and Desktop Release `52646767456` passed. | Exact-head validation recorded green for this focused slice; wider indexing acceptance remains open. |
+| #629 | Repository index bounded read limits | API CI `52649023365`, Security Scanning `52649023295`, and container build `52649023300` passed. | Exact-head validation recorded green for this focused slice; wider indexing acceptance remains open. |
+| #585 | NEXUS runtime approval transport | API CI `52614774481`, Security Scanning `52614774442`, and container build `52614774353` passed. | Exact-head checks validate this transport slice only, not the complete durable approval-to-execution lifecycle. |
+
+### CI scheduling diagnosis
+
+A fresh sample of the exact-head PR-event runs for #637–#640 returned materialized job lists for every workflow run that existed. The historical “pending with zero jobs” symptom was not reproduced in this sample. PR #640 had no API CI run in the inventory; absence of a run is not equivalent to a pending run with an empty Jobs API response. This narrow sample does not prove the historical issue #269 is resolved.
+
+GitHub's troubleshooting guidance states that queued/in-progress runs with no jobs can indicate an abnormal or out-of-sync run, and that Support may need to clear run/check-suite state when self-service cancellation does not resolve it: https://docs.github.com/en/actions/how-tos/troubleshoot-workflows. Preserve exact run IDs, head SHAs, attempts and Jobs API responses before any retry/cancellation. No branch protection, concurrency, workflow filters or security checks were weakened.
+
+### Immediate integration priorities
+
+1. Resolve the Web Monaco/DOMPurify and Desktop transitive dependency audit failures on the dependency-coherent base, then rerun all dependent PRs at their new exact heads.
+2. Re-run Desktop Release on the node-gyp compatibility branch and confirm Linux, Windows and macOS packaging on the exact same head.
+3. Reconcile duplicate IDE focus, companion journal and repository-index branches before adding more overlapping PRs.
+4. Keep NEXUS write-capable execution disabled until durable approval consumption, worker dispatch, crash recovery, tenant/subject binding and audit acceptance are proven end-to-end.
+5. Keep production MongoDB, deployment and traffic changes blocked until issue #265's canonical-cluster, data, network, backup/restore and application-readiness checks are independently verified.
