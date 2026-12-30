@@ -248,9 +248,10 @@ async def test_repository_index_read_limits_reject_ambiguous_and_unbounded_value
             database = Database({})
             store = MongoRepositoryIndexStore(database)
             with pytest.raises(ValueError, match=message):
-                await getattr(store, method_name)(
-                    organization_id="org-a", project_id="project-a", limit=value,
-                )
+                kwargs = {"organization_id": "org-a", "project_id": "project-a", "limit": value}
+                if method_name in {"search_symbols", "search_references"}:
+                    kwargs["name"] = "needle"
+                await getattr(store, method_name)(**kwargs)
             assert database["repository_index_state"].last_query is None
 
 
@@ -264,8 +265,9 @@ async def test_repository_index_read_limits_accept_configured_upper_bounds():
     )
     for method_name, maximum in methods:
         store = MongoRepositoryIndexStore(Database({}))
-        result = await getattr(store, method_name)(
-            organization_id="org-a", project_id="project-a", limit=maximum,
-        )
+        kwargs = {"organization_id": "org-a", "project_id": "project-a", "limit": maximum}
+        if method_name in {"search_symbols", "search_references"}:
+            kwargs["name"] = "needle"
+        result = await getattr(store, method_name)(**kwargs)
         assert result == ({"revision": None, "nodes": [], "edges": []}
                           if method_name == "dependency_graph" else [])
