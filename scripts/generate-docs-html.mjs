@@ -5,7 +5,7 @@ const root=path.resolve(process.argv[2]||process.cwd());
 const docs=path.join(root,"docs"),out=path.join(docs,"html");
 const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set([".git","node_modules"]);
 const roots=["README.md","CONTRIBUTING.md","SECURITY.md","CODE_OF_CONDUCT.md"];
-function walk(dir){if(!fs.existsSync(dir)||path.resolve(dir)===path.resolve(out))return[];return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const p=path.join(dir,e.name);return e.isDirectory()?(skip.has(e.name)?[]:walk(p)):(exts.has(path.extname(e.name).toLowerCase())?[p]:[])});}
+const privateDirNames=new Set(["internal","private","confidential","restricted"]);\nfunction walk(dir){if(!fs.existsSync(dir)||path.resolve(dir)===path.resolve(out))return[];return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const p=path.join(dir,e.name);if(e.isDirectory()){const rel=path.relative(docs,p).split(path.sep);return (skip.has(e.name)||rel.some(part=>privateDirNames.has(part.toLowerCase()))||rel.some(part=>part.toLowerCase().startsWith("internal-")))?[]:walk(p);}return exts.has(path.extname(e.name).toLowerCase())?[p]:[]});}
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function makePage(source,rel,title,back){
  const payload=Buffer.from(source,"utf8").toString("base64"),t=esc(title),p=esc(rel.split(path.sep).join("/"));
@@ -18,4 +18,4 @@ function makePage(source,rel,title,back){
 const files=[...walk(docs),...roots.map(n=>path.join(root,n)).filter(p=>fs.existsSync(p))].sort();
 let bytes=0;
 for(const file of files){const top=path.dirname(file)===root,rel=top?path.basename(file):path.relative(docs,file),dest=path.join(out,rel.replace(/\.[^.]+$/,".html")),source=fs.readFileSync(file,"utf8");bytes+=Buffer.byteLength(source);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,makePage(source,rel,path.basename(rel).replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),path.relative(path.dirname(dest),path.join(docs,"index.html")).split(path.sep).join("/")),"utf8");}
-console.log(JSON.stringify({generated:files.length,sourceBytes:bytes,output:path.relative(root,out)},null,2));
+const published=files.map(f=>path.relative(docs,f).split(path.sep));\nif(published.some(parts=>parts.some(part=>privateDirNames.has(part.toLowerCase())||part.toLowerCase().startsWith("internal-"))))throw new Error("Refusing to publish restricted documentation.");\nconsole.log(JSON.stringify({generated:files.length,sourceBytes:bytes,output:path.relative(root,out),restrictedPathsExcluded:true},null,2));
