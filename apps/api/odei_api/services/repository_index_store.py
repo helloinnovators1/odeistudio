@@ -40,13 +40,13 @@ def _unit_embedding(values: Any) -> list[float] | None:
     return [value / norm for value in numeric]
 
 
-
-
-
-
 def _bounded_read_limit(value: Any, *, maximum: int, parameter: str) -> int:
     """Reject unbounded or ambiguous limits before issuing a database query."""
-    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 1 <= value <= maximum
+    ):
         raise ValueError(f"{parameter} must be an integer between 1 and {maximum}")
     return value
 
