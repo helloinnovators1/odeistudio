@@ -1,0 +1,62 @@
+name: Refresh dependency lockfiles
+
+on:
+  push:
+    branches:
+      - fix/optional-local-companion-on-hosted-web-20261230
+    paths:
+      - "apps/web/package.json"
+      - "apps/desktop/package.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-lock-refresh-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Resolve and audit pinned dependency trees
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v7
+        with:
+          ref: \${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Refresh web lockfile without breaking major upgrades
+        working-directory: apps/web
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
+      - name: Verify web install and audit
+        working-directory: apps/web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+      - name: Generate and refresh desktop lockfile
+        working-directory: apps/desktop
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+      - name: Verify desktop install and audit
+        working-directory: apps/desktop
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+      - name: Commit generated lockfiles and remove one-time refresh workflow
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/package-lock.json apps/desktop/package-lock.json
+          git rm .github/workflows/refresh-dependency-locks.yml
+          if git diff --cached --quiet; then
+            echo "No dependency lockfile changes were generated."
+            exit 1
+          fi
+          git commit -m "chore(deps): refresh audited dependency lockfiles"
+          git push origin "HEAD:\${GITHUB_REF_NAME}"
