@@ -256,3 +256,38 @@ async def test_finish_cannot_replace_recorded_provider_deployment_identity():
     )
     assert completed["state"] == "succeeded"
     assert completed["provider_deployment_id"] == "provider-deploy-original"
+
+@pytest.mark.asyncio
+async def test_worker_mutations_reject_malformed_attempt_and_worker_identities_before_store_access():
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="identity-input-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+
+    invalid_calls = [
+        lambda: store.heartbeat(attempt_id="../invalid", worker_id="worker-1"),
+        lambda: store.heartbeat(attempt_id=attempt["_id"], worker_id="bad worker"),
+        lambda: store.record_provider_deployment(
+            attempt_id="../invalid", worker_id="worker-1",
+            provider_deployment_id="deployment-1",
+        ),
+        lambda: store.record_provider_deployment(
+            attempt_id=attempt["_id"], worker_id="bad worker",
+            provider_deployment_id="deployment-1",
+        ),
+        lambda: store.finish(
+            attempt_id="../invalid", worker_id="worker-1", verified=True,
+            provider_deployment_id=None, result_summary="Verified",
+        ),
+        lambda: store.finish(
+            attempt_id=attempt["_id"], worker_id="bad worker", verified=True,
+            provider_deployment_id=None, result_summary="Verified",
+        ),
+        lambda: store.fail(attempt_id="../invalid", worker_id="worker-1", reason="failed"),
+        lambda: store.fail(attempt_id=attempt["_id"], worker_id="bad worker", reason="failed"),
+    ]
+    for call in invalid_calls:
+        with pytest.raises(MacDeploymentError):
+            await call()
