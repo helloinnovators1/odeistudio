@@ -9,6 +9,7 @@ const PATCH_MARKER = "tar v8 consumes input streams via its options object";
 
 function buildTarV8Pipeline(indent) {
   return [
+    "// tar v8 consumes input streams via its options object rather than a legacy writable extraction stream.",
     "const tarballStream = new PassThrough()",
     "const extraction = tar.extract({",
     "  input: tarballStream,",
