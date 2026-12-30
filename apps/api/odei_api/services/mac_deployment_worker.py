@@ -108,13 +108,14 @@ class MacDeploymentWorker:
         self, config: Mapping[str, Any], *, environment: str, provider: str,
         attempt_id: str,
     ) -> dict[str, Any]:
-        resolved: dict[str, Any] = {}
-        # A single deadline bounds the entire secret-resolution phase, not
-        # merely each individual adapter call. Heartbeats keep the lease alive
-        # only while the bounded operation remains within that deadline.
+        # A single deadline bounds all nested secret resolutions, not merely
+        # each individual adapter call. Configuration commonly nests provider
+        # environment variables under env/credentials/options; traversing only
+        # the top level would let nested plaintext secrets reach the adapter.
         deadline = asyncio.get_running_loop().time() + self.operation_timeout_seconds
-        for key, value in config.items():
-            if _SECRET_KEY.search(key):
+
+        async def resolve_value(value: Any, *, sensitive: bool = False) -> Any:
+            if sensitive:
                 if not isinstance(value, str) or not value.startswith("secret://"):
                     raise ValueError("Sensitive configuration must use a secret reference")
                 remaining = deadline - asyncio.get_running_loop().time()
@@ -131,10 +132,23 @@ class MacDeploymentWorker:
                 )
                 if not isinstance(secret, str) or not secret or len(secret) > 16_384:
                     raise ValueError("Secret manager returned an invalid value")
-                resolved[key] = secret
-            else:
-                resolved[key] = value
-        return resolved
+                return secret
+            if isinstance(value, Mapping):
+                resolved: dict[str, Any] = {}
+                for key, nested in value.items():
+                    if not isinstance(key, str) or not key:
+                        raise ValueError("Configuration keys must be non-empty strings")
+                    resolved[key] = await resolve_value(
+                        nested, sensitive=bool(_SECRET_KEY.search(key)),
+                    )
+                return resolved
+            if isinstance(value, list):
+                return [await resolve_value(item) for item in value]
+            return value
+
+        if not isinstance(config, Mapping):
+            raise TypeError("Provider configuration must be an object")
+        return await resolve_value(config)
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
         attempt_id = str(attempt.get("_id", ""))

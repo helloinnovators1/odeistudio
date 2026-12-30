@@ -222,3 +222,69 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+@pytest.mark.asyncio
+async def test_worker_resolves_secret_references_recursively_in_nested_provider_config():
+    class NestedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {
+                    "region": "eu-west-1",
+                    "environment": {
+                        "DATABASE_PASSWORD": "secret://vault/staging/database",
+                        "FEATURE_FLAG": "enabled",
+                    },
+                    "variables": [
+                        {"API_TOKEN": "secret://vault/staging/api"},
+                    ],
+                },
+            }]}
+
+    store = FakeStore(attempt())
+    secrets = FakeSecrets()
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=NestedEnvironmentStore(),
+        secret_resolver=secrets, providers={"aws": provider}, worker_id="worker-nested",
+    )
+
+    result = await worker.run_once()
+
+    assert result["state"] == "succeeded"
+    assert provider.deployed[0]["environment"] == {
+        "DATABASE_PASSWORD": "sensitive-runtime-value",
+        "FEATURE_FLAG": "enabled",
+    }
+    assert provider.deployed[0]["variables"] == [
+        {"API_TOKEN": "sensitive-runtime-value"},
+    ]
+    assert secrets.calls == [
+        ("secret://vault/staging/database", "staging", "aws"),
+        ("secret://vault/staging/api", "staging", "aws"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_nested_plaintext_secret_before_provider_deploy():
+    class UnsafeEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{
+                "version": 3, "status": "approved",
+                "config": {"environment": {"DATABASE_PASSWORD": "plaintext-secret"}},
+            }]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=UnsafeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-nested-unsafe",
+    )
+
+    result = await worker.run_once()
+
+    assert result["state"] == "failed"
+    assert provider.deployed is None
+    assert store.failed is not None
