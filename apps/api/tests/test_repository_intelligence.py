@@ -230,3 +230,42 @@ async def test_semantic_search_rejects_boolean_limit():
             organization_id="org-a", project_id="project-a",
             query_embedding=[1.0, 0.0], limit=True,
         )
+
+
+async def test_repository_index_read_limits_reject_ambiguous_and_unbounded_values_before_database_access():
+    import pytest
+
+    methods = (
+        ("get_active_files", 5_000, "file limit"),
+        ("get_active_chunks", 500, "chunk limit"),
+        ("search_symbols", 500, "symbol limit"),
+        ("search_references", 1_000, "reference limit"),
+        ("dependency_graph", 2_000, "dependency graph limit"),
+    )
+    invalid_values = (True, False, 0, -1, 1.5, "10", None)
+    for method_name, maximum, message in methods:
+        for value in (*invalid_values, maximum + 1):
+            database = Database({})
+            store = MongoRepositoryIndexStore(database)
+            with pytest.raises(ValueError, match=message):
+                await getattr(store, method_name)(
+                    organization_id="org-a", project_id="project-a", limit=value,
+                )
+            assert database["repository_index_state"].last_query is None
+
+
+async def test_repository_index_read_limits_accept_configured_upper_bounds():
+    methods = (
+        ("get_active_files", 5_000),
+        ("get_active_chunks", 500),
+        ("search_symbols", 500),
+        ("search_references", 1_000),
+        ("dependency_graph", 2_000),
+    )
+    for method_name, maximum in methods:
+        store = MongoRepositoryIndexStore(Database({}))
+        result = await getattr(store, method_name)(
+            organization_id="org-a", project_id="project-a", limit=maximum,
+        )
+        assert result == ({"revision": None, "nodes": [], "edges": []}
+                          if method_name == "dependency_graph" else [])
