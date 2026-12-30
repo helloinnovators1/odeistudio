@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 const root=path.resolve(process.argv[2]||process.cwd());
 const docs=path.join(root,"docs"),out=path.join(docs,"html");
-const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set(["html",".git","node_modules","dist","build"]);
+const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set([".git","node_modules"]);
 const roots=["README.md","CONTRIBUTING.md","SECURITY.md","CODE_OF_CONDUCT.md"];
-function walk(dir){if(!fs.existsSync(dir))return[];return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const p=path.join(dir,e.name);return e.isDirectory()?(skip.has(e.name)?[]:walk(p)):(exts.has(path.extname(e.name).toLowerCase())?[p]:[])});}
+function walk(dir){if(!fs.existsSync(dir)||path.resolve(dir)===path.resolve(out))return[];return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{const p=path.join(dir,e.name);return e.isDirectory()?(skip.has(e.name)?[]:walk(p)):(exts.has(path.extname(e.name).toLowerCase())?[p]:[])});}
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function makePage(source,rel,title,back){
  const payload=Buffer.from(source,"utf8").toString("base64"),t=esc(title),p=esc(rel.split(path.sep).join("/"));
