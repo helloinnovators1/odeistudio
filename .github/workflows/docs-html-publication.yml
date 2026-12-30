@@ -1,7 +1,7 @@
 name: Publish complete HTML documentation
 on:
   push:
-    branches: [feat/docs-library-hub, fix/docs-published-sanitizer-version-20261230]
+    branches: [feat/docs-library-hub, 'fix/docs-*']
     paths:
       - "docs/**"
       - "README.md"
