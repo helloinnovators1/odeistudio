@@ -142,11 +142,17 @@ def _nonnegative_metric_count(value: Any) -> int:
     return value
 
 
+def _metric_section(value: Any) -> dict[str, Any]:
+    """Treat malformed aggregate sections as absent instead of crashing alerts."""
+    return value if isinstance(value, dict) else {}
+
+
 def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     """Derive deterministic operational alerts from aggregate telemetry only."""
-    workers = metrics.get("workers", {})
-    queue = metrics.get("queue", {})
-    executions = metrics.get("executions_24h", {})
+    metrics = _metric_section(metrics)
+    workers = _metric_section(metrics.get("workers"))
+    queue = _metric_section(metrics.get("queue"))
+    executions = _metric_section(metrics.get("executions_24h"))
     observed_at = metrics.get("observed_at")
     alerts: list[dict[str, Any]] = []
     queued = _nonnegative_metric_count(queue.get("queued", 0))
