@@ -221,3 +221,38 @@ async def test_claim_next_reclaims_expired_lease_and_terminalizes_retry_exhausti
     assert terminal["verified"] is False
     assert terminal["lease_expires_at"] is None
     assert terminal["attempt_count"] == 2
+
+
+
+@pytest.mark.asyncio
+async def test_finish_cannot_replace_recorded_provider_deployment_identity():
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="provider-identity-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    recorded = await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="provider-deploy-original",
+    )
+    assert recorded["provider_deployment_id"] == "provider-deploy-original"
+
+    with pytest.raises(MacDeploymentConflict, match="Only the worker holding"):
+        await store.finish(
+            attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+            provider_deployment_id="provider-deploy-substituted",
+            result_summary="Must not overwrite provider identity",
+        )
+
+    unchanged = await store.get(attempt["_id"])
+    assert unchanged["state"] == "running"
+    assert unchanged["provider_deployment_id"] == "provider-deploy-original"
+
+    completed = await store.finish(
+        attempt_id=attempt["_id"], worker_id="worker-1", verified=True,
+        provider_deployment_id="provider-deploy-original",
+        result_summary="Verified deployment",
+    )
+    assert completed["state"] == "succeeded"
+    assert completed["provider_deployment_id"] == "provider-deploy-original"
