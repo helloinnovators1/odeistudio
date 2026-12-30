@@ -149,7 +149,14 @@ def _metric_section(value: Any) -> dict[str, Any]:
 
 def evaluate_mad_alerts(metrics: Any) -> list[dict[str, Any]]:
     """Derive deterministic operational alerts from aggregate telemetry only."""
-    metrics = _metric_section(metrics)
+    if not isinstance(metrics, dict):
+        return []
+    # A partially malformed aggregate cannot safely establish whether a worker
+    # pool is unavailable. Suppress derived alerts until a complete snapshot is
+    # available rather than manufacture an incident from missing sections.
+    section_names = ("workers", "queue", "executions_24h")
+    if any(name in metrics and not isinstance(metrics[name], dict) for name in section_names):
+        return []
     workers = _metric_section(metrics.get("workers"))
     queue = _metric_section(metrics.get("queue"))
     executions = _metric_section(metrics.get("executions_24h"))
