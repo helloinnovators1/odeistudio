@@ -225,7 +225,7 @@ async def test_semantic_search_rejects_boolean_limit():
     import pytest
 
     store = MongoRepositoryIndexStore(Database({}))
-    with pytest.raises(ValueError, match="parameters"):
+    with pytest.raises(ValueError, match="semantic search limit"):
         await store.search_semantic(
             organization_id="org-a", project_id="project-a",
             query_embedding=[1.0, 0.0], limit=True,
