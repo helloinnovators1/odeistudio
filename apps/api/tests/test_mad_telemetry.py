@@ -410,3 +410,20 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        None,
+        [],
+        "malformed-root",
+        {"workers": None, "queue": [], "executions_24h": "invalid"},
+        {"workers": "invalid", "queue": {"queued": 9}, "executions_24h": []},
+        {"workers": [], "queue": {"active": 4}, "executions_24h": None},
+    ],
+)
+def test_mad_alert_evaluation_fails_closed_for_malformed_metric_sections(metrics):
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    assert evaluate_mad_alerts(metrics) == []
