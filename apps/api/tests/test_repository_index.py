@@ -157,3 +157,22 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+def test_does_not_traverse_symlinked_directories_outside_workspace(tmp_path):
+    outside = tmp_path.parent / "outside-repository"
+    outside.mkdir()
+    (outside / "private.py").write_text("outside directory marker", encoding="utf-8")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    try:
+        (root / "linked-directory").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    index = RepositoryIndex(root)
+    result = index.rebuild_or_update()
+
+    assert result.indexed == 0
+    assert index.search("outside directory marker") == []
+    assert index.file_provenance("linked-directory/private.py") is None
