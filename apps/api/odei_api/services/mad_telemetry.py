@@ -147,7 +147,7 @@ def _metric_section(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
+def evaluate_mad_alerts(metrics: Any) -> list[dict[str, Any]]:
     """Derive deterministic operational alerts from aggregate telemetry only."""
     metrics = _metric_section(metrics)
     workers = _metric_section(metrics.get("workers"))
