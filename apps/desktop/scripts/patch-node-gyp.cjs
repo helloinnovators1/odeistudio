@@ -32,26 +32,25 @@ function buildTarV8Pipeline(indent) {
     "])"
   ].map((line) => indent + line).join("\n");
 }
+
 function patchNodeGypInstallFile(filePath) {
   if (!fs.existsSync(filePath)) {
-    throw new Error(`node-gyp install.js was not found: ${filePath}`);
+    throw new Error("node-gyp install.js was not found: " + filePath);
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes(PATCH_MARKER)) return false;
-
-  const importPattern = /const \\{ Transform, promises: \\{ pipeline \\} \\} = require\\('stream'\\)/;
-  if (!importPattern.test(source)) {
+  if (!source.includes(IMPORT_OLD)) {
     throw new Error("Unsupported node-gyp stream import; refusing an unsafe partial patch");
   }
 
-  const pipelinePattern = /^([ \\t]*)await pipeline\\(\\s*res\\.body,[\\s\\S]*?tar\\.extract\\(\\{[\\s\\S]*?\\}\\)\\s*\\n\\1\\)/m;
+  const pipelinePattern = /^([ \t]*)await pipeline\(\s*res\.body,[\s\S]*?tar\.extract\(\{[\s\S]*?\}\)\s*\n\1\)/m;
   const match = source.match(pipelinePattern);
   if (!match || !match[0].includes("new ShaSum") || !match[0].includes("tar.extract({")) {
     throw new Error("Unsupported node-gyp download pipeline; refusing an unsafe partial patch");
   }
 
   const indent = match[1];
-  source = source.replace(importPattern, IMPORT_NEW);
+  source = source.replace(IMPORT_OLD, IMPORT_NEW);
   source = source.replace(pipelinePattern, buildTarV8Pipeline(indent));
   fs.writeFileSync(filePath, source, "utf8");
   return true;
