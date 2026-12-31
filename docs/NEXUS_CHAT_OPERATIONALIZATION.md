@@ -316,3 +316,8 @@ The authenticated inspection route computes the base SHA-256 from the submitted 
 - The companion binds the challenge to the current pairing-session token and workspace, consumes it once, independently validates the issuer/audience/key ID/expiry/resource claims/patch digest/challenge, and rejects capability replay. Companion restart clears outstanding challenges.
 - The companion rechecks the current base hash and uses a handle-relative atomic one-file operation. The Studio reloads the file and Explorer after success. When the companion has no pinned public key configuration, it stays read-only and does not advertise `patch:apply`.
 - Multi-file proposals remain reviewable but are not applicable through this first release. Durable rollback/recovery, multi-file transactions, shell/test execution and Windows 10 build 18362 validation remain outstanding. The code is in PR #24 and is not merged or deployed; signed capability issuance was merged separately in PR #22.
+
+
+## Current status reconciliation — 2026-12-31
+
+The dated milestone entries above are historical evidence. Current branch-only NEXUS approval work is draft PR #585 and its dependency chain; it is not merged or production-enabled. Do not interpret a draft implementation or unit test as completion of the actual model-tool dispatch loop. No write-capable tools may be enabled until restart-safe encrypted continuation, tenant/issuer/subject binding, atomic one-use approval consumption, replay/concurrency/crash recovery and end-to-end audit tests pass on the exact merged candidate. Authenticated production ODID/API and hostile-code isolation remain external gates.
