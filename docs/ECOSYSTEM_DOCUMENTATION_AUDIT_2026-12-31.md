@@ -720,3 +720,25 @@ The artifact store is the clearest remaining boundary gap: `MongoExecutionArtifa
 - `NEXUS_CHAT_OPERATIONALIZATION.md`: removed a duplicated indexing limitation and clarified the current one-file UI / multi-file backend capability boundary.
 
 **Batch 5 completion:** 10 additional canonical root docs reviewed. Exact audit-branch root inventory is 58 Markdown files; cumulative semantic review is now **50/58**. The remaining 8 root documents plus nested docs, non-Markdown specifications and final source-to-code reconciliation remain. Historical mirror review remains 47/47.
+## Canonical documentation reconciliation batch 6 — deployment, PR history, research and upstream alignment (7 documents)
+
+**Scope reviewed:** `DEPLOYMENT.md`, `ONGOING_AUDIT_2026-11-28.md`, `PR_RECONCILIATION_2026-12-03.md`, `RESEARCH_DECISIONS.md`, `RETRIEVAL_BENCHMARK.md`, `UPSTREAM_ECOSYSTEM_ALIGNMENT.md`, and `VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md`.
+
+### Reconciliation findings
+
+1. **Deployment strategy is aligned:** it explicitly separates Vercel as a frontend/deployment adapter from Namecheap/Bluehost registrar/DNS/hosting capabilities, requires provider API/account capability checks and retains the production NO-GO gates.
+2. **Ongoing audit is historical:** its 2026-11-29 module/PR/source review is explicitly incomplete and does not prove current source or external acceptance. Its latest 2026-12-31 inventory note correctly says the documentation inventory pass is not a source-code/worker/persistence/provider audit.
+3. **PR reconciliation is a historical snapshot with a newer queue count:** the top-level 356-open-PR enumeration is explicitly more current than the December 3 table. The table remains archival and must not be used to infer current PR state; exact current heads and dependency bases must be re-fetched.
+4. **Research decisions are dated:** the 2026-11-20 research snapshot includes primary-source references and implementation decisions, but provider API, model API, SDK versions, availability and pricing must be rechecked before use. The architecture decision remains to preserve ODEI's own MongoDB-backed task/approval/worker model rather than blindly adding competing orchestrators.
+5. **Retrieval benchmark does not report production quality:** it calculates Recall@k, Precision@k, MRR and nDCG from owner-labelled corpus queries. The evaluator does not produce relevance labels or invoke an embedding model. Synthetic unit fixtures are not representative quality evidence; issue #86 still requires owner-approved labels and reproducible real retrieval runs.
+6. **Upstream alignment is reference-only:** the source tree is pinned to historical commit `b9878e8...`; Node/TypeScript services, path bridge, orchestrator and separate ODEI AI gateway are migration references, not target repository implementation. Do not import a competing API/task/auth runtime or unrelated ecosystem products into Studio core.
+7. **Curated upstream count corrected:** `UPSTREAM_ECOSYSTEM_ALIGNMENT.md` said 21 curated source documents, while the audit inventory establishes 25 curated upstream documents plus 47 mirrored source-path documents. Corrected the count to 25.
+8. **Verified delivery snapshot is archival:** the 2026-11-22 PR/branch/CI states and 30-module counts are retained for provenance only. It correctly separates repository code, CI, device acceptance and production deployment; do not reuse its exact-head claims.
+9. **Index freshness corrected:** `INDEX.md` now labels `IMPLEMENTATION_STATUS.md` as a historical 2026-11-29 snapshot rather than current status.
+
+### Documentation changes made
+
+- `UPSTREAM_ECOSYSTEM_ALIGNMENT.md`: corrected curated source count from 21 to 25.
+- `INDEX.md`: labeled the implementation status page as a historical snapshot.
+
+**Batch 6 completion:** 7 remaining substantive root-level canonical documents reviewed. The exact audit-branch tree has 58 root-level Markdown files including this audit report, i.e. **57 substantive canonical documents**; all **57/57** have now received semantic review across batches 1–6. The 47/47 historical upstream mirror Markdown files were also reviewed. This closes root-document semantic review only; the full nested Markdown-family inventory, non-Markdown documentation/specifications and source-to-code reconciliation still require completion.
