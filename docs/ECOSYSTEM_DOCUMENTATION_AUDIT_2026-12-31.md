@@ -417,3 +417,21 @@ This batch is a document-level semantic review and status consistency check, not
 ### Follow-up source-to-code checks
 
 The next source reconciliation must map every protected API route to authentication, membership, project/task ownership, tenant filters and audit behavior; compare actual index refresh/search code to the documented stale-revision and consent rules; verify execution API profile resolution and GridFS cleanup paths; and test provider adapters only against sandbox accounts with least-privilege grants. This batch reviewed contracts and explicit limitations; it does not claim complete route-by-route or provider acceptance.
+
+
+## Semantic reconciliation batch 3 — imported upstream source snapshots
+
+**Scope reviewed in this batch (10 curated upstream documents):** `upstream/INDEX.md`, `upstream/MIRROR_INDEX.md`, `ECOSYSTEM_HONESTY_SOURCE.md`, `ECOSYSTEM_HOSTING_SOURCE.md`, `ODEI_AI_OPERATING_SYSTEM_SOURCE.md`, `ODEI_AUTH_UI_SOURCE.md`, `ODEI_IDENTITY_HOLISTIC_SOURCE.md`, `ODEI_STUDIO_DESKTOP_OFFLINE_SOURCE.md`, `ODEI_STUDIO_TECHNICAL_SPEC_SOURCE.md`, and `PRODUCTION_ROLES_SOURCE.md`.
+
+### Reconciliation findings
+
+1. These are provenance-labelled historical snapshots from the linked ODEI Multi-Ecosystem source tree at `b9878e8dcc34942ec10fa5fddea34028a5456b42`, not current ODEI Studio implementation evidence. The source index reports 68 source documents represented as 47 mirrored originals and 21 curated snapshots.
+2. The imported AI operating-system and technical-spec documents contain ambitious target architectures and explicit production dependencies (identity, database/audit retention, secrets, provider contracts/billing, vector retrieval, authenticated connectors, policy, rate limits, monitoring, packaging and model serving). These requirements are useful as backlog/reference material, but must not be counted as implemented in this repository without source and runtime proof.
+3. The imported identity and production-role material is not an authorization contract. The current canonical identity/security docs correctly supersede browser-local role simulation and demo invite flows with server-verified issuer/subject, token and membership requirements.
+4. The imported hosting and desktop/offline documents describe plans and historical provider routes. Current canonical provider matrix and deployment gates govern actual Vercel/Namecheap/Bluehost compatibility; imported references do not prove any domain, account, host, worker or offline model is provisioned.
+5. Some upstream ecosystem material discusses other ODEI products and domains. It must remain clearly marked as reference-only and must not redefine ODEI Studio / NEXUS as a trading platform or merge unrelated product capabilities into this product's scope.
+6. The source mirror index records credential redaction and refresh requirements. Future mirror refreshes must repeat secret scanning and provenance/date checks; historical credential-like strings must never be reused.
+
+### Remaining mirror review
+
+The remaining upstream mirror files still require individual semantic classification into current Studio requirement, separate-product reference, historical/obsolete note or unsupported proposal. Missing linked source documents and broken paths in the historical mirror are catalogued separately; they should not be silently reconstructed or treated as current repository dependencies.
