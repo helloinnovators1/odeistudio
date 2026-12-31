@@ -11,11 +11,11 @@ These are branch/PR checks, not merged-main or production acceptance:
 
 | PR | Workstream | Exact-head evidence at snapshot |
 |---|---|---|
-| #633 | Settings dialog keyboard focus management | API CI and Security Scanning passed on `3f7a896e89a816bd347b163584b653654f47edad`; Desktop Release was still running. The follow-up focus restoration change from #637 was consolidated into #633; #637 was closed as superseded. |
+| #633 | Settings dialog keyboard focus management | API CI, Security Scanning and Desktop Release all passed on `3f7a896e89a816bd347b163584b653654f47edad`. The follow-up focus restoration change from #637 was consolidated into #633; #637 was closed as superseded. |
 | #634 | Companion persisted-manifest validation and dependency remediation | Exact-head API CI, Security Scanning, API Container Build and Desktop Release passed; PR remains open. |
 | #641 | Hosted companion offline UX and responsive workspace | Last fully validated head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release. Current head `7b9b0dce65a84f7a36a49bd8fb4a787e96fc8a33` removes conflicting legacy mobile grid overrides and adds short-height E2E coverage; API CI and Security Scanning were in progress and Desktop Release was queued. |
-| #642 | Documentation inventory and consistency corrections | Current head `ea9ec05971a93bbf9ffed8e9483ed51646eacfda`; exact-head API CI and Security Scanning were pending. |
-| #643 | Backend MongoDB pool and readiness latency budgets | Current head `37b86380eb390f296c79cd6412fb147ee8f338f5`; API CI and API Container Build passed, Security Scanning was running. Stacked on #634. |
+| #642 | Documentation inventory and consistency corrections | Current head `baa7263229c421183bd97731f6a694dec8c40046`; exact-head API CI and Security Scanning were pending. |
+| #643 | Backend MongoDB pool and readiness latency budgets | Current head `37b86380eb390f296c79cd6412fb147ee8f338f5`; API CI, API Container Build and Security Scanning all passed on the #634 base. Stacked on #634. |
 
 No PR was merged and no production deployment, production database mutation, provider credential change or traffic cutover was performed in this audit pass. Backend latency SLOs and representative staging load/pool-saturation benchmarks remain unmeasured.
 
