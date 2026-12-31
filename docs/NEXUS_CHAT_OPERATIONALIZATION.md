@@ -142,12 +142,13 @@ Production still requires an explicit retention/deletion/export policy, verified
 ### Gate 3 — inspection and planning (bounded implementation)
 - Strict list/read/literal-search tools operate only over explicitly attached file excerpts. Tenant/project authorization, secret redaction, tool-call bounds and audit metadata are enforced.
 - Project-scoped task planning and approval records exist; approval does not execute a task.
-- PR #85 is merged: users can explicitly select up to five companion files with sensitive-path exclusions, strict context budgets and cancellation. Whole-repository indexing, semantic/symbol/dependency retrieval, automatic citations and the complete integrated agent execution loop remain open. Whole-repository indexing, semantic/symbol/dependency retrieval, automatic citations and the complete integrated agent execution loop remain open.
+- PR #85 is merged: users can explicitly select up to five companion files with sensitive-path exclusions, strict context budgets and cancellation. Whole-repository indexing, semantic/symbol/dependency retrieval, automatic citations and the complete integrated agent execution loop remain open.
 
-### Gate 4 — proposals, approval and local apply (single-file implementation)
-- Persisted patch proposals, diff review, project-owner approve/reject decisions, signed apply capabilities and challenge-bound one-file companion application are implemented.
+### Gate 4 — proposals, approval and local apply (one-file UI; multi-file backend)
+- Persisted patch proposals, diff review, project-owner approve/reject decisions, signed apply capabilities and challenge-bound one-file NEXUS UI application are implemented.
 - Apply is gated by explicit local write opt-in, a paired companion with pinned public key, fresh challenge, approved proposal version and live base hash.
-- All-or-nothing multi-file atomicity, mandatory journal/lease enforcement, persisted-manifest validation, target-Windows crash-recovery acceptance and NEXUS UI integration remain open.
+- Separately, the companion backend supports signed batches of up to 20 files with preflighted base hashes, a durable before-image journal, per-file atomic replacement, reverse-order hash-guarded compensation and startup recovery. This is recoverable multi-file application, not a single filesystem-wide atomic primitive.
+- Mandatory journal/lease enforcement on every writer, complete fault injection, persisted-manifest validation, target-Windows crash/power-loss acceptance and NEXUS multi-file UI integration remain open.
 
 ### Gate 5 — isolated execution (vertical slice implemented; production acceptance open)
 - Main contains approved-profile execution, filtered workspace snapshots, durable runs/events/leases, worker/sandbox integration, cancellation and bounded artifacts/history.
