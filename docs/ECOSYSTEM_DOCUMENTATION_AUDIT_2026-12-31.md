@@ -540,3 +540,23 @@ All ten documents are **historical/reference-only** for ODEI Studio. Hosting con
 All ten files are classified **historical/reference-only** for ODEI Studio. No model-training capability, product domain, financial rail, token, membership feature, partner tenant, shared navigation package or historical port is promoted into current Studio implementation status. Where concepts overlap (model registry, provider routing, tenancy, navigation, independent hosting), current Studio source and acceptance tests remain the sole implementation evidence.
 
 **Batch 7 completion:** 10 additional historical mirror documents reviewed. Cumulative staged semantic review is now at least 60 documents (30 earlier canonical/upstream reviews plus 30 historical mirror reviews across batches 5–7). Of the 47 historical mirror documents, 30 have now been semantically reviewed and 17 remain. Canonical documentation source-to-code reconciliation remains in progress; the 136-file retrieval baseline is not a semantic-completion claim.
+
+## Semantic reconciliation batch 8 — upstream product status, dashboards, registrar and token catalog (7 documents)
+
+**Scope reviewed:** `PRODUCT_URLS_LIVE_STATUS.md`, `PRODUCT_USER_DASHBOARDS.md`, `PRODUCT_WEBSITES_IMPLEMENTED.md`, `PRODUCT_WEBSITE_AUDIT.md`, `REGISTRAR_DNS_TLS.md`, `TOKEN_DOMAIN_MAP.md`, and `WHAT_NEXT_SCAN.md`.
+
+### Classification and findings
+
+1. All seven documents are historical snapshots from the separate `infoedutechos/ODEI-Multi-Ecosystem` repository at source commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`. The status pages are dated July–August 2026 and explicitly distinguish local HTTP 200 from production. Their ports, domains and service claims are not current ODEI Studio deployment or uptime evidence.
+2. `PRODUCT_URLS_LIVE_STATUS.md` lists many localhost product shells and explicitly labels Membership as browser-local simulation, Marketplace as local simulation, Studio website as private preview and other services as local. The list does not verify any of those addresses from the present environment and must not be copied into Studio's deployment status.
+3. `PRODUCT_USER_DASHBOARDS.md` and the website implementation/audit reports describe 21 separate product shells generated in the other repository, with historical role routing and a script to regenerate them. Their 21/21 counts are not Studio app route coverage, accessibility, responsiveness or production readiness evidence.
+4. `REGISTRAR_DNS_TLS.md` explains that DNS activation requires domain ownership, provider API keys and an edge IP. It describes a historical multi-provider hosting kit, but it does not prove that Studio's Namecheap, Bluehost, Vercel or other provider integrations have credentials, verified DNS, TLS or an activated edge. Provider compatibility remains a capability/adapter requirement, not a live provisioning claim.
+5. `TOKEN_DOMAIN_MAP.md` catalogues ODEIAfrica and DiCEIAfrica domain/token concepts, including financial, identity and creator verticals. It is a separate suite taxonomy, not an ODEI Studio/NEXUS product roadmap. ODEI Studio remains an AI-native development operating system, not a trading or token platform.
+6. `WHAT_NEXT_SCAN.md` records a July 2026 runtime snapshot of a different OPMS workspace, including local ports and a list of other products that were then documentation-only. Its proposed Core/Identity/Wallet/Pay sequencing belongs to that source repository and cannot establish current Studio modules or supersede the NEXUS roadmap.
+7. Several of these historical files contain stale local routes, source-relative links and generated-site assumptions. Treat them as archival provenance only; do not create placeholder routes, claim local service health, or import product/token/financial scopes into Studio based solely on them.
+
+### Source-to-code disposition
+
+All seven files are **historical/reference-only** for ODEI Studio. Current Studio frontend routes, backend APIs, identity, deployment adapters and responsive acceptance must be established from this repository's code, current workflow evidence and provider-specific integration tests. The historical product count, port map, token catalog and OPMS status are not implementation evidence.
+
+**Batch 8 completion:** seven additional historical ecosystem documents reviewed. The exact upstream `docs/ecosystem/` directory contains 31 Markdown files; 31/31 have now received semantic review across batches 5–8 (including the four earlier documents in batch 5). The broader mirror contains additional AI/upstream documents, and canonical Studio documentation still requires source-to-code reconciliation; this batch does not claim the full 136-file inventory is semantically complete.
