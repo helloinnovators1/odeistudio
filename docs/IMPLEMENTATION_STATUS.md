@@ -706,3 +706,8 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Exact reconciled-head Security Scanning [45047325153](https://github.com/helloinnovators1/odeistudio/actions/runs/45047325153) passed 4/4 jobs, including CodeQL, dependency audits and secret scanning.
 - An earlier Windows test run failed because the simulated same-size write did not deterministically change the observed timestamp. The regression was corrected and the exact reconciled-head matrix passed.
 - This is snapshot consistency hardening only. It does not enable multi-file writes, transaction journaling, crash recovery or rollback. PR #56 remains open and unmerged pending independent review.
+
+
+# Current documentation-audit pointer — 2026-12-31
+
+The dated snapshots above are retained as an audit trail and must not be mistaken for a current exact-head implementation report. The full repository documentation scan fetched and inspected all 134 tracked Markdown-family files on main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; findings and the complete path inventory are in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). Current branch-only work includes draft PR #641 (hosted optional companion/desktop packaging), draft PR #638 (public-only documentation library, stacked on #641), and draft PR #585 (NEXUS governed approval transport, stacked on its approval-denial base). None is merged into main. Production remains NO-GO; do not enable write-capable NEXUS tools or project deletion until their documented security, recovery and external acceptance gates pass.
