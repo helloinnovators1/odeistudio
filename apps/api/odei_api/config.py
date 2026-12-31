@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     mongodb_connect_timeout_ms: int = Field(default=5_000, ge=1_000, le=30_000)
     mongodb_server_selection_timeout_ms: int = Field(default=3_000, ge=500, le=30_000)
     mongodb_socket_timeout_ms: int = Field(default=20_000, ge=1_000, le=120_000)
+    # Bound the complete readiness probe separately from individual driver timeouts.
     mongodb_health_check_timeout_seconds: float = Field(default=4.0, gt=0, le=15.0)
     execution_profiles_json: str = ""
     execution_runtime_path: str | None = None
