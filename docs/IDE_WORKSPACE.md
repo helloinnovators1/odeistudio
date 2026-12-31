@@ -96,3 +96,6 @@ The API now has an initial project-scoped, authenticated, read-only chat endpoin
 ## Settings dialog focus restoration — 2026-12-31
 
 Draft PR #637 adds focus restoration to the Settings dialog opener and is stacked on PR #633's keyboard focus-trap work. Treat both as branch-only until merged. Exact-head browser keyboard/focus tests and accessibility checks remain required.
+
+
+Dependency validation note: this stacked branch now inherits the patched `tar`/`semver` versions, synchronized npm lockfiles and node-gyp tar-v8 regression tests from its updated PR #633 base. Fresh exact-head API CI and Security Scanning must pass before merge.
