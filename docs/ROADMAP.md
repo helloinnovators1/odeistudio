@@ -13,6 +13,8 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 
 The 2026-11-29 status block and historical phase checkboxes below are a dated baseline, not a current completion certificate. Current exact-head workstreams:
 
+**Repository queue warning:** the 2026-12-31 GitHub open-PR query returned 100 open PRs, all drafts. They span NEXUS, companion recovery, MCP, repository indexing, MAC/MAD, frontend/desktop, documentation and partner/finance work. Passing checks on one branch does not make its stacked dependencies mergeable; reconcile the live [open PR list](https://github.com/helloinnovators1/odeistudio/pulls) before any merge.
+
 - PR #633 consolidates Settings dialog keyboard focus containment, Escape handling and opener restoration; API CI, Security Scanning and Desktop Release passed.
 - PR #634 carries companion persisted-manifest validation and dependency remediation; exact-head API CI, Security Scanning, API Container Build and Desktop Release passed. It remains open.
 - PR #641 contains hosted companion offline UX, responsive-width coverage, removal of conflicting legacy mobile grid rules and short-viewport-height E2E tests. Current head `546ad244f353ee325d59c9a44a397fdca37a796b` passes API CI and Security Scanning; the short-height matrix and Windows/Linux packaging pass, while macOS packaging remains queued.
