@@ -380,3 +380,22 @@ The responsive frontend PR #641 exact head `e3e61756440c0816c4c54a5df55fcfb4eb1c
 The backend PR #643 exact head `893f05224cf3c00d187ac11f75958b143d8adc5f` passed API CI **8/8**, Security Scanning **5/5** and API Container Build **1/1**. Staging Atlas topology, pool-saturation/load, latency and recovery acceptance remain outstanding.
 
 The full 136-file Markdown-family semantic/source-to-code reconciliation remains in progress; successful CI validates repository checks, not the completeness of that human/semantic audit. No merge, production deployment, traffic cutover, production database mutation or quota/plan change was performed.
+
+
+## Semantic reconciliation batch 1 — canonical architecture and operational contracts
+
+**Scope reviewed in this batch (10 canonical documents):** `ARCHITECTURE.md`, `ECOSYSTEM.md`, `IMPLEMENTATION_STATUS.md`, `MODULE_CATALOG.md`, `NEXUS.md`, `EXECUTION_ENGINE.md`, `EXECUTION_WORKER.md`, `DEPLOYMENT.md`, `IDE_WORKSPACE.md`, and `MAD.md`.
+
+### Reconciliation findings
+
+1. **Architecture and handbook are specifications, not delivery evidence.** `ARCHITECTURE.md` and `ECOSYSTEM.md` describe the intended planes, capabilities and definition-of-done. Their statements must not be interpreted as proof that every listed plane is deployed. Their explicit implementation-boundary/definition-of-done language is consistent with keeping modules partial until authorization, persistence, failure handling, tests, observability and operations are evidenced.
+2. **Implementation status and module catalog are historical snapshots.** `IMPLEMENTATION_STATUS.md` identifies its 2026-12-03 reconciliation as historical; `MODULE_CATALOG.md` identifies a 2026-11-30 snapshot. Their module counts and branch inventories are not current completion metrics. Open PRs and passing CI must not be counted as merged or production-accepted capabilities.
+3. **NEXUS governance contract is consistent with the no-write release gate.** `NEXUS.md` distinguishes implemented vertical slices from incomplete autonomy and explicitly requires encrypted restart-safe continuation, tenant/subject/project binding, atomic one-use approval consumption at dispatch, crash/concurrency/replay tests and independent review. No documentation supports enabling general write-capable tools yet.
+4. **Execution worker is a separate deployment boundary.** `EXECUTION_ENGINE.md` and `EXECUTION_WORKER.md` require an independently operated hardened worker and actual host acceptance. Unit tests or an API deployment do not prove the worker is deployed or safe for hostile workloads.
+5. **IDE capability claims are bounded.** `IDE_WORKSPACE.md` correctly describes Monaco as read-only, filesystem watching and terminal as unavailable, and the NEXUS UI apply path as narrower than the companion batch service. Its prior #641 head and workflow evidence had become stale; this batch corrected the evidence note to latest responsive commit `b947b035bfd60c00a8056f10f45673497a41bb43` and marked its exact-head CI as in progress rather than inheriting earlier-head pass claims.
+6. **MAD telemetry is not a complete operations dashboard.** `MAD.md` explicitly distinguishes the implemented telemetry foundation from missing dashboard, incident lifecycle, alert delivery, operator provisioning and production telemetry acceptance. Do not surface synthetic values as live operational metrics.
+7. **Deployment guidance preserves environment boundaries.** `DEPLOYMENT.md` requires immutable artifacts, preview/staging verification, approval, rollback and secret isolation; its production NO-GO language is consistent with current release restrictions.
+
+### Source-to-code reconciliation still required
+
+This batch is a document-level semantic review and status consistency check, not proof of every implementation detail. Follow-up work must compare each contract with the current source, route authorization, persistence model, test coverage, runtime configuration and deployed evidence. In particular: verify NEXUS approval consumption and worker dispatch in the actual model-tool loop; prove the execution worker's hardened host and recovery behavior; validate every IDE state against browser journeys; and reconcile MAC/MAD metric sources with live authorized telemetry. No unsupported capability was promoted to “complete.”
