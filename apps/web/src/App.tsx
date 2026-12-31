@@ -750,7 +750,8 @@ export default function App() {
             <p>The hosted IDE works without a desktop companion. Install and launch the optional local companion only when you want to browse folders on this computer.</p>
           </div>
           <div className="connect-actions">
-            {!connected && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Checking…" : "Connect local companion"}</button>}
+            {!connected && companionAvailable && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Checking…" : "Connect local companion"}</button>}
+            {!connected && !companionAvailable && <button className="primary-button" disabled={busy} onClick={() => setDownloadsOpen(true)}>Check desktop downloads</button>}
             {connected && <><label htmlFor="pairing-code">One-time pairing code</label><input id="pairing-code" type="password" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Code from companion console" /><button className="primary-button" disabled={busy} onClick={() => void pair()}>Pair device</button></>}
           </div>
         </section>
