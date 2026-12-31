@@ -17,6 +17,30 @@ function walk(dir){
   return e.isFile()&&exts.has(path.extname(e.name).toLowerCase())?[p]:[];
  });
 }
+function validatePublicLinks(source,file){
+ const expression=/!?\\[[^\\]]+\\]\\((<[^>]+>|[^)\\s]+)(?:\\s+["'][^)]*["'])?\\)/g;
+ let match;
+ while((match=expression.exec(source))!==null){
+  const raw=match[1].replace(/^<|>$/g,"");
+  if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\\/\\/|#)/i.test(raw))continue;
+  let decoded;
+  try{decoded=decodeURIComponent(raw);}catch{throw new Error("Invalid local documentation link encoding: "+path.relative(publicDocs,file)+" -> "+raw);}
+  const target=decoded.split("#",1)[0].split("?",1)[0];
+  if(!target||!exts.has(path.extname(target).toLowerCase()))continue;
+  const absolute=path.resolve(path.dirname(file),target);
+  const relative=path.relative(publicDocs,absolute);
+  if(relative.startsWith("..")||path.isAbsolute(relative)){
+   throw new Error("Public documentation link escapes docs/public: "+path.relative(publicDocs,file)+" -> "+raw);
+  }
+  let current=publicDocs;
+  for(const part of relative.split(path.sep).filter(Boolean)){
+   current=path.join(current,part);
+   if(!fs.existsSync(current))throw new Error("Public documentation link target does not exist: "+path.relative(publicDocs,file)+" -> "+raw);
+   if(fs.lstatSync(current).isSymbolicLink())throw new Error("Public documentation links may not traverse symlinks: "+path.relative(publicDocs,file)+" -> "+raw);
+  }
+  if(!fs.statSync(absolute).isFile())throw new Error("Public documentation link target is not a file: "+path.relative(publicDocs,file)+" -> "+raw);
+ }
+}
 function rewriteLocalLinks(source){
  return source.replace(/\]\(([^)\s]+)\.(?:md|mdx|rst|txt)([?#][^)]*)?\)/gi,(match,target,suffix="")=>{
   if(/^(?:[a-z]+:|\/\/|#)/i.test(target))return match;
@@ -38,6 +62,7 @@ fs.mkdirSync(out,{recursive:true});
 if(!fs.existsSync(publicDocs))throw new Error("Public documentation directory is missing: docs/public");
 const files=walk(publicDocs).sort();
 if(files.length===0)throw new Error("No public documentation sources were selected");
+for(const file of files)validatePublicLinks(fs.readFileSync(file,"utf8"),file);
 let bytes=0;
 for(const file of files){const top=path.dirname(file)===root,rel=top?path.basename(file):path.relative(docs,file),dest=path.join(out,rel.replace(/\.[^.]+$/,".html")),source=fs.readFileSync(file,"utf8");bytes+=Buffer.byteLength(source);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,makePage(source,rel,path.basename(rel).replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),path.relative(path.dirname(dest),path.join(docs,"index.html")).split(path.sep).join("/")),"utf8");}
 console.log(JSON.stringify({generated:files.length,sourceBytes:bytes,output:path.relative(root,out)},null,2));
