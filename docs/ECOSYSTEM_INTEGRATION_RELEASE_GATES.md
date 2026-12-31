@@ -1,5 +1,7 @@
 # Ecosystem integration and release gates
 
+**Historical baseline warning (2026-12-31):** the PR #95/main SHA, workflow run IDs and `zurios.vercel.app/odeistudio` deployment statements below describe an older integration snapshot. The legacy Zuri-host subpath is not the canonical ODEI Studio product host. The intended standalone frontend host is `https://odeistudio.vercel.app/`; current live availability and exact deployment commit are not reverified here. Draft PR #641 head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release, but remains unmerged; see the [2026-12-31 documentation audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). Production remains NO-GO until all release gates are rechecked on the assembled release commit and staging resources.
+
 **Reviewed:** 2026-11-23  
 **Verified main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8` (PR #95 merge).  
 **Merged integration:** PRs #49, #52, #53, #56, #67, #74, #76, #80, #81, #83, #85, #94 and #95. This includes NEXUS/MAC/MAD governance, dependency and browser smoke-test integration, API container/Vercel subpath scaffolding, production-readiness/host-routing documentation and explicit bounded multi-file chat context.  
