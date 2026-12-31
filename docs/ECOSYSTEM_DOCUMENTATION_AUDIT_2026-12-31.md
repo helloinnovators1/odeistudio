@@ -818,3 +818,16 @@ Important boundaries confirmed by that review:
 - Desktop release CI packages unsigned review artifacts for PRs; PR packaging is not installer signing/notarization or user-device acceptance.
 
 This is not a line-by-line review of all 230 non-Markdown files or all application source/tests. Remaining source-to-code reconciliation, complete non-Markdown artifact review, authenticated staging, accessibility/device acceptance, production ODID/provider provisioning and deployment are still open. Preserve the project-deletion disablement and NEXUS write-capability gate.
+
+
+### Web sanitizer security stack reconciliation — 2026-12-31 UTC
+
+Issue #175 remains open because the remediation stack is still draft/unmerged, but its previously missing runtime proof has now been recorded:
+- PR #328 is the base dependency remediation branch from `main`; its current head carries the npm DOMPurify 3.5.2 dependency and guarded patching of Monaco's vendored sanitizer.
+- PR #564 self-hosts the Monaco ESM runtime, emits local editor/worker chunks, and asserts patched sanitizer reachability in the production build graph. Exact head `3a3cc57fca22bebed7f11f21ed56badce87dd4d7` passed API CI 8/8 and Security Scanning 5/5.
+- PR #567 adds browser acceptance. Exact head `ab89e37c865d603d230e858a675a31646dfffc69` passed API CI `52580529051` 8/8 and Security Scanning `52580529011` 5/5. Web tests passed Vitest 20 files / 138 tests and Playwright 29/29. Browser tests verify the self-hosted editor renders without external Monaco loader/editor requests and execute Monaco's exact vendored sanitizer entry against hostile HTML, confirming patched DOMPurify 3.5.2 removes event-handler attributes and javascript URLs without executing the payload.
+- These results close the targeted runtime/browser evidence gap for that tested stack, but do not close issue #175 or prove mainline remediation: #328, #564 and #567 remain draft/unmerged. Preserve dependency order and require independent review, protected-main integration and fresh mainline dependency/security scans.
+
+### Documentation audit branch CI refresh — 2026-12-31 UTC
+
+The audit update commit `6dfc3c4f6ad2cccce7fe768ca4bf63b98507a9ff` has completed its push-triggered API CI workflow `52911415460`: **9/9 jobs passed**, including docs links, MongoDB integration, Windows/Linux Python 3.10/3.12, web (root/subpath builds and browser E2E), desktop security and production smoke. Its combined commit status still reports the external Vercel API deployment check as failed because of the account's Hobby build-rate limit. This does not invalidate the passing API CI workflow, and no deployment retry was initiated. The new audit commit remains subject to the required PR-event Security Scanning check and branch review.
