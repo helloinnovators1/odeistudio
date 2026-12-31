@@ -333,7 +333,7 @@ test("hosted IDE offers downloads instead of connecting when the local companion
 
 
 test("IDE and NEXUS fit short viewport heights without clipping their controls", async ({ page }) => {
-  for (const [width, height] of [[320, 568], [390, 667], [768, 600], [1024, 600], [1440, 720]]) {
+  for (const [width, height] of [[320, 568], [390, 667], [768, 600], [1024, 600], [1024, 480], [1440, 480], [1440, 720]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/?window=ide");
     await expect(page.locator(".ide-titlebar")).toBeVisible();
