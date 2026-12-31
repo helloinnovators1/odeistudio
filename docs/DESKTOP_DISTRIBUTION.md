@@ -2,7 +2,7 @@
 
 ## Status
 
-The Electron desktop distribution is in implementation review. The packaging workflow and in-app Downloads centre are tracked in [PR #159](https://github.com/helloinnovators1/odeistudio/pull/159). There are currently no published GitHub Releases or public installer assets. Do not describe the app as released, signed, notarized, or production-ready until the corresponding CI and device acceptance checks pass.
+The Electron desktop distribution is in implementation review. The latest hosted-companion and packaging follow-up is draft [PR #641](https://github.com/helloinnovators1/odeistudio/pull/641); PR #159 is a superseded historical reference. There are currently no published GitHub Releases or public installer assets. Do not describe the app as released, signed, notarized, or production-ready until the corresponding CI and device acceptance checks pass.
 
 ## Package matrix
 
@@ -27,7 +27,7 @@ The Desktop Release workflow:
 7. Generates SHA-256 checksums and uploads the platform artifacts.
 8. Consolidates checksums and creates a draft GitHub Release for tag or manual release events.
 
-The packaged renderer is loaded from the application's resources directory. The packaged app fails closed if that renderer is missing; it does not silently fall back to the hosted Zuri OS page. The unpackaged development host continues to load the hosted ODEI route by default, or the explicit ODEI_DESKTOP_URL development override.
+The packaged renderer is loaded from the application's resources directory. The packaged app fails closed if that renderer is missing; it does not silently fall back to an unrelated product host. Use `ODEI_DESKTOP_URL=https://odeistudio.vercel.app/?window=ide` for the hosted ODEI Studio development target or `http://127.0.0.1:3002/?window=ide` for local Vite. Draft PR #641 corrects the legacy Zuri-host development fallback.
 
 ## Release process
 
@@ -74,6 +74,10 @@ The download centre is a public release browser inside Studio; it is not an auth
 - [ ] Verify SHA-256 checksums against each downloaded installer.
 - [ ] Complete install, upgrade, rollback and uninstall tests.
 - [ ] Publish release notes and manually publish the reviewed GitHub draft.
+
+## Latest packaging evidence — 2026-12-31
+
+Draft PR #641 produced Windows NSIS and Linux AppImage CI artifacts and verified their SHA-256 manifests. The Windows installer is unsigned; Linux is also not a publicly signed release. The macOS package remains unverified/queued. The CI artifacts expire and are review-only, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
 
 ## Known limitations
 
