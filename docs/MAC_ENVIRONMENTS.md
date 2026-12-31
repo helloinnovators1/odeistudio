@@ -256,3 +256,6 @@ The separate worker process requires both selected factory references to be pres
 ## Worker identity validation follow-up — 2026-12-31
 
 Draft PR #636 validates the trusted worker identity on provider-deployment mutation paths and is stacked on PR #635's finish-time deployment identity binding. This is branch-only work until both PRs are reviewed and merged. Keep provider mutations fail-closed on missing or mismatched worker identity; do not infer worker authority from client-supplied identifiers.
+
+
+Dependency validation note: this stacked branch now inherits the patched `tar`/`semver` versions, synchronized npm lockfiles and node-gyp tar-v8 regression tests from its updated PR #635 base. Fresh exact-head API CI and Security Scanning must pass before merge.
