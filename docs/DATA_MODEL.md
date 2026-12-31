@@ -53,7 +53,9 @@ This document defines logical domains, not a final ORM schema. Choose exact fiel
 8. Define backup, restore and migration strategy before production launch.
 
 
-## Durable NEXUS conversations — implementation in review (2026-11-21)
+## Durable NEXUS conversations — historical implementation snapshot (2026-11-21)
+
+The following status block is a dated review snapshot, not the current feature inventory. Later chat persistence and SSE integration are documented in [NEXUS Chat API](NEXUS_CHAT_API.md); verify current exact-head tests and production configuration before treating any capability as release-accepted.
 
 Feature branch: `feat/nexus-durable-conversations`. This increment is not merged or production-deployed.
 
