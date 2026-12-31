@@ -1,5 +1,7 @@
 # Local Approved Patch Application
 
+**Historical implementation note:** this document describes the original PR #24 one-file apply path. PRs #111 and #116 later added a bounded signed multi-file companion batch service with durable before-image journaling and restart-recovery foundation. Use [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) as the current backend capability reference; the NEXUS chat UI remains narrower than the backend service and production recovery acceptance is still open.
+
 ## Scope
 
 This increment connects project-owner approval to a single-file local write through the paired loopback companion. It is a deliberately narrow first application path, not general repository write access.
