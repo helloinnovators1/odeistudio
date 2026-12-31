@@ -25,6 +25,7 @@ The documentation set is broad and preserves useful architectural and historical
 - Add this report to the canonical documentation index.
 - Keep the original dated status snapshots intact; add a current audit pointer instead of rewriting historical evidence.
 - Keep all publication and release claims gated on merged code, exact-head CI, external acceptance and maintainer release review.
+- Added a dependency-free canonical Markdown-link validator and four fixture tests, wired into API CI for documentation changes. The isolated tests passed locally; the exact-head CI job remains pending.
 
 ## Canonical decisions and maintenance rules
 
