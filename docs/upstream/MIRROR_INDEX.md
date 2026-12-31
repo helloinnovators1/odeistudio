@@ -86,6 +86,10 @@ This index covers **68 source documents** from [infoedutechos/ODEI-Multi-Ecosyst
 - [docs/studio/STUDIO_PWA_ABSOLUTE_PATH_ACCESS.md](STUDIO_PWA_ABSOLUTE_PATH_ACCESS_SOURCE.md)
 - [docs/studio/STUDIO_UPLOADED_IMAGES_INVESTIGATION.md](mirror/docs/studio/STUDIO_UPLOADED_IMAGES_INVESTIGATION.md)
 
+## Link integrity audit — 2026-12-31
+
+An inline Markdown-link scan found 152 unresolved local references across 41 historical source/mirror documents. The gaps are recorded in [ARCHIVE_REFERENCE_GAPS_2026-12-31.md](ARCHIVE_REFERENCE_GAPS_2026-12-31.md). The canonical Studio docs and runbooks passed the same check. Missing historical source files are not silently stubbed or treated as current implementation; retrieve them only from their exact source repository/commit and sanitize before importing.
+
 ## Refresh policy
 
 Refresh from a newly inspected source commit only after checking for secrets, dates, stale runtime claims and changed product boundaries. Record the source commit SHA and keep target implementation status independent.
