@@ -49,6 +49,30 @@ test("patches the node-gyp tar v8 download pipeline and is idempotent", () => {
   });
 });
 
+test("leaves node-gyp 13.2 native tar v8 support unchanged", () => {
+  const upstreamSupported = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "async function go() {",
+    "  await pipeline(",
+    "    res.body,",
+    "    new ShaSum(() => {}),",
+    "    async (source) => {",
+    "      await tar.extract({",
+    "        input: source.iterator({ destroyOnReturn: false }),",
+    "        strip: 1",
+    "      })",
+    "      await finished(source.resume())",
+    "    }",
+    "  )",
+    "}",
+    ""
+  ].join("\n");
+  withFixture(upstreamSupported, (file) => {
+    assert.equal(patchNodeGypInstallFile(file), false);
+    assert.equal(fs.readFileSync(file, "utf8"), upstreamSupported);
+  });
+});
+
 test("refuses an unknown node-gyp layout without modifying it", () => {
   const unsupported = "const { Transform } = require('stream')\n";
   withFixture(unsupported, (file) => {
