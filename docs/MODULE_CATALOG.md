@@ -66,3 +66,8 @@ A module is only **Built** after:
 ## Reconciliation policy
 
 This catalog is the canonical module count/status table. Update it in the same PR as module code, tests and roadmap changes. Historical snapshots are preserved but must be labeled historical and must not override the newest snapshot. Never infer completion from a design doc, PR existence, passing CI alone or a deployment status from an older commit.
+
+
+## Documentation audit reconciliation — 2026-12-31
+
+The 2026-11-30 catalog snapshot and 2026-12-03 reconciliation pointer above are historical. The full 134-file documentation inventory is recorded in [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md), against main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. Do not count open/draft PRs as merged modules. Reconcile each module against current main code, exact-head checks, and external acceptance before changing its status. PR #641, #638 and #585 are open drafts; #638 is stacked on #641 and #585 is stacked on the NEXUS approval chain.
