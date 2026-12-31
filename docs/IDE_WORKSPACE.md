@@ -91,3 +91,8 @@ Latest full API/web verification for the integrated workspace and project API is
 ## Authenticated chat API integration status
 
 The API now has an initial project-scoped, authenticated, read-only chat endpoint; see [NEXUS chat API](NEXUS_CHAT_API.md). The React composer is still disabled because this frontend has no ODID access-token acquisition/refresh integration or project identity selector. Do not enable it by asking users to paste bearer tokens into local storage. The next frontend increment must use the approved ODID browser authorization flow, keep access tokens in memory, bind selected project context through trusted membership APIs and display explicit cloud-data consent before sending file excerpts.
+
+
+## Settings dialog focus restoration — 2026-12-31
+
+Draft PR #637 adds focus restoration to the Settings dialog opener and is stacked on PR #633's keyboard focus-trap work. Treat both as branch-only until merged. Exact-head browser keyboard/focus tests and accessibility checks remain required.
