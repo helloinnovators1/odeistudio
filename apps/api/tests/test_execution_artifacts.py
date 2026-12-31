@@ -362,6 +362,40 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
 
 
 @pytest.mark.asyncio
+async def test_put_accepts_current_collecting_worker_lease_for_active_project(monkeypatch):
+    client = FakeClient()
+    database = FakeDatabase(client, project_status="active")
+    database["execution_runs"].row = {
+        "_id": "run-active", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "worker_id": "worker-test", "lease_token": "c" * 32,
+        "status": "collecting",
+        "lease_expires_at": datetime.now(timezone.utc) + timedelta(minutes=1),
+    }
+    buckets = {
+        "execution_stdout": FakeBucket("stdout"),
+        "execution_stderr": FakeBucket("stderr"),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    await store.initialize()
+
+    result = await store.put(
+        organization_id="org", project_id="project", task_id="task", run_id="run-active",
+        worker_id="worker-test", lease_token="c" * 32,
+        exit_code=0, duration_ms=12, timed_out=False,
+        stdout="hello", stderr="warning", stdout_truncated=False, stderr_truncated=False,
+    )
+
+    assert result["run_id"] == "run-active"
+    assert database["execution_artifacts"].row is not None
+    fence_query, _ = database["projects"].update_calls[0]
+    assert fence_query["status"] == "active"
+
+
+@pytest.mark.asyncio
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
     client = FakeClient(fail_after_commit=True)
     database = FakeDatabase(client, project_status="deleting")
