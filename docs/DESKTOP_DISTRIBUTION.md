@@ -77,7 +77,7 @@ The download centre is a public release browser inside Studio; it is not an auth
 
 ## Latest packaging evidence — 2026-12-31
 
-The last fully validated PR #641 head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release (run `52879741022`), producing Windows NSIS, Linux AppImage and macOS x64/arm64 DMG CI artifacts with checksums. Newer head `7b9b0dce65a84f7a36a49bd8fb4a787e96fc8a33` adds short-viewport-height E2E coverage; exact-head checks are in progress. Code signing/notarization remains disabled or unconfigured for PR builds; artifacts are temporary review outputs, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
+Current exact head `546ad244f353ee325d59c9a44a397fdca37a796b` passes API CI (8/8) and Security Scanning (5/5); the short-height E2E matrix passes, Windows/Linux packaging passes, and macOS packaging remains queued. The earlier complete Desktop Release run `52879741022` also passed macOS x64/arm64 packaging; the current run has not yet completed macOS. Code signing/notarization remains disabled or unconfigured for PR builds; artifacts are temporary review outputs, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
 
 ## Known limitations
 
