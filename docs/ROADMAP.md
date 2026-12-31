@@ -7,6 +7,21 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 
 ## Authoritative status — 2026-11-29
 
+**Historical baseline warning:** the following 2026-11-29 status is retained for audit history. See the 2026-12-31 continuation snapshot above for current PR evidence.
+
+## Current continuation snapshot — 2026-12-31
+
+The 2026-11-29 status block and historical phase checkboxes below are a dated baseline, not a current completion certificate. Current exact-head workstreams:
+
+- PR #633 consolidates Settings dialog keyboard focus containment, Escape handling and opener restoration; API CI, Security Scanning and Desktop Release passed.
+- PR #634 carries companion persisted-manifest validation and dependency remediation; exact-head API CI, Security Scanning, API Container Build and Desktop Release passed. It remains open.
+- PR #641 contains hosted companion offline UX, responsive-width coverage, removal of conflicting legacy mobile grid rules and short-viewport-height E2E tests. The last fully validated head passed API CI, Security Scanning and Desktop Release; the newer height-test head is awaiting exact-head checks.
+- PR #642 retrieved all 136 Markdown-family document contents and corrects cross-document contradictions; exhaustive semantic/source-to-code review and exact-head CI remain active.
+- PR #638 publishes only docs/public, rejects restricted paths/symlinks, pins DOMPurify 3.5.2 and Marked 18.4.5; current exact-head publication and security checks are pending. The private/internal collection is not yet privately hosted.
+- PR #643 adds MongoDB pool limits and bounded readiness/network budgets; API CI, API Container Build and Security Scanning passed on the PR #634 base. Representative staging latency and pool-saturation benchmarks remain unmeasured.
+
+No PR in this snapshot is treated as merged solely because checks pass. No production deployment, database mutation, secret rotation or traffic cutover is authorized by this status note.
+
 **Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
 **Status snapshot:** 2026-11-29. **Audit-start baseline:** `41aeefeb6b3b27a197464e824da366f0e2e6a74c`.
 
@@ -84,7 +99,7 @@ See [Implementation Status](IMPLEMENTATION_STATUS.md), [Module Catalog](MODULE_C
 - [x] Add tenant-scoped project create/list and owner-managed membership add/remove routes; require active organization membership for creator and target; use unique indexes and transactional audit writes. Ownership transfer, org administration and invitations remain open.
 - [x] Add atomic planned-task persistence with ordered created → context_gathering → planning → awaiting_approval events in one MongoDB transaction; integrated project-scoped create/read/events/approve/cancel routes enforce membership/project/task access. Full role policy, project administration and production ODID integration remain open.
 - [x] Add pure, bounded multi-file patch proposal validation and a local companion endpoint that re-reads live workspace files, checks SHA-256 base hashes and returns preview-only diffs (no persistence or writes).
-- [ ] Add proposal persistence, IDE diff/review, explicit approval, atomic handle-relative patch application, concurrency checks and rollback.
+- [x] Persist bounded patch proposals and owner decisions; issue signed one-use companion apply capabilities; companion supports bounded journaled multi-file batches (PRs #24, #111 and #116).
 - [ ] Add isolated command runner with timeout/resource limits and network/filesystem policy.
 - [ ] Add test runner and structured diagnostics.
 - [ ] Deliver an end-to-end coding-agent vertical slice with authorized tools, patch review, execution, tests and resumable task state.
@@ -96,9 +111,9 @@ See [Implementation Status](IMPLEMENTATION_STATUS.md), [Module Catalog](MODULE_C
 
 - [ ] Integrate the upstream React/Next.js/TypeScript/Monaco Agents and Editor experience after settling the canonical service boundary.
 - [ ] Deliver full project explorer, editor, tabs and multi-card/multi-tab persistence.
-- [ ] Add agent chat, task plan and approval UI.
+- [x] Initial NEXUS agent chat, task planning and approval UI foundation exists; complete autonomous lifecycle remains partial.
 - [x] Add active-file preview-only diff dialog in the IDE, backed by the local companion's live hash-checked proposal endpoint.
-- [ ] Add multi-file proposal persistence, explicit reviewer approval/rejection, safe atomic apply/rollback and isolated terminal integration.
+- [ ] Integrate the bounded journaled companion multi-file batch into the NEXUS UI; complete all-or-nothing filesystem atomicity, mandatory journal/lease enforcement, crash-recovery acceptance and isolated interactive terminal.
 - [ ] Add preview and diagnostics.
 - [ ] Add persistent tasks and reconnect/resume behavior.
 
