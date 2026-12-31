@@ -364,3 +364,19 @@ This verifies these exact workflow runs only. It does not imply the PR is merged
 ## Responsive short-viewport follow-up — 2026-12-31 UTC
 
 PR #641 head `e3e61756440c0816c4c54a5df55fcfb4eb1c78d8` adds a short-desktop-viewport correction: the IDE shell's earlier `min-height:560px` is overridden with `min-height:100vh` for desktop viewports shorter than 560px, and the Playwright matrix now includes 1024×480 and 1440×480. Exact-head API CI run [52901945928](https://github.com/helloinnovators1/odeistudio/actions/runs/52901945928) completed **8/8 passed**, including the web job and all Python/MongoDB/desktop checks. Exact-head Security Scanning run [52901945919](https://github.com/helloinnovators1/odeistudio/actions/runs/52901945919) completed **5/5 passed**, including CodeQL, secret scanning and all three dependency audits. These are CI/E2E job results; the API-project Vercel preview is not a frontend hosted-preview validation. Full device/browser accessibility and hosted frontend preview acceptance remain open because the frontend preview is still blocked by the Vercel Hobby deployment quota.
+
+
+## Exact-head audit and Actions scheduling recheck — 2026-12-31 UTC
+
+The latest audit-report head `962202dedf40975994605bac544195c8a030f77e` completed both exact-head workflows:
+
+- API CI [52902281414](https://github.com/helloinnovators1/odeistudio/actions/runs/52902281414): **9/9 jobs passed**, including docs-links, web, MongoDB integration, desktop-security, production-smoke-script and Ubuntu/Windows Python 3.10/3.12.
+- Security Scanning [52902281395](https://github.com/helloinnovators1/odeistudio/actions/runs/52902281395): **5/5 jobs passed**, including CodeQL, secret scanning and Python/web/desktop dependency audits.
+
+The historical zero-job Actions issue #269 was updated with this current evidence. The symptom did not reproduce on these representative current heads: all jobs were created and completed successfully. This does not repair or explain the older historical pending runs with empty job arrays, nor expose repository/organization runner, billing or support telemetry. Issue #269 therefore remains open for the original control-plane evidence and any affected stale check-suite cleanup; no workflow or branch-protection policy was weakened.
+
+The responsive frontend PR #641 exact head `e3e61756440c0816c4c54a5df55fcfb4eb1c78d8` separately passed API CI **8/8** and Security Scanning **5/5**. This includes automated responsive/E2E coverage but does not replace hosted Vercel frontend preview, device acceptance, accessibility review or authenticated end-to-end journeys. The frontend preview remains blocked by the Hobby deployment quota.
+
+The backend PR #643 exact head `893f05224cf3c00d187ac11f75958b143d8adc5f` passed API CI **8/8**, Security Scanning **5/5** and API Container Build **1/1**. Staging Atlas topology, pool-saturation/load, latency and recovery acceptance remain outstanding.
+
+The full 136-file Markdown-family semantic/source-to-code reconciliation remains in progress; successful CI validates repository checks, not the completeness of that human/semantic audit. No merge, production deployment, traffic cutover, production database mutation or quota/plan change was performed.
