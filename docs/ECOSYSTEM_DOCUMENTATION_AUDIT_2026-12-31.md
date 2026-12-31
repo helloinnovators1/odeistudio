@@ -399,3 +399,21 @@ The full 136-file Markdown-family semantic/source-to-code reconciliation remains
 ### Source-to-code reconciliation still required
 
 This batch is a document-level semantic review and status consistency check, not proof of every implementation detail. Follow-up work must compare each contract with the current source, route authorization, persistence model, test coverage, runtime configuration and deployed evidence. In particular: verify NEXUS approval consumption and worker dispatch in the actual model-tool loop; prove the execution worker's hardened host and recovery behavior; validate every IDE state against browser journeys; and reconcile MAC/MAD metric sources with live authorized telemetry. No unsupported capability was promoted to “complete.”
+
+
+## Semantic reconciliation batch 2 — identity, API, data, repository and deployment contracts
+
+**Scope reviewed in this batch (10 canonical documents):** `API_AND_EVENTS.md`, `DATA_MODEL.md`, `HOSTING_INTEGRATIONS.md`, `IDENTITY_INTEGRATION.md`, `ODID_BROWSER_AUTH.md`, `PROVIDER_DEPLOYMENT_MATRIX.md`, `REPOSITORY_INTELLIGENCE.md`, `SECURITY.md`, `EXECUTION_API.md`, and `NEXUS_TASKS.md`.
+
+### Reconciliation findings
+
+1. **Authentication is a foundation, not a live identity integration.** The browser PKCE client and strict API JWT verifier are documented as implemented, but production ODID issuer/client/JWKS/audience/CORS registration and live staging verification remain absent. The identity simulation/upstream role labels are explicitly not trusted authorization.
+2. **Tenant authorization is server-owned and not yet uniformly audited.** API and data-model docs describe issuer+subject membership binding, server-side project authorization, and transactional task state/event/audit writes. They also explicitly identify route-by-route authorization/audit coverage, companion pairing/revocation, authentication outcomes, tool execution audit, audit export, and production database role immutability as incomplete.
+3. **Task approval is not execution permission.** Task approval, patch approval and terminal execution are separate controls. Execution requires a separate approved run, a deployment-owned digest-pinned profile and an isolated worker; a task's approved state must never be rendered as task completion.
+4. **Repository intelligence has real snapshot provenance but remains partial.** Current documentation specifies tenant/project/revision scoping, digest verification, stale-index fail-closed behavior and explicit cloud consent for embeddings/search. Language coverage, incremental index behavior, semantic-provider acceptance and retrieval-quality measurement still need evidence; do not describe a fully live semantic index without a configured provider and benchmark.
+5. **Provider compatibility is a capability matrix, not an assertion of provisioning.** The deployment matrix distinguishes registrar, DNS, frontend, API, worker, database, identity, model, object storage and observability roles. Vercel, Namecheap and Bluehost compatibility must be validated against actual product APIs and account entitlements; none is proof that a production hosting chain is provisioned. Shared Bluehost hosting must not be assumed to run FastAPI, replica-set MongoDB, OCI workers or hostile-code sandboxes.
+6. **Security documentation is explicit about gaps.** Insert-only application interfaces do not by themselves make audit records tamper-proof; production DB roles must deny update/delete. Companion remains a local developer prototype until identity binding, complete audit, signed distribution, durable recovery and target-device acceptance are verified.
+
+### Follow-up source-to-code checks
+
+The next source reconciliation must map every protected API route to authentication, membership, project/task ownership, tenant filters and audit behavior; compare actual index refresh/search code to the documented stale-revision and consent rules; verify execution API profile resolution and GridFS cleanup paths; and test provider adapters only against sandbox accounts with least-privilege grants. This batch reviewed contracts and explicit limitations; it does not claim complete route-by-route or provider acceptance.
