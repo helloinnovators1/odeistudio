@@ -330,3 +330,45 @@ test("hosted IDE offers downloads instead of connecting when the local companion
     "No public installer release has been published yet.",
   );
 });
+
+
+test("IDE and NEXUS fit short viewport heights without clipping their controls", async ({ page }) => {
+  for (const [width, height] of [[320, 568], [390, 667], [768, 600], [1024, 600], [1440, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?window=ide");
+    await expect(page.locator(".ide-titlebar")).toBeVisible();
+
+    if (width <= 900) {
+      await page.getByRole("navigation", { name: "Workspace views" })
+        .getByRole("button", { name: "NEXUS" }).click();
+    } else {
+      await page.locator(".titlebar-actions").getByRole("button", { name: /^NEXUS/ }).click();
+    }
+
+    const panel = page.locator('aside[aria-label="NEXUS AI chat panel"]');
+    await expect(panel).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom };
+      };
+      return {
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: window.innerHeight,
+        documentWidth: document.documentElement.scrollWidth,
+        shell: rect(".ide-shell"),
+        titlebar: rect(".ide-titlebar"),
+        nexus: rect('aside[aria-label="NEXUS AI chat panel"]'),
+      };
+    });
+
+    expect(bounds.documentWidth, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(bounds.viewportWidth);
+    expect(bounds.shell?.width ?? 0, `shell width at ${width}x${height}`).toBeLessThanOrEqual(width + 1);
+    expect(bounds.shell?.height ?? 0, `shell height at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+    expect(bounds.titlebar?.bottom ?? height + 1, `titlebar bottom at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+    expect(bounds.nexus?.right ?? width + 1, `NEXUS right edge at ${width}x${height}`).toBeLessThanOrEqual(width + 1);
+    expect(bounds.nexus?.bottom ?? height + 1, `NEXUS bottom edge at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+  }
+});
