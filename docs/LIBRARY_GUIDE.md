@@ -1,18 +1,29 @@
-# Documentation Library
+# Public Documentation Library
 
-The browser-based documentation hub is available at [index.html](index.html).
+The browser-based public documentation hub is available at [index.html](index.html).
+
+## Publication allowlist
+
+- Canonical public source guides live only under `docs/public/`.
+- Generated public HTML lives only under `docs/html/public/`.
+- The library lists only generated HTML pages under `docs/html/public/`.
+- Repository-internal architecture notes, private runbooks, upstream mirrors, audit records and other material elsewhere under `docs/` are not selected or generated for the public site.
+- The generator rejects restricted path segments (internal, private, confidential or restricted) anywhere inside the public source tree. It clears the previous generated output before validating, so a failed boundary check leaves no stale public HTML behind.
+- Only the explicit public source collection is published. Root-level README, SECURITY and internal repository documents are not copied into the public HTML output.
 
 ## Library behavior
 
-- Discovers Markdown, MDX, reStructuredText and text documentation from the repository's Git tree.
-- Includes documentation under `docs/` and recognized repository-level guidance files.
-- Organizes documents into virtual categories (implementation, architecture, operations, security, research, economics and delivery) without moving canonical source files.
-- Opens source files from the repository and provides a dedicated print layout.
+- Discovers the generated public HTML pages from the repository's Git tree.
+- Organizes the public guides into virtual categories (implementation, architecture, operations, security, research, economics and delivery) without moving canonical source files.
+- Opens the canonical Markdown source from `docs/public/` and provides a dedicated print layout.
 - Uses a collapsible icon-rail sidebar on desktop and an off-canvas navigation drawer on mobile.
+- Rewrites relative Markdown links to their generated `.html` counterparts.
 
-## Source-of-truth and organization
+## Source of truth and privacy
 
-The original files remain in their existing repository paths. This is intentional: moving established technical documents can break relative links, issue references, automation, and contributor workflows. The library provides a holistic category and card-based view while retaining direct source paths. Future physical reorganizations should be performed as explicit, link-audited migrations.
+The public repository source code, tests, release artifacts and approved public release notes are authoritative. A public guide must distinguish verified, partial, planned and unverified behavior; it must not imply that a design proves implementation. Do not place credentials, customer data, internal incident details, exploitable security information or unreleased operational procedures in `docs/public/`.
+
+The private/internal documentation collection belongs in separately access-controlled storage. This public library must never enumerate or link to that collection.
 
 ## Hosting
 
@@ -20,20 +31,24 @@ Serve the repository's `docs/` directory as a static site (or configure the host
 
 ## Accessibility and print
 
-The interface supports keyboard focus, semantic navigation, live search-result announcements, reduced-motion preferences, responsive layouts and browser printing. Open a document before printing; the print stylesheet removes library chrome and formats the selected document for paper.
+The interface supports keyboard focus, semantic navigation, live search-result announcements, reduced-motion preferences, responsive layouts and browser printing. Open a public document before printing; the print stylesheet removes library chrome and formats the selected document for paper.
 
-## Statistics
+## Security
 
-Document count and source-size totals are computed from the repository tree at runtime. Print capability and access mode are interface capabilities, not claims about hosting SLA.
+The generated pages use DOMPurify 3.5.2 before rendering Markdown. The library's live reader also sanitizes loaded document markup with the same pinned runtime. Dependency updates must keep both the generated pages and the library shell on the patched version.
 
-## HTML is the published format
+## Regeneration and tests
 
-Every documentation source is published as an individual HTML page under `docs/html/`, preserving its relative folder path. For example, `docs/runbooks/EXAMPLE.md` becomes `docs/html/runbooks/EXAMPLE.html`. The generator also includes the repository-level README and recognized contributor/security guidance files. The original source files remain in place as editable canonical sources; they are not omitted or discarded.
-
-Run the complete conversion locally with:
+Run the generator locally:
 
 ```bash
 node scripts/generate-docs-html.mjs
 ```
 
-The GitHub Actions workflow `.github/workflows/docs-html-publication.yml` runs the generator on documentation changes and commits the generated HTML publication to the feature branch. The library catalogue lists the generated HTML pages, not Markdown source files. Each page has a responsive layout, library navigation and a print action.
+Run the publication-boundary regression tests:
+
+```bash
+node --test scripts/generate-docs-html.test.mjs
+```
+
+The GitHub Actions workflow runs the tests before generating HTML. It is scoped to public documentation inputs and the generator, not every internal documentation change.
