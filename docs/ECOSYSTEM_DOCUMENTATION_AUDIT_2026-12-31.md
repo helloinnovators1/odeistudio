@@ -313,3 +313,38 @@ The full 136-file baseline text retrieval is complete, and the 14-file public co
 ## MAC desktop packaging completion — 2026-12-31 UTC
 
 PR #635 head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f` completed Desktop Release run `52887943245`: Windows, Linux and macOS package jobs all passed; release asset publication was skipped as expected for a pull request. API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 also passed on that exact head. This is CI packaging evidence, not a signed/public desktop release or end-user device acceptance.
+
+
+## Repository-wide continuation refresh — 2026-12-30
+
+### Documentation path-count reconciliation
+
+The audited protected-main baseline contains **134 tracked Markdown-family files** (.md, .mdx, .rst, .txt, .adoc): 3 root/application README files, 59 canonical docs/ files and 72 upstream/reference Markdown-family files. The audit branch adds two Markdown-family audit reports, giving **136 files in the audit-branch inventory**. This reconciles the baseline and branch counts; it does not imply that all 136 have received line-by-line semantic/source-to-code validation. The report's disposition remains: full-text retrieval and targeted consistency/link review complete; exhaustive semantic reconciliation open.
+
+The complete current-main recursive Git tree contains 362 blobs. This count is a repository file inventory, not a documentation count; source, workflow, test, package and configuration files are included.
+
+### Open PR queue and coordination risk
+
+A fresh GitHub search returned **356 open PRs** (342 drafts and 14 non-drafts) across the repository. The 14 non-draft PRs at this refresh are #532, #419, #533, #531, #530, #508, #423, #422, #287, #289, #363, #362, #361 and #288. The draft queue remains the dominant coordination risk. Do not close or merge work solely because a title appears duplicated: compare base/head ancestry, exact diffs, issue acceptance criteria and unique tests first. Prioritize dependency-owner PRs and dependency-coherent stacks; stale dependency-bot updates need compatibility and exact-head CI review rather than blind merging.
+
+### Vercel deployment inventory
+
+The connected Vercel project odeistudio (prj_NWP3i6HFCJb7UKpbyy79lWOPqnUd) is linked to helloinnovators1/odeistudio and uses Vite. The latest deployment inventory returned:
+- Latest deployment: preview state READY, branch feat/nexus-agent-settings, commit dd0329a9f51ff16086c5c4bb80771c63c0ece61f, deployment created 2026-12-18.
+- Latest production-target deployment: state READY, branch main, commit aceae134b7eb5acfeaa826aab2ecffd886bc4d06, created 2026-12-02.
+- Project domains include odeistudio.vercel.app, but the project metadata reports live: false; the latest preview being READY is not proof that the production domain is currently serving that deployment.
+- The latest preview is not the current #641 hosted-companion responsive branch, and no Vercel preview for #641 was confirmed by this inventory.
+
+**Decision:** do not change production alias/domain, promote a preview, or deploy from a feature branch. First verify the current project/team and deployment quota, obtain a quota-safe preview for the exact responsive branch if available, and run browser viewport/authenticated journey tests against that exact commit. Then reconcile the stale production target with the protected-main release gates. The Vercel project being READY does not establish that https://odeistudio.vercel.app/ is reachable or healthy.
+
+### Updated parallel acceptance priorities
+
+1. **Frontend:** PR #641 is the current hosted-companion/responsive workspace slice. API CI and Security Scanning passed on its current recorded head, but the exact head still needs current Desktop Release evidence where applicable and a Vercel/browser preview. Run responsive visual and functional acceptance across mobile, tablet, desktop, short viewport, zoom, keyboard and screen-reader paths.
+2. **Backend:** PR #643 has API CI, Security Scanning and API Container Build passing on its exact head. Staging Atlas pool saturation, connection timeout, liveness/readiness latency and recovery measurements remain outstanding. Do not use production as a load-test environment.
+3. **Documentation:** preserve the 134-main/136-audit-branch distinction above. Continue semantic/source-to-code reconciliation in bounded, cited batches; label upstream mirror material as historical and other-product reference.
+4. **NEXUS and companion:** maintain no-write execution until durable one-use approval consumption, tenant/subject/project binding, worker lease, encrypted continuation, crash recovery and end-to-end evidence pass. Companion writes remain explicit-owner-approved and transaction-journal governed.
+5. **MAC/MAD:** continue deployment worker identity, provider receipt integrity, timestamp/schema validation and rollback evidence. Provider adapter availability is not proof of provisioned credentials or production deployment.
+6. **Repository intelligence and MCP:** complete tenant isolation, stale/deletion invalidation, bounded resource behavior, safe egress/redirect, webhook replay and browser-worker isolation.
+7. **Release:** synchronize stacks, rerun exact-head checks, obtain independent review, merge only under protection, then use staging and explicit release approval. No production promotion or traffic cutover is implied by this report.
+
+No protected-main merge, production deployment, domain/alias change, production database mutation, credential rotation or paid plan change was made by this refresh.
