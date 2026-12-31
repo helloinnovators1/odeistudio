@@ -85,3 +85,8 @@ When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` co
 4. Implement durable rollback/recovery and multi-file transactions.
 5. Implement isolated command/test execution, then agent orchestration, CLI, background/cloud agents and MAC/MAD.
 6. Complete production hosting, observability, backups, incident and deployment/rollback runbooks.
+
+
+## Hosted IDE and optional local companion
+
+The hosted ODEI Studio IDE is intended to remain usable when no local companion is installed. The companion is an optional, separate local service required only for explicitly local workspace/file capabilities; it is not installed automatically by opening the hosted website. Mainline companion pairing still requires a running local companion. The improved hosted-mode health detection, offline/install-required messaging and no-remote-fallback behavior are under draft [PR #641](https://github.com/helloinnovators1/odeistudio/pull/641) and must not be treated as merged until that PR lands.
