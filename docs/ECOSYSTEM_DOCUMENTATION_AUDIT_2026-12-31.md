@@ -2,8 +2,8 @@
 
 **Repository:** `helloinnovators1/odeistudio`  
 **Audited baseline:** `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
-**Scope:** all tracked Markdown-family documentation files in the repository tree (134/134 fetched and inspected), including root/application guides, canonical `docs/` references, runbooks, curated upstream source material, and the historical upstream mirror.  
-**Disposition:** documentation audit completed; corrective documentation batch in progress. This report does not certify implementation, CI, production deployment, or external provider state.
+**Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions. Selected canonical documents and representative upstream sources were fetched and reviewed in this pass; a verified 134/134 full-content review has **not** been established.  
+**Disposition:** inventory and targeted content/link audit completed; full-content review remains in progress. This report does not certify implementation, CI, production deployment, or external provider state.
 
 ## Executive findings
 
@@ -54,7 +54,9 @@ The documentation set is broad and preserves useful architectural and historical
 | P2 | Upstream archive | Add visible historical/reference labels and maintain source commit provenance; do not mix other product roadmaps into the Studio module catalog. |
 | P2 | Operations | Keep Vercel, Namecheap, Bluehost, MongoDB, secrets, DNS/TLS, backups, incident response and rollback as provider-specific acceptance gates with evidence fields. |
 
-## Coverage inventory (all 134 Markdown-family files)
+## Coverage inventory (all 134 Markdown-family paths; content review is staged)
+
+The inventory below proves path coverage, not that every file's full contents were read. Continue full-content review in bounded batches and record per-file findings before upgrading the audit disposition to complete.
 
 ### Root and application guides (3)
 
