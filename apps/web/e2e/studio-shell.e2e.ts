@@ -82,7 +82,7 @@ test("workspace and NEXUS remain within common narrow and desktop viewports", as
       await page.getByRole("navigation", { name: "Workspace views" })
         .getByRole("button", { name: "NEXUS" }).click();
     } else if (!(await nexusPanel.isVisible())) {
-      await page.locator(".titlebar-actions").getByRole("button", { name: /^NEXUS/ }).click();
+      await page.keyboard.press("Control+i");
     }
     await expect(nexusPanel).toBeVisible();
 
