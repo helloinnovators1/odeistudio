@@ -486,3 +486,49 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize(
+    "corrupt_entry",
+    [
+        {"patch": {**_patch("main.py", "old", "new"), "path": "../outside.py"}, "before": "old"},
+        {"patch": {**_patch("main.py", "old", "new"), "base_sha256": "0" * 64}, "before": "old"},
+        {"patch": _patch("main.py", "old", "new"), "before": "tampered before-image"},
+    ],
+)
+def test_pending_rejects_tampered_persisted_patch_manifest(tmp_path, corrupt_entry):
+    import json
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps([corrupt_entry]), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_malformed_persisted_manifest_entry(tmp_path):
+    import json
+    import sqlite3
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps([{"patch": [], "before": "old"}]), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
