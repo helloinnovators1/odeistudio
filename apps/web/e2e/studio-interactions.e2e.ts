@@ -71,3 +71,20 @@ test("home dialogs trap keyboard focus and restore it when dismissed", async ({ 
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+
+test("workspace settings dialog traps keyboard focus and closes on Escape", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).last().click();
+  const dialog = page.getByRole("dialog", { name: "WORKSPACE SETTINGS" });
+  const close = dialog.getByRole("button", { name: "Close settings" });
+  const done = dialog.getByRole("button", { name: "Done" });
+  await expect(dialog).toBeVisible();
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(done).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
