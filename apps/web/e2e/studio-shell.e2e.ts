@@ -318,11 +318,12 @@ test("hosted IDE offers downloads instead of connecting when the local companion
   await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
-  await page.goto("/");
+  // The hosted workspace lives at the IDE route; the root route intentionally opens the home launcher.
+  await page.goto("/?window=ide");
+  await expect(page.getByRole("status")).toContainText("Offline (optional)");
   const downloads = page.getByRole("button", { name: "Check desktop downloads" });
   await expect(downloads).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect local companion" })).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("Offline (optional)");
   await downloads.click();
   await expect(page.getByRole("dialog", { name: "ODEI Studio downloads" })).toContainText(
     "No public installer release has been published yet.",
