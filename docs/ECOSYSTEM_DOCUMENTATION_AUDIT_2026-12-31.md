@@ -697,3 +697,26 @@ The artifact store is the clearest remaining boundary gap: `MongoExecutionArtifa
 - `DESKTOP_DISTRIBUTION.md`: corrected exact-head attribution of Desktop Release vs web responsiveness checks.
 
 **Inventory correction:** a recursive tree read of the exact audit branch head found **58 root-level `docs/*.md` files**, not 84 as previously stated. This branch's root-document review is therefore **40/58** after this batch. The wider Markdown-family inventory remains a separate 136-file baseline (including nested and mirrored documentation); it must be re-enumerated at final audit completion. Historical upstream mirror review remains 47/47.
+## Canonical documentation reconciliation batch 5 — IDE/NEXUS capability and integration contracts (10 documents)
+
+**Scope reviewed:** `IDE_WORKSPACE.md`, `IMPLEMENTATION_STATUS.md`, `INDEX.md`, `NEXUS-AGENT-WORKSPACE-PROGRAMME.md`, `NEXUS_AGENT_WORKSPACE_IMPLEMENTATION.md`, `NEXUS_CHAT_OPERATIONALIZATION.md`, `NEXUS_EXECUTION_PANEL.md`, `NEXUS_LOCAL_CHAT_DEMO.md`, `NEXUS_PROJECT_DISCOVERY.md`, and `NEXUS_TRUSTED_REPOSITORIES.md`.
+
+### Reconciliation findings
+
+1. **IDE workspace boundary is explicit:** Monaco remains read-only; the Explorer uses the paired companion's authorized relative-path listing; no filesystem watcher, LSP, integrated terminal or whole-repository indexing is implied. Hosted Studio must not imply a local companion is installed. PR #641's hosted-companion fallback and responsive changes are a separate frontend slice.
+2. **Implementation status is a historical 2026-11-29 snapshot:** its 30 logical module count remains the canonical catalog baseline, but dated PR/mainline claims must be reconciled with current exact-head GitHub evidence. The document now correctly points readers to this 2026-12-31 audit rather than claiming current status.
+3. **Documentation index is largely consistent:** it identifies the 136-file Markdown-family retrieval inventory as a retrieval baseline, not complete semantic review. The root-level inventory was separately corrected in batch 4 to 58 files on this audit branch. Keep these two counts distinct.
+4. **NEXUS agent programme capability matrix is mostly current:** Ask/Plan/Agent/Debug are server-governed and deny-by-default, with execution capability restricted to Agent and approved profile routes. The UI remains one-file Apply while the companion backend supports signed batches up to 20 files. Corrected a stale paragraph that said durable journal/restart recovery were still absent; those foundations exist, while complete fault injection, mandatory writer-wide journal/lease enforcement, target-device acceptance and multi-file UI remain open.
+5. **NEXUS agent workspace implementation separates foundations from target architecture:** current companion batch/journal/recovery foundation and current one-file UI are accurately distinguished. The approved execution vertical slice is not a general model-controlled terminal or production worker deployment. Production ODID, hardened execution isolation and staging remain gates.
+6. **NEXUS chat operationalization contained duplicate and stale statements:** the indexing limitation sentence was duplicated, and Gate 4 described only a single-file implementation without acknowledging the separate multi-file backend. Removed the duplicate and clarified the one-file UI / signed multi-file backend distinction, including the remaining recovery and device acceptance gates.
+7. **Execution panel is a bounded one-shot flow:** it requires a paired local companion for workspace snapshot capture, separate workspace-upload and code-execution consent, server-owned digest-pinned profiles, authenticated API and separately deployed worker. It does not offer an interactive shell, arbitrary commands, live output stream or automatic repair.
+8. **Local chat demo is safely isolated:** it uses in-memory fixtures and does not call API, model provider, companion or external service. Its appearance must not be presented as evidence of authenticated AI functionality.
+9. **Project discovery transport is a typed authenticated API client:** organization membership is verified server-side, project count/response bounded, no ambient cookies and no client role authority. Real ODID issuer/client/JWKS/CORS staging remains unverified.
+10. **Trusted repository merge-back remains gated:** GitHub App identity, immutable repository binding, worker provenance, exact base/tree and one-use human approval are required. A documented route or GitHub App environment variable is not proof that a production installation exists; production merge-back remains disabled pending branch protection and staging acceptance.
+
+### Documentation changes made
+
+- `NEXUS-AGENT-WORKSPACE-PROGRAMME.md`: reconciled stale journal/restart-recovery statement with current backend foundation and remaining gates.
+- `NEXUS_CHAT_OPERATIONALIZATION.md`: removed a duplicated indexing limitation and clarified the current one-file UI / multi-file backend capability boundary.
+
+**Batch 5 completion:** 10 additional canonical root docs reviewed. Exact audit-branch root inventory is 58 Markdown files; cumulative semantic review is now **50/58**. The remaining 8 root documents plus nested docs, non-Markdown specifications and final source-to-code reconciliation remain. Historical mirror review remains 47/47.
