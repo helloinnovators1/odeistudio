@@ -5,6 +5,16 @@
 **Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, 26 upstream source documents and 47 historical mirror documents. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
 **Disposition:** complete path/content retrieval plus targeted cross-document consistency and link audit; exhaustive semantic/code reconciliation remains open. This report does not certify implementation, CI, production deployment, or external provider state.
 
+## Cross-document consistency corrections applied in this audit
+
+- Reconciled stale statements that PR #74 (MAC/MAD governance) and PR #137 (MAC fixture preview) were still open; both are merged.
+- Corrected the identity documentation: the provider-neutral PKCE client is wired into `NexusChatPanel.tsx`, while production ODID issuer/client/JWKS/audience/CORS configuration and real staging acceptance remain blocked.
+- Distinguished the companion backend's bounded signed multi-file batch service and durable journal/recovery foundation (merged PRs #111/#116) from the narrower one-file Apply workflow currently exposed in the NEXUS chat UI. Neither grants general model-controlled write access; the approval-to-dispatch gate and journal/lease hardening remain open.
+- Reconciled old research text that said authenticated execution APIs were not exposed; approved-profile execution routes now exist, but are not a general terminal or autonomous write-tool loop.
+- Marked the legacy `zurios.vercel.app/odeistudio` host route as historical and identified `https://odeistudio.vercel.app/` as the intended standalone ODEI Studio host target; no current live deployment is inferred.
+- Removed a user-specific local-companion installation detail from public workspace documentation and replaced it with a general install/health/pairing requirement.
+- Updated desktop packaging evidence to the latest inspected PR #641 head, which passed API CI, Security Scanning and Desktop Release; artifacts remain unsigned review outputs, not a public release.
+
 ## Executive findings
 
 The documentation set is broad and preserves useful architectural and historical context, but it is not yet a single coherent current-state source of truth. The most consequential issues found:
