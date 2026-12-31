@@ -392,7 +392,7 @@ async def test_put_accepts_current_collecting_worker_lease_for_active_project(mo
     assert result["run_id"] == "run-active"
     assert database["execution_artifacts"].row is not None
     fence_query, _ = database["projects"].update_calls[0]
-    assert fence_query["status"] == "active"
+    assert fence_query["status"] == {"$in": ["active", "deleting"]}
 
 
 @pytest.mark.asyncio
