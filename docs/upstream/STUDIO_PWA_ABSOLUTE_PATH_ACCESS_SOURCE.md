@@ -75,7 +75,7 @@ curl http://127.0.0.1:4010/health
 Optional token:
 
 ```powershell
-$env:ODEI_PATH_BRIDGE_TOKEN = "local-dev-secret"
+$env:ODEI_PATH_BRIDGE_TOKEN = "[GENERATE_A_RANDOM_LOCAL_DEV_TOKEN]"
 npm run path-bridge
 ```
 
