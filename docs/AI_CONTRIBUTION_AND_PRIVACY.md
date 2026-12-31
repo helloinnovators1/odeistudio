@@ -68,3 +68,8 @@ Be explicit that withdrawal cannot necessarily reverse model training already co
 - Privacy/security review approves the exact data inventory, lawful basis/consent model, retention schedule, notice wording, and launch jurisdictions.
 
 **Delivery note:** This document records the product decision and required behavior. It does not mean the UI, preference store, ingestion enforcement, training pipeline, or provider controls have already been implemented.
+
+
+## Implementation evidence note — 2026-12-31
+
+This remains a product/security specification, not verified runtime behavior. The contribution defaults described above must not be treated as permission to collect or transmit user data until the controls, first-use disclosure, per-project exclusion, organization override, retention/deletion and audit paths are implemented and independently tested. The 134-file documentation audit did not find evidence that this specification is fully wired into the product.
