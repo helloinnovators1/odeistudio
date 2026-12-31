@@ -312,3 +312,19 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+test("hosted IDE offers downloads instead of connecting when the local companion is offline", async ({ page }) => {
+  await page.route("http://127.0.0.1:8765/health", (route) => route.abort());
+  await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  await page.goto("/");
+  const downloads = page.getByRole("button", { name: "Check desktop downloads" });
+  await expect(downloads).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect local companion" })).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("Offline (optional)");
+  await downloads.click();
+  await expect(page.getByRole("dialog", { name: "ODEI Studio downloads" })).toContainText(
+    "No public installer release has been published yet.",
+  );
+});
