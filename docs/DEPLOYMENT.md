@@ -16,7 +16,7 @@ Use a managed secret manager or KMS-backed vault. Inject secrets server-side at 
 Build immutable artifact → scan dependencies and image → deploy to preview/staging → health check → smoke/integration tests → approval → production rollout → verify metrics → rollback if defined thresholds fail.
 
 ## Provider abstraction
-Represent deployment targets through adapters and capability declarations. Provider-specific deployment, logs, domains and environment operations must be implemented only when the official API and granted permissions support them. Vercel remains a separate integration boundary.
+Represent deployment targets through adapters and capability declarations. ODEI Studio must remain compatible with Vercel as a separate frontend/deployment adapter, while Namecheap and Bluehost provide distinct registrar/DNS/hosting capabilities where their official APIs and account products permit. A separate adapter boundary does not mean unsupported or excluded. Implement provider-specific deployment, logs, domains and environment operations only when the official API and granted permissions support them.
 
 ## Operations
 Document service ownership, health endpoints, logs, metrics, alerts, backup schedule, recovery time/point objectives, incident contacts and rollback procedure before production launch.
