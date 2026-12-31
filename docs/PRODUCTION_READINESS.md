@@ -145,3 +145,8 @@ Confirm any additional settings in the exact release commit's `apps/api/odei_api
 - Authenticated MAD metrics: `GET /api/v1/mad/execution-metrics` — requires verified identity and operator permission.
 
 A release is **GO** only when every release-blocking gate above has an evidence link, an owner and an approval. Until then, keep production traffic disabled and use isolated development/staging environments with synthetic data.
+
+
+## Documentation audit refresh — 2026-12-31
+
+The full repository documentation inventory (134 Markdown-family files) was inspected against main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; see [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). This is a documentation consistency pass, not new production evidence. The earlier external Vercel/ODID/database/provider snapshots remain historical until independently rechecked. Production remains **NO-GO**; no static frontend, CI run or temporary installer artifact substitutes for real identity, transaction-capable database, hardened worker, managed secrets, staging, backup/restore, monitoring and rollback acceptance.
