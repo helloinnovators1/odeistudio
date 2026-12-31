@@ -365,6 +365,8 @@ test("IDE and NEXUS fit short viewport heights without clipping their controls",
     });
 
     expect(bounds.documentWidth, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(bounds.viewportWidth);
+    expect(bounds.shell?.y ?? -1, `shell top at ${width}x${height}`).toBeGreaterThanOrEqual(0);
+    expect(bounds.nexus?.y ?? -1, `NEXUS top at ${width}x${height}`).toBeGreaterThanOrEqual(0);
     expect(bounds.shell?.width ?? 0, `shell width at ${width}x${height}`).toBeLessThanOrEqual(width + 1);
     expect(bounds.shell?.height ?? 0, `shell height at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
     expect(bounds.titlebar?.bottom ?? height + 1, `titlebar bottom at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
