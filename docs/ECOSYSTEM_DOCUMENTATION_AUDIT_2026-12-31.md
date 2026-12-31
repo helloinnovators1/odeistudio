@@ -82,9 +82,9 @@ The documentation set is broad and preserves useful architectural and historical
 | P2 | Upstream archive | Add visible historical/reference labels and maintain source commit provenance; do not mix other product roadmaps into the Studio module catalog. |
 | P2 | Operations | Keep Vercel, Namecheap, Bluehost, MongoDB, secrets, DNS/TLS, backups, incident response and rollback as provider-specific acceptance gates with evidence fields. |
 
-## Coverage inventory (all 136 Markdown-family paths; full text retrieval complete; semantic review staged)
+## Coverage inventory (all 136 Markdown-family paths; full text retrieval and staged semantic review complete)
 
-The inventory proves path coverage and full-text retrieval for all 136 files; it does not establish exhaustive line-by-line semantic review or source-to-code reconciliation. Continue that reconciliation in bounded batches and record per-file findings before upgrading the audit disposition to complete.
+The inventory proves path coverage and full-text retrieval for all 136 files, with staged semantic review recorded for all 135 source documents. It does not establish exhaustive line-by-line review of every passage or source-to-code reconciliation. Continue implementation reconciliation in bounded batches and record per-file findings; the documentation audit remains open until those separate checks are complete.
 
 ### Root and application guides (3)
 
@@ -268,7 +268,7 @@ This addendum supersedes earlier in-document workflow snapshots where their PR h
 
 The above evidence is limited to the listed commits and workflows. It does not establish production readiness, authenticated end-user acceptance, staging SLOs, real provider reconciliation, signed desktop release, or a complete durable NEXUS approval/recovery lifecycle. The NEXUS write-capability gate remains closed.
 
-The documentation retrieval inventory remains 136 Markdown-family files (134 on the audited main baseline plus two audit-branch additions). Retrieval is complete for that inventory; semantic review and source-to-code reconciliation remain open. The automated local-link validator covers the canonical documentation set (66 files), not every historical upstream mirror. Historical mirror references remain separately indexed and must not be silently treated as live ODEI implementation instructions.
+The documentation retrieval inventory remains 136 Markdown-family files (134 on the audited main baseline plus two audit-branch additions). Retrieval and staged semantic review are complete for that inventory; source-to-code reconciliation remains open. The automated local-link validator covers the canonical documentation set (66 files), not every historical upstream mirror. Historical mirror references remain separately indexed and must not be silently treated as live ODEI implementation instructions.
 
 ## Vercel deployment alignment observation — 2026-12-31 UTC
 
