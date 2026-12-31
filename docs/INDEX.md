@@ -13,11 +13,13 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Desktop distribution and release gates](DESKTOP_DISTRIBUTION.md)
 
 ## Start here
+
+- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 136-file Markdown-family path/content retrieval (134 main-baseline files plus two audit additions), stale-reference findings, publication-boundary notes and remediation priorities; semantic review remains in progress.
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
 - [Canonical module catalog](MODULE_CATALOG.md) — numbered 30-module inventory with status and acceptance gates.
-- [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, merged work, PRs and production blockers.
+- [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — historical 2026-11-29 audit snapshot; use the 2026-12-31 ecosystem documentation audit for the current inventory and review boundary.
 - [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-29 status.
 - [Implementation roadmap](ROADMAP.md) — phased delivery, dependencies and acceptance gates.
 - [Production and Deployment Readiness](PRODUCTION_READINESS.md) — production go/no-go gates, configuration inventory, staging/rollback and operational acceptance.
@@ -83,15 +85,3 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [NEXUS Execution API](EXECUTION_API.md) — authenticated, approval-gated run creation, GridFS snapshot storage, task/run transactions and API deployment gates.
 - [NEXUS Execution Worker Operations](EXECUTION_WORKER.md) — standalone worker deployment, leases, sandbox lifecycle, cancellation, artifact retention and production controls.
 - [NEXUS Execution Chat Panel](NEXUS_EXECUTION_PANEL.md) — NEXUS task-to-execution UI, consent, run status, events, cancellation and artifact review.
-
-
-## Interactive documentation library
-- [Open the searchable documentation library](index.html) — responsive, categorized documentation cards, real-time title/path search, collapsible icon navigation, direct source access and one-click document printing.
-- [Documentation library guide](LIBRARY_GUIDE.md) — discovery scope, virtual taxonomy, hosting and print behavior.
-
-## Public documentation and publication boundary
-
-- Public-facing source guides live under `docs/public/`; their generated HTML counterparts live under `docs/html/public/` and are produced by the dedicated documentation-publication workflow.
-- The public generator must exclude source paths classified as internal, private, confidential, or restricted, and must fail closed if a restricted path enters its selected publication inputs.
-- This public repository must not contain the private/internal documentation collection, private operational evidence, credentials, or customer data. Keep internal material in access-controlled storage.
-- A generated HTML page is a publication artifact, not proof that the described capability is implemented or production-ready. Each guide must distinguish verified behavior from planned, partial, or gated behavior.
