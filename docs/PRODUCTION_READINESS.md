@@ -1,5 +1,7 @@
 # Production and Deployment Readiness
 
+**Current reassessment pointer (2026-12-31):** the dated 2026-11-29 assessment and its deployment URLs are historical snapshots, not current live verification. Product identity is ODEI Studio / NEXUS; the intended standalone frontend host is `https://odeistudio.vercel.app/`. The prior `zurios.vercel.app/odeistudio` host route must not be treated as the canonical product host or as evidence of current deployment. Full-product production remains **NO-GO** until the gates below are rechecked against the exact release commit and real staging/production resources. The open PRs #641/#642 and other draft workstreams are not merged mainline features.
+
 **Assessment date:** 2026-11-29  
 **External deployment evidence last reported:** 2026-11-23 (current live status unverified)
 **Assessed main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
