@@ -374,3 +374,23 @@ test("IDE and NEXUS fit short viewport heights without clipping their controls",
     expect(bounds.nexus?.bottom ?? height + 1, `NEXUS bottom edge at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
   }
 });
+
+
+test("desktop IDE shell fits short viewport heights without document overflow", async ({ page }) => {
+  for (const viewport of [
+    { width: 1024, height: 480 },
+    { width: 1440, height: 480 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/?window=ide");
+    const dimensions = await page.locator(".ide-shell").evaluate((shell) => ({
+      shellHeight: Math.round(shell.getBoundingClientRect().height),
+      viewportHeight: document.documentElement.clientHeight,
+      documentHeight: document.documentElement.scrollHeight,
+    }));
+    expect(dimensions.shellHeight, `IDE shell height at ${viewport.width}x${viewport.height}`)
+      .toBe(dimensions.viewportHeight);
+    expect(dimensions.documentHeight, `document vertical overflow at ${viewport.width}x${viewport.height}`)
+      .toBeLessThanOrEqual(dimensions.viewportHeight);
+  }
+});
