@@ -40,6 +40,14 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes(PATCH_MARKER)) return false;
+
+  // node-gyp 13.2+ already uses tar's input iterator API and drains the
+  // checksum stream explicitly. Do not rewrite this upstream-compatible path.
+  if (source.includes("input: source.iterator({ destroyOnReturn: false })")
+    && source.includes("await finished(source.resume())")) {
+    return false;
+  }
+
   if (!source.includes(IMPORT_OLD)) {
     throw new Error("Unsupported node-gyp stream import; refusing an unsafe partial patch");
   }
