@@ -39,7 +39,7 @@ A database credential was exposed in project setup material. Assume it is compro
 2. MAC control plane and MAD operational dashboard
 3. Authentication, tenancy and RBAC
 4. Secure configuration and secret lifecycle
-5. Hosting-provider, domain and infrastructure integrations (excluding Vercel)
+5. Hosting-provider, domain and infrastructure integrations (including the dedicated Vercel adapter, plus Namecheap and Bluehost capability-specific adapters)
 6. GitHub integration and repository intelligence
 7. Agent orchestration and isolated execution
 8. Testing, repair, review and deployment workflows
