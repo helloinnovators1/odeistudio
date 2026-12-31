@@ -47,6 +47,8 @@ A gate is complete only when its evidence is attached to the release record and 
 - [ ] Verify `MONGODB_URI` and `MONGODB_DATABASE` injection from the deployment secret manager; never put credentials in source, images, build args or browser variables.
 - [ ] Run migrations/index initialization against a production-like restored copy; capture before/after counts and validation output.
 - [ ] Verify task/audit transaction behavior, unique indexes, connection-pool/timeouts and failure behavior under primary stepdown/network interruption.
+- [ ] Run representative concurrent authenticated API workloads against staging; record p50/p95/p99 latency, request throughput, MongoDB pool occupancy, wait-queue timeouts, server-selection latency, CPU/memory and failure recovery. Exercise pool saturation, primary stepdown, network interruption and worker contention; do not infer capacity from default pool settings.
+- [ ] The draft backend responsiveness work in PR #643 adds configurable pool/network budgets and a bounded readiness probe. Treat its defaults as initial safeguards, not production SLOs; tune only from measured staging results.
 - [ ] Define retention, deletion, export, data residency and tenant offboarding procedures.
 - [ ] Configure automated encrypted backups and point-in-time recovery; restore into an isolated environment and record measured RPO/RTO.
 
