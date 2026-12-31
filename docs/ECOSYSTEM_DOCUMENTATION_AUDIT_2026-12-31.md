@@ -55,11 +55,9 @@ The documentation set is broad and preserves useful architectural and historical
 
 ## Coverage inventory (all 134 Markdown-family files)
 
-### Root and application guides (5)
+### Root and application guides (3)
 
 - `README.md`
-- `apps/desktop/README.md`
-- `apps/web/README.md`
 - `apps/desktop/README.md`
 - `apps/web/README.md`
 
