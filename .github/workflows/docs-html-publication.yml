@@ -1,0 +1,43 @@
+name: Publish public HTML documentation
+on:
+  push:
+    branches: [main, feat/docs-library-hub, 'fix/docs-*']
+    paths:
+      - "docs/public/**"
+      - "docs/index.html"
+      - "scripts/generate-docs-html.mjs"
+      - "scripts/generate-docs-html.test.mjs"
+      - "README.md"
+      - ".github/workflows/docs-html-publication.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: docs-html-publication
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test public documentation publication boundary
+        run: node --test scripts/generate-docs-html.test.mjs
+      - name: Generate HTML for approved public sources only
+        run: node scripts/generate-docs-html.mjs
+      - name: Commit generated HTML publication
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/html
+          if git diff --cached --quiet; then
+            echo "HTML publication is already up to date."
+            exit 0
+          fi
+          git commit -m "docs: publish public HTML documentation [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
