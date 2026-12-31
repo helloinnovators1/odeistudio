@@ -742,3 +742,26 @@ The artifact store is the clearest remaining boundary gap: `MongoExecutionArtifa
 - `INDEX.md`: labeled the implementation status page as a historical snapshot.
 
 **Batch 6 completion:** 7 remaining substantive root-level canonical documents reviewed. The exact audit-branch tree has 58 root-level Markdown files including this audit report, i.e. **57 substantive canonical documents**; all **57/57** have now received semantic review across batches 1–6. The 47/47 historical upstream mirror Markdown files were also reviewed. This closes root-document semantic review only; the full nested Markdown-family inventory, non-Markdown documentation/specifications and source-to-code reconciliation still require completion.
+## Nested documentation and application README reconciliation — 2026-12-31
+
+**Scope reviewed:** repository `README.md`; `apps/desktop/README.md`; `apps/web/README.md`; both execution-worker runbooks; upstream archive-gap register and indexes; and all 23 provenance-labelled curated upstream snapshots under `docs/upstream/`.
+
+### Findings and fixes
+
+1. **Repository README provider scope corrected:** it previously said MAC manages hosting providers other than Vercel. It now states Vercel is supported as a separate frontend/deployment adapter, while Namecheap and Bluehost are separate account-capability-gated registrar/DNS/hosting adapters.
+2. **Repository and desktop READMEs had stale CI attribution:** both mixed older PR #641 hashes and a predecessor PR #634 cross-platform package matrix. They now distinguish PR #641's exact-head web/API/security evidence from the separate #634 Desktop Release evidence. No #641 Desktop Release pass or public signed installer is claimed.
+3. **Web README capability contradiction corrected:** the capability table said multi-file apply and durable rollback were not implemented. It now accurately describes the signed 1–20 operation companion backend, durable before-image journal, per-file atomic replacement, reverse-order compensation and startup recovery, while preserving the narrower one-file NEXUS UI and non-global-atomicity limitation.
+4. **Historical local API-key sample redacted:** `ODEI_AI_GATEWAY_STUDIO_MODELROUTER_SOURCE.md` contained a hardcoded local demo API key in curl examples. Replaced it with `[REDACTED_HISTORICAL_LOCAL_DEMO_KEY]`. This snapshot is historical and the local value must not be reused. The source docs describe ODEI AI as a separate product/gateway consumed by Studio; they are not proof of current production gateway integration.
+5. **Upstream curated index omission corrected:** 23 provenance-labelled curated source snapshots exist under `docs/upstream/`, but `MIRROR_INDEX.md` previously listed only 21 and omitted `ECOSYSTEM_HOSTING_SOURCE.md` and `ECOSYSTEM_HONESTY_SOURCE.md` despite their presence and links in `upstream/INDEX.md`. Added both entries and corrected the source count to 70 total (47 mirrored + 23 curated).
+6. **Historical source boundaries:** the curated snapshots describe a separate ODEI Multi-Ecosystem source tree at `b9878e8...`, including local simulations, other products, legacy Next/Express stacks, browser-local role simulations, local ports and planned capabilities. They remain reference-only; no local ports, roles, model gateway, MAC surfaces or product integrations are inferred to exist in this FastAPI/React target.
+7. **Upstream source integrity:** the source index, mirror index and archive-gap register were reconciled. The 152 unresolved relative-link occurrences across 41 archived documents point to source files not present in this mirror or machine-local historical paths; they are archival provenance gaps, not missing current Studio docs. Do not create empty placeholders.
+8. **Operational runbooks:** MAD execution-worker and NEXUS parallel-job runbooks define safe triage and recovery behavior. They are instructions for a future/approved operator and do not establish that a production worker fleet, alert integration or service manager is deployed.
+9. **Privacy and identity:** historical upstream role documents explicitly describe browser-local role simulation, not trusted ODID authorization. Do not port localStorage role authority or legacy path-bridge trust assumptions into the current product. The canonical target identity contract and production gates remain authoritative.
+
+### Updated nested files
+
+- `README.md`, `apps/desktop/README.md`, `apps/web/README.md`.
+- `docs/upstream/MIRROR_INDEX.md`, `docs/upstream/INDEX.md`, `docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md`.
+- `docs/upstream/ODEI_AI_GATEWAY_STUDIO_MODELROUTER_SOURCE.md` (historical demo-key redaction).
+
+**Nested documentation coverage:** all 30 nested Markdown files, all 57 substantive root-level `docs/*.md` files, all 47 mirrored upstream Markdown files and the repository root README have now been semantically reviewed. The 136-file Markdown-family retrieval inventory includes the audit report itself; the report is the audit record, not counted as a separate source document. All 23 curated upstream snapshots are reviewed and indexed. This closes Markdown-family document review for the exact audit-branch tree; source-to-code verification, non-Markdown specifications/assets, external systems and complete runtime acceptance remain separate work.
