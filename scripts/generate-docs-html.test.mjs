@@ -44,6 +44,7 @@ test("publishes only docs/public, removes stale output, and rewrites local Markd
   const html = fs.readFileSync(path.join(output, "public", "README.html"), "utf8");
   assert.match(html, /dompurify@3\.5\.2/);
   assert.match(html, /marked@18\.4\.5\/lib\/marked\.umd\.js/);
+  assert.ok(!html.includes("https://cdn.jsdelivr.net/npm/marked/marked.min.js"));
   const encoded = html.match(/atob\("([^"]+)"\)/)?.[1];
   assert.ok(encoded, "generated page should contain its encoded Markdown source");
   assert.match(Buffer.from(encoded, "base64").toString("utf8"), /\]\(MODEL_PROVIDERS\.html\)/);
