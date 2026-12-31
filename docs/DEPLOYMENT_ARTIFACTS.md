@@ -88,3 +88,8 @@ Use MongoDB Atlas or another supported replica set/sharded cluster with TLS, pri
 ## Release gate
 
 The container build/smoke workflow proves image construction, non-root execution, liveness and fail-closed readiness without a database. It does not prove production ODID, MongoDB, provider integration, worker isolation, backup restoration, domain/TLS, authenticated E2E or rollback acceptance. Keep production **NO-GO** until every gate in [Production Readiness](PRODUCTION_READINESS.md) is evidenced.
+
+
+## Current documentation correction — 2026-12-31
+
+The `zurios.vercel.app/odeistudio` routing material above is a historical integration proposal and is not the ODEI Studio product identity or canonical hosted URL. The standalone ODEI Studio host is `https://odeistudio.vercel.app/`. Do not infer that the API, ODID, MongoDB, workers, domain rewrites or provider integrations are live from a static frontend shell. Draft PR #641 has temporary Windows/Linux packaging artifacts; macOS, signing/notarization and public release remain unverified. No public GitHub Release is published. See [Holistic Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) and [Production Readiness](PRODUCTION_READINESS.md).
