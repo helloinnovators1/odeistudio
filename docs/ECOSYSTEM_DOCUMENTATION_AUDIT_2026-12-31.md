@@ -856,3 +856,12 @@ The documentation follow-up commit `eab208121ab1ffc64f7a943cd6b36d4e7a6c33bb` ha
 - The commit's combined Vercel status is **success** for the `odeistudio-api` project only. This is not a frontend deployment or production browser acceptance signal.
 
 This follow-up validates the documentation-only commit and its CI/security checks. It does not broaden the review scope: the complete line-by-line audit of all non-Markdown source/configuration/test files remains work to be done, and runtime, authenticated UI, staging and production acceptance remain separately gated.
+
+
+### Additional canonical README consistency corrections — 2026-12-31 UTC
+
+A follow-up cross-document pass found and corrected two contradictions in the canonical entry-point guides:
+- Root `README.md` roadmap item 5 said hosting integrations excluded Vercel, contradicting the same README's MAC authority section and the provider compatibility decision. It now explicitly includes the dedicated Vercel adapter alongside separate Namecheap and Bluehost capability-specific adapters. This is a compatibility requirement, not a claim that any provider account is provisioned or production-ready.
+- `apps/web/README.md` listed durable rollback/recovery and multi-file transactions as wholly unimplemented even though its own capability section correctly described the companion backend's signed bounded batches, durable before-image journal, compensation and startup recovery. The remaining dependency now correctly calls for cross-platform fault-injection/crash-restart/device acceptance and governed UI exposure only after the NEXUS approval-to-dispatch gate.
+
+Both edits were committed on the documentation audit branch. The staged semantic review is complete for the 135 source Markdown documents, but this source-to-code reconciliation remains ongoing; each changed claim must still be validated against the corresponding implementation and acceptance evidence. No provider readiness or runtime capability was promoted from a documentation correction.
