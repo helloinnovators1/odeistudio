@@ -1,11 +1,13 @@
-name: Publish complete HTML documentation
+name: Publish public HTML documentation
 on:
   push:
-    branches: [feat/docs-library-hub, 'fix/docs-*']
+    branches: [main, feat/docs-library-hub, 'fix/docs-*']
     paths:
-      - "docs/**"
-      - "README.md"
+      - "docs/public/**"
+      - "docs/index.html"
       - "scripts/generate-docs-html.mjs"
+      - "scripts/generate-docs-html.test.mjs"
+      - "README.md"
       - ".github/workflows/docs-html-publication.yml"
   workflow_dispatch:
 permissions:
@@ -24,7 +26,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Generate HTML for every documentation source
+      - name: Test public documentation publication boundary
+        run: node --test scripts/generate-docs-html.test.mjs
+      - name: Generate HTML for approved public sources only
         run: node scripts/generate-docs-html.mjs
       - name: Commit generated HTML publication
         run: |
@@ -35,5 +39,5 @@ jobs:
             echo "HTML publication is already up to date."
             exit 0
           fi
-          git commit -m "docs: publish complete HTML documentation [skip ci]"
+          git commit -m "docs: publish public HTML documentation [skip ci]"
           git push origin "HEAD:${{ github.ref_name }}"
