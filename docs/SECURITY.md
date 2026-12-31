@@ -73,3 +73,8 @@ Application-level insert-only methods are insufficient to guarantee immutability
 
 - Security CI [44794668478](https://github.com/helloinnovators1/odeistudio/actions/runs/44794668478) passed Gitleaks, pip-audit, npm audit and CodeQL Python/TypeScript on commit `a907131fe2b03d66b9ff8d0f3ee821e6fda8e595`.
 - The real MongoDB integration test and CI workflow were added afterward in commit `8fe8fd1f6f924919cb922e96a5c255017abb5976`; the security scan for that commit was cancelled by subsequent documentation pushes before jobs started. A new latest-head security scan is required before this newer test/workflow is considered scanned.
+
+
+## Documentation audit refresh — 2026-12-31
+
+The 134-file documentation audit found that security status must be reconciled by exact branch/head: the public-docs and hosted-companion improvements are in open draft PRs, not main. The PR #638 security and API workflows passed on its audited head, but this does not certify production security. Continue to gate write-capable tools, project deletion, privileged MAC operations, provider changes and releases on exact-head tests, independent review, production identity, durable recovery, secret lifecycle and operational evidence. Historical local token examples in upstream source notes have been replaced with generation placeholders.
