@@ -221,17 +221,27 @@ class FakeCollection:
 
 
 class FakeProjects:
-    async def update_one(self, *_args, **_kwargs):
-        return SimpleNamespace(matched_count=1)
+    def __init__(self, *, status="active"):
+        self.status = status
+        self.update_calls = []
+
+    async def update_one(self, query, update, **_kwargs):
+        self.update_calls.append((query, update))
+        allowed_status = query.get("status")
+        if isinstance(allowed_status, dict):
+            allowed_status = allowed_status.get("$in", [])
+        else:
+            allowed_status = [allowed_status]
+        return SimpleNamespace(matched_count=int(self.status in allowed_status))
 
 
 class FakeDatabase:
-    def __init__(self, client):
+    def __init__(self, client, *, project_status="active"):
         self.client = client
         self.collections = {
             "execution_artifacts": FakeCollection(client=client),
             "execution_runs": FakeCollection(client=client),
-            "projects": FakeProjects(),
+            "projects": FakeProjects(status=project_status),
             "audit_events": FakeCollection(client=client),
             "execution_stdout.files": FakeCollection(client=client),
             "execution_stdout.chunks": FakeCollection(client=client),
@@ -354,7 +364,7 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
 @pytest.mark.asyncio
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
     client = FakeClient(fail_after_commit=True)
-    database = FakeDatabase(client)
+    database = FakeDatabase(client, project_status="deleting")
     database["execution_runs"].row = {
         "_id": "run", "organization_id": "org", "project_id": "project",
         "task_id": "task", "worker_id": "worker-test", "lease_token": "a" * 32,
@@ -394,6 +404,9 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     }
     assert buckets["execution_stdout"].deleted == []
     assert buckets["execution_stderr"].deleted == []
+    fence_query, fence_update = database["projects"].update_calls[0]
+    assert fence_query["status"] == {"$in": ["active", "deleting"]}
+    assert fence_update == {"$inc": {"lifecycle_write_seq": 1}}
 
 
 @pytest.mark.asyncio
@@ -434,7 +447,7 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
 @pytest.mark.asyncio
 async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkeypatch):
     client = FakeClient()
-    database = FakeDatabase(client)
+    database = FakeDatabase(client, project_status="deleting")
     database["execution_runs"].row = {
         "_id": "run", "organization_id": "org", "project_id": "project",
         "task_id": "task", "worker_id": "worker-test", "lease_token": "b" * 32,
