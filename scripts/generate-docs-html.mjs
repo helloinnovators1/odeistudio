@@ -29,12 +29,12 @@ function makePage(source,rel,title,back){
  '<header class="bar"><div class="brand">ODEI STUDIO · DOCUMENTATION</div><div class="actions"><a href="'+back+'">⌂ Library</a><button onclick="window.print()">▣ Print</button></div></header><main class="page"><article class="doc" id="document">Loading document…</article></main><footer style="max-width:1080px;margin:0 auto;padding:0 20px 28px;color:#607080;font-size:12px">Source: '+p+' · ODEI Studio</footer>'+
  '<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"><'+'/script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"><'+'/script><script>const source=decodeURIComponent(escape(atob("'+payload+'")));document.getElementById("document").innerHTML=window.marked&&window.DOMPurify?DOMPurify.sanitize(marked.parse(source,{gfm:true})):("<pre>"+source.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))+"</pre>");document.querySelectorAll("#document a").forEach(a=>{a.target="_blank";a.rel="noopener noreferrer"});<'+'/script></body></html>';
 }
+// Clear stale generated pages before validating inputs; a failed boundary check leaves no publishable output.
+fs.rmSync(out,{recursive:true,force:true});
+fs.mkdirSync(out,{recursive:true});
 if(!fs.existsSync(publicDocs))throw new Error("Public documentation directory is missing: docs/public");
 const files=walk(publicDocs).sort();
 if(files.length===0)throw new Error("No public documentation sources were selected");
-// Clear stale generated pages so non-public docs cannot survive a narrower publication run.
-fs.rmSync(out,{recursive:true,force:true});
-fs.mkdirSync(out,{recursive:true});
 let bytes=0;
 for(const file of files){const top=path.dirname(file)===root,rel=top?path.basename(file):path.relative(docs,file),dest=path.join(out,rel.replace(/\.[^.]+$/,".html")),source=fs.readFileSync(file,"utf8");bytes+=Buffer.byteLength(source);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,makePage(source,rel,path.basename(rel).replace(/\.[^.]+$/,"").replace(/[_-]+/g," "),path.relative(path.dirname(dest),path.join(docs,"index.html")).split(path.sep).join("/")),"utf8");}
 console.log(JSON.stringify({generated:files.length,sourceBytes:bytes,output:path.relative(root,out)},null,2));
