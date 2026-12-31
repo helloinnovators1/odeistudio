@@ -48,7 +48,7 @@
 | LSP diagnostics and test runner | Not connected |
 | Git/SCM and preview server | Not connected |
 | Cloud/background agents and CLI | Not implemented |
-| Native Code-OSS/Electron desktop packaging | Not implemented |
+| Electron desktop host and cross-platform packaging | Partial / in review; draft PR #641 has Windows/Linux CI artifacts, macOS and signing/device acceptance remain open |
 
 The UI must not imply that a disabled capability is operational. The composer is enabled only after trusted identity and active project context are established. The terminal does not execute browser commands. The Monaco editor cannot save to disk; approved changes are applied through the separate signed companion path.
 
@@ -91,3 +91,8 @@ Latest full API/web verification for the integrated workspace and project API is
 ## Authenticated chat API integration status
 
 The API now has an initial project-scoped, authenticated, read-only chat endpoint; see [NEXUS chat API](NEXUS_CHAT_API.md). The React composer is still disabled because this frontend has no ODID access-token acquisition/refresh integration or project identity selector. Do not enable it by asking users to paste bearer tokens into local storage. The next frontend increment must use the approved ODID browser authorization flow, keep access tokens in memory, bind selected project context through trusted membership APIs and display explicit cloud-data consent before sending file excerpts.
+
+
+## Current workspace evidence note — 2026-12-31
+
+The hosted workspace is intended to function independently of the optional local companion; local filesystem access remains a separate local capability. The companion health detection and clearer offline/install-required UX are in draft PR #641, not merged mainline. The user has not installed the desktop companion, so local-folder workflows must not be presented as available on their machine. The Electron host exists, but it is not equivalent to a complete Code-OSS fork or a signed production desktop release.
