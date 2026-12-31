@@ -8,6 +8,8 @@
 **Decision:** **NO-GO for full product production use.** The ODEI web shell was reported deployed on Vercel with `/odeistudio` host rewrites in a 2026-11-23 snapshot; the live deployment has not been independently reverified on 2026-11-29. The API, production identity, database, secret management, hardened workers, staging acceptance, and operational recovery have not been demonstrated. A working static frontend URL is not an accepted production platform.
 
 ## Verified repository and provider evidence
+**Evidence age warning:** the bullets below are historical repository/provider observations from the 2026-11-23 to 2026-11-29 review window. They are not a current live provider check. Use the reassessment pointer above for the canonical host target and re-run deployment/API/ODID health checks against the exact release commit before any production decision.
+
 
 - PR [#74](https://github.com/helloinnovators1/odeistudio/pull/74) is merged with MAC/MAD governance and security remediation.
 - PR [#76](https://github.com/helloinnovators1/odeistudio/pull/76) is merged with the provider matrix and evidence-based production readiness gates.
