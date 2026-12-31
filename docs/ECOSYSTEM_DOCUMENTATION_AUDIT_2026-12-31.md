@@ -250,3 +250,23 @@ A local inline-Markdown-link check was run across the 134 audited mainline files
 ## Credential-history caveat
 
 The reusable local-development token strings identified in the historical ModelRouter source note have been replaced with non-secret generation placeholders in the current branch. This edits the current file content; it does **not** remove earlier values from Git history or other branches. The strings looked like fixed local examples and there is no evidence from this documentation scan that they are active credentials. If either value was ever used outside a disposable local environment, revoke/rotate it and review repository secret-scanning alerts. GitHub documents that secret scanning checks repository Git history across branches and recommends immediate rotation when a real credential is exposed: [GitHub Secret Scanning](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning).
+
+## Verification refresh — 2026-12-31 UTC (2026-12-30 Pacific)
+
+This addendum supersedes earlier in-document workflow snapshots where their PR heads or run states differ. It records exact branch heads, not merged-main status.
+
+| PR | Current head at refresh | Verified workflows |
+|---|---|---|
+| #641 hosted IDE responsiveness | `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` | API CI: 8/8 passed; Security Scanning: 5/5 passed. The current head is the #634-based branch and the short-height E2E assertions are included. |
+| #642 documentation audit | `babccb218715b73dbaf9bc243ff55c9f7a273705` | API CI: 9/9 passed, including `docs-links`; Security Scanning: 5/5 passed, including dependency audits, secret scanning and CodeQL. |
+| #638 public documentation publication | `01f2ec9a93ca41255852c47f5f8f46c09bb993a1` | API CI: 9/9 passed, including `docs-links`; Security Scanning: 5/5 passed. Public-only generation/boundary tests passed on the earlier publication-validation run; the private/internal collection is still not privately hosted or access-controlled. |
+| #643 API readiness responsiveness | `893f05224cf3c00d187ac11f75958b143d8adc5f` | API CI: 8/8 passed; Security Scanning: 5/5 passed; API Container Build: 1/1 passed. Staging latency, throughput and pool-saturation benchmarks remain outstanding. |
+| #632 repository-index symlink boundary | `da25e533180a382b35d4089189f1571bb110458c` | API CI: 8/8 passed; Security Scanning: 5/5 passed; API Container Build: 1/1 passed; Desktop Release: 3/3 platform jobs passed (publication skipped for PR). |
+| #635 MAC provider deployment identity | `298e9bf8d645ebb96f587794c7d9559aa11c7ed4` | API CI: 8/8 passed; Security Scanning: 5/5 passed; API Container Build: 1/1 passed; Desktop Release: 3/3 platform jobs passed (publication skipped for PR). |
+| #636 MAC worker identity validation | `f5da59b1f605c9096edf7fb41ca4e611041cbc7e` | API CI: 8/8 passed; Security Scanning: 5/5 passed; API Container Build: 1/1 passed. |
+| #585 NEXUS call-bound approval transport | New head `0183b20c33a75c38fce6983644790fb50d3833fe` | A new regression now verifies that one approval cannot be reused across two distinct provider call IDs. API CI, Security Scanning and API Container Build were queued at this refresh; do not mark this new head green until they complete. |
+
+The above evidence is limited to the listed commits and workflows. It does not establish production readiness, authenticated end-user acceptance, staging SLOs, real provider reconciliation, signed desktop release, or a complete durable NEXUS approval/recovery lifecycle. The NEXUS write-capability gate remains closed.
+
+The documentation retrieval inventory remains 136 Markdown-family files (134 on the audited main baseline plus two audit-branch additions). Retrieval is complete for that inventory; semantic review and source-to-code reconciliation remain open. The automated local-link validator covers the canonical documentation set (66 files), not every historical upstream mirror. Historical mirror references remain separately indexed and must not be silently treated as live ODEI implementation instructions.
+
