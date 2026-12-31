@@ -94,7 +94,7 @@
 
 ### Decisions
 - An initial project-scoped NEXUS task API is exposed. It requires a verified bearer principal, active server-side organization membership, an active tenant-matched project and exact project-owner or active project-membership access; task reads are further restricted to the task owner or project owner, and approval is project-owner-only.
-- Cloud workspace file APIs and authenticated agent execution routes are not exposed. The local companion is a separate loopback-only read-only prototype and is not yet bound to ODID users or tenants.
+- Authenticated execution APIs and bounded workspace snapshot/inspection routes are exposed for approved-profile workflows; they enforce verified identity, tenant/project scope, task approval, explicit consent and server-registered profiles. They are not a general model-controlled terminal or arbitrary workspace-write tool. The local companion remains a separate loopback-paired process: it does not accept the ODID bearer token directly, while cloud-issued signed capabilities bind a specific approved action to the verified owner, project, proposal and selected workspace.
 - Use server-resolved organization membership and least-privilege scopes; never trust tenant IDs supplied only by the browser. The production ODID issuer/audience/JWKS/client contract and role/scope vocabulary remain unconfirmed.
 - CORS is not an authorization mechanism.
 
