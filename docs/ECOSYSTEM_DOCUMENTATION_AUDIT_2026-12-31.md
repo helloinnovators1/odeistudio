@@ -308,3 +308,8 @@ The full 136-file baseline text retrieval is complete, and the 14-file public co
 - MAC worker validation PR #636 was synchronized with provider identity PR #635 using merge commit `310e1519e0a771e53529feb1f2bc2e346a8f0817`. The merge preserves worker-context validation, the provider-ID immutable predicates, the new record-provider regression, and the #635 dependency remediation. GitHub reports mergeable; exact-head API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed.
 - PR #635 head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f` passed API CI 8/8, Security Scanning 5/5 and API Container Build 1/1; Windows and Linux packaging passed, while macOS packaging remained queued.
 - All these PRs remain drafts/open. Mergeability and CI do not authorize a protected-main merge or production deployment.
+
+
+## MAC desktop packaging completion — 2026-12-31 UTC
+
+PR #635 head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f` completed Desktop Release run `52887943245`: Windows, Linux and macOS package jobs all passed; release asset publication was skipped as expected for a pull request. API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 also passed on that exact head. This is CI packaging evidence, not a signed/public desktop release or end-user device acceptance.
