@@ -207,7 +207,7 @@ The documentation set is broad and preserves useful architectural and historical
 
 ## Verification limits
 
-This is a repository-documentation audit against the audited `main` tree and the explicitly inspected open PR metadata. It does not read private documents outside this repository, connected-provider dashboards, local user files, unpublished source repositories, or secrets stores. It does not claim that all external ODEI ecosystem repositories have been scanned. Exact current implementation claims must be refreshed against code and CI when each module is changed.
+This report documents the primary `helloinnovators1/odeistudio` repository only. A separate read-only documentation pass was also performed on a connected private ODEI ecosystem repository; its findings are deliberately excluded from this public report to avoid disclosing internal security and personal-data details. That repository contains 257 Markdown-family files plus 26 Office/PDF files; the binary files were inventoried but not text-extracted in this pass. No files, credentials, deployments or settings were changed in that private repository. Connected-provider dashboards, local user files and secrets stores were not accessed. Exact current implementation claims must be refreshed against code and CI when each module is changed.
 
 **Audited main SHA:** `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
 **Production/release decision:** **NO-GO until the documented gates are evidenced and independently accepted.**
