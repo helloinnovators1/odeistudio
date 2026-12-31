@@ -89,3 +89,8 @@ Open PRs are not counted as merged or production accepted.
 - Reproducible desktop dependency lock and supply-chain acceptance.
 
 PRs #128, #130–#134 and #136 have been merged. No production deployment, migration, secret rotation or external acceptance is claimed.
+
+
+## Documentation inventory refresh — 2026-12-31
+
+A repository-wide Markdown-family documentation pass fetched and inspected all 134 tracked files on main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. The full inventory and findings are recorded in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). This closes the documentation-file inventory pass only; it does **not** close the source-code, worker, persistence, deployment, provider or external operational audit. Historical status snapshots and upstream mirrors remain preserved and non-authoritative for current implementation.
