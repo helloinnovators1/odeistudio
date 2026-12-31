@@ -44,6 +44,10 @@ These are source snapshots from the user's linked repository, [infoedutechos/ODE
 - [Ecosystem hosting notes](ECOSYSTEM_HOSTING_SOURCE.md)
 - [Ecosystem honesty policy](ECOSYSTEM_HONESTY_SOURCE.md)
 
+## Archive integrity
+
+- [Historical upstream archive reference gaps — 2026-12-31](ARCHIVE_REFERENCE_GAPS_2026-12-31.md) records 152 unresolved local link occurrences across 41 preserved source/mirror documents. These references point to files not included in this repository mirror or machine-local historical paths; do not fabricate placeholder source content.
+
 ## Maintenance
 
 - Keep imported snapshots read-only unless deliberately refreshing them from upstream.
