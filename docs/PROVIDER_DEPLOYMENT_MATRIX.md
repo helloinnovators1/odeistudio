@@ -219,3 +219,8 @@ Create one record per actual provider account and environment. Store only non-se
 Production remains **NO-GO** until the required service choices are explicit, every used provider row has real account/resource evidence, the staging environment passes all acceptance tests, secrets/previously disclosed credentials are rotated, branch protection and independent approval are active, and rollback/restore/incident drills have been signed off.
 
 Unused providers should be marked **Not selected / not applicable** with a rationale, not configured “just in case.” A Namecheap or Bluehost account is not a prerequisite if another registrar/DNS/host is selected; provider readiness means the chosen topology is secure and operational, not that every vendor is purchased.
+
+
+## Current evidence reconciliation — 2026-12-31
+
+The 2026-11-23 provider status table is historical, not a live account/resource audit. Provider compatibility is a product requirement, not proof of provisioning. Vercel, Namecheap, Bluehost, DNS/TLS, API/worker hosting, MongoDB, storage, secrets and recovery must each be validated against current owned resources and explicit permissions before production use. Do not change DNS, registrar settings, secrets or production traffic as part of documentation-only remediation. Production remains NO-GO.
