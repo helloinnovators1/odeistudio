@@ -1,6 +1,6 @@
 # ODEI Studio IDE Workspace
 
-**Status:** initial Monaco workspace shell with integrated NEXUS chat, bounded inspection, proposal review and approved one-file local apply. The editor remains read-only; this is not a complete IDE or autonomous coding agent.
+**Status:** initial Monaco workspace shell with integrated NEXUS chat, bounded inspection, proposal review and an approved one-file UI apply flow; the companion backend separately supports bounded journaled multi-file batches. The editor remains read-only; this is not a complete IDE or autonomous coding agent.
 
 ## Current frontend boundary
 
@@ -42,7 +42,7 @@
 | Persisted patch proposals and diff review | Implemented |
 | Project-owner approval/rejection | Implemented |
 | Signed one-file companion apply | Implemented; requires explicit write opt-in, pairing, signing config and fresh challenge |
-| Multi-file transactions and durable rollback | Not implemented |
+| Bounded multi-file companion batch service | Implemented with durable journal/recovery foundation; not a single atomic filesystem transaction |
 | Direct editor Save, rename, delete | Disabled; Monaco remains read-only |
 | Terminal / shell / isolated command execution | Not implemented |
 | LSP diagnostics and test runner | Not connected |
@@ -58,14 +58,14 @@ The UI must not imply that a disabled capability is operational. The composer is
 - Pairing credentials are held in React memory, not local storage.
 - Disconnect clears the in-memory session and requests server-side revocation.
 - The browser UI lists and reads explicitly selected files and may send bounded excerpts to NEXUS only after explicit cloud consent. Patch preview is computed by the paired local companion; proposals are persisted for review. The companion applies only a single approved file operation after verifying the signed capability, one-use challenge and live base hash.
-- Never add browser-side writes to arbitrary paths. The existing one-file apply service uses handle-relative Windows and descriptor-relative POSIX path controls, validates live content hashes, requires project-owner approval and a signed one-use capability, and audits the operation. Multi-file transactions and durable rollback remain future work.
+- Never add browser-side writes to arbitrary paths. The current NEXUS UI one-file apply flow uses handle-relative Windows and descriptor-relative POSIX path controls, validates live content hashes, requires project-owner approval and a signed one-use capability, and audits the operation. The companion backend also supports bounded journaled multi-file batches; all-writer mandatory journal/lease enforcement, persisted-manifest validation, target-Windows recovery acceptance and multi-file UI integration remain open.
 - A future terminal must be an isolated execution service with resource/network/filesystem policy, not a shell exposed from the browser.
 
 ## Next implementation dependencies
 
 1. Configure and stage-test the real ODID issuer/client/redirect/resource/scope and production API trust contract.
 2. Add whole-workspace companion-mediated tools and semantic retrieval with explicit user authorization.
-3. Extend single-file apply to safe multi-file transactions with durable rollback and crash recovery.
+3. Integrate the existing bounded journaled companion batch service into the NEXUS UI only after mandatory journal/lease enforcement and target-Windows recovery acceptance.
 4. Implement isolated command execution, diagnostics and tests.
 5. Add recursive explorer, workspace persistence, file watching, Git integration and preview.
 6. Build the full Agents Window, CLI, background and cloud-agent control planes.
