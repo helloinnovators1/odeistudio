@@ -85,11 +85,11 @@ npm run dev:studio-all     # App :3002 + API :4000 + path-bridge :4010
 
 Restart Studio API after changing `.env.local` so `load-env.ts` picks up tokens.
 
-Local dev keys (Phase 1.5 localhost only):
+Local development placeholders only (Phase 1.5 localhost; generate fresh random values and never reuse values from documentation):
 
 ```
-ODEI_STUDIO_API_KEY=odei-studio-local-desk-erms-suite-9
-ODEI_AI_GATEWAY_TOKEN=odei-ai-local-desk-erms-suite-9   # or Command Center–generated token in both files
+ODEI_STUDIO_API_KEY=[GENERATE_A_RANDOM_LOCAL_DEV_VALUE]
+ODEI_AI_GATEWAY_TOKEN=[GENERATE_A_DIFFERENT_RANDOM_LOCAL_DEV_VALUE]   # same generated value in both local processes
 ```
 
 ---
