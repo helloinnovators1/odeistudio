@@ -1,5 +1,6 @@
 import asyncio
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -128,6 +129,46 @@ class SlowMongoAdmin:
 class SlowMongoClient:
     def __init__(self):
         self.admin = SlowMongoAdmin()
+
+
+def test_liveness_remains_responsive_during_slow_readiness_probe(monkeypatch):
+    async def exercise_concurrent_probes() -> None:
+        entered = asyncio.Event()
+
+        class SlowMongoAdmin:
+            async def command(self, name):
+                if name == "ping":
+                    entered.set()
+                    await asyncio.sleep(1)
+                    return {"ok": 1}
+                if name == "hello":
+                    return {"setName": "rs0"}
+                raise AssertionError(f"Unexpected admin command: {name}")
+
+        class SlowMongoClient:
+            admin = SlowMongoAdmin()
+
+        previous_client = getattr(app.state, "mongo_client", None)
+        app.state.mongo_client = SlowMongoClient()
+        monkeypatch.setattr(main_module.settings, "mongodb_health_check_timeout_seconds", 0.5)
+        try:
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as async_client:
+                readiness_task = asyncio.create_task(
+                    async_client.get("/api/v1/health/ready")
+                )
+                await asyncio.wait_for(entered.wait(), timeout=0.2)
+                liveness_response = await asyncio.wait_for(
+                    async_client.get("/api/v1/health/live"),
+                    timeout=0.2,
+                )
+                assert liveness_response.status_code == 200
+                readiness_response = await readiness_task
+                assert readiness_response.status_code == 503
+        finally:
+            app.state.mongo_client = previous_client
+
+    asyncio.run(exercise_concurrent_probes())
 
 
 def test_readiness_bounds_slow_mongodb_probe(monkeypatch):
