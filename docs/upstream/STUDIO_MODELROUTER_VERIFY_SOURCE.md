@@ -7,7 +7,7 @@
 **Status:** **Verified end-to-end** — API + Agents UI artifact viewer  
 **Products:** ODEI AI `:5203` (gateway) · ODEI Studio App `:3002/app` · Studio API `:4000`
 
-Peers: [`HOW_TO_RUN_LOCAL.md`](INDEX.md) · [`MIRROR_INDEX.md`](STUDIO_LOCAL_DESK_COMMANDS.md) · [`mirror/docs/studio/STUDIO_API_KEY_GATE.md`](STUDIO_API_KEY_GATE.md)
+Peers: [`HOW_TO_RUN_LOCAL.md`](INDEX.md) · [`MIRROR_INDEX.md`](MIRROR_INDEX.md) · [`STUDIO_API_KEY_GATE.md`](mirror/docs/studio/STUDIO_API_KEY_GATE.md)
 
 ---
 
@@ -98,7 +98,7 @@ ODEI_AI_GATEWAY_TOKEN=[GENERATE_A_DIFFERENT_RANDOM_LOCAL_DEV_VALUE]   # same gen
 
 | Symptom | Fix |
 |---------|-----|
-| Many `EADDRINUSE` on second `npm run dev` | Dev already running — use one terminal; [`STUDIO_LOCAL_DESK_COMMANDS.md`](STUDIO_LOCAL_DESK_COMMANDS.md) |
+| Many `EADDRINUSE` on second `npm run dev` | Dev already running — use one terminal; [`MIRROR_INDEX.md`](MIRROR_INDEX.md) |
 | `missing_token` / 401 on `/v1/complete` | Run `setup:ai-env` + `setup:studio-env`; restart `:4000` and `:5203` |
 | `template_fallback` / no AI section | Enable ModelRouter toggle; disable **Offline sim** on `:5226/offline.html` |
 | Verify timeout on AI probe | Ensure `:5203` is up; increase `ODEI_VERIFY_AI_TIMEOUT_MS=60000` |
