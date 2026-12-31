@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     nexus_models_json: str = Field(default="", max_length=65_536)
     mongodb_uri: SecretStr | None = None
     mongodb_database: str = "odei_studio"
+    mongodb_max_pool_size: int = Field(default=100, ge=1, le=500)
+    mongodb_min_pool_size: int = Field(default=0, ge=0, le=100)
+    mongodb_wait_queue_timeout_ms: int = Field(default=5_000, ge=100, le=60_000)
+    mongodb_connect_timeout_ms: int = Field(default=5_000, ge=1_000, le=30_000)
+    mongodb_server_selection_timeout_ms: int = Field(default=3_000, ge=500, le=30_000)
+    mongodb_socket_timeout_ms: int = Field(default=20_000, ge=1_000, le=120_000)
+    mongodb_health_check_timeout_seconds: float = Field(default=4.0, gt=0, le=15.0)
     execution_profiles_json: str = ""
     execution_runtime_path: str | None = None
     execution_workspace_root: str | None = None
@@ -43,6 +50,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_configuration(self):
+        if self.mongodb_min_pool_size > self.mongodb_max_pool_size:
+            raise ValueError("MONGODB_MIN_POOL_SIZE must not exceed MONGODB_MAX_POOL_SIZE")
         patch_configured = (
             self.patch_approval_issuer is not None,
             self.patch_approval_key_id is not None,
