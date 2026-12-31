@@ -32,7 +32,7 @@ The current approve endpoint changes the task state to `approved` and records an
 
 Before tasks can execute autonomously, ODEI must implement:
 - A task-to-proposal workflow with immutable task/proposal references and explicit per-action permissions.
-- Multi-file transactional application, durable rollback journals and crash recovery; current companion apply is one file per request.
+- The NEXUS chat/task UI currently exposes one-file Apply. The companion backend separately supports bounded signed multi-file batches with a durable journal/recovery foundation; all-or-nothing filesystem atomicity, mandatory journal/lease enforcement, persisted-manifest validation and target-Windows acceptance remain open.
 - An isolated, resource-bounded command/test runner with network, filesystem, process and time policies.
 - Execution logs/artifacts, audit events, cancellation, retries and failure recovery.
 - Agent orchestration with scoped workspaces, task dependencies, checkpoints and human review.
