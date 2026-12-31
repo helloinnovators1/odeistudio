@@ -14,8 +14,8 @@ These are branch/PR checks, not merged-main or production acceptance:
 | #633 | Settings dialog keyboard focus management | API CI, Security Scanning and Desktop Release all passed on `3f7a896e89a816bd347b163584b653654f47edad`. The follow-up focus restoration change from #637 was consolidated into #633; #637 was closed as superseded. |
 | #634 | Companion persisted-manifest validation and dependency remediation | Exact-head API CI, Security Scanning, API Container Build and Desktop Release passed; PR remains open. |
 | #641 | Hosted companion offline UX and responsive workspace (stacked on #634) | Last fully validated head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release. Last validated head `546ad244f353ee325d59c9a44a397fdca37a796b` passed API CI 8/8, Security Scanning 5/5 and short-height E2E; Windows/Linux packaging passed and macOS remained queued. Current head `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` is stacked on #634 and adds top-edge bounds assertions. API CI passed 8/8 and Security Scanning passed 5/5 on the #634-based head; short-height E2E passed. |
-| #642 | Documentation inventory and consistency corrections | Current head `baa7263229c421183bd97731f6a694dec8c40046`; exact-head API CI and Security Scanning were pending. |
-| #643 | Backend MongoDB pool and readiness latency budgets | Current head `37b86380eb390f296c79cd6412fb147ee8f338f5`; API CI, API Container Build and Security Scanning all passed on the #634 base. Stacked on #634. |
+| #642 | Documentation inventory and consistency corrections | Current head `53c4ba4257e2bcb148a676bcb74b109c9ba0bcce`; exact-head API CI and Security Scanning passed after adding patched desktop `tar`/`semver` overrides. |
+| #643 | Backend MongoDB pool and readiness latency budgets | Current head `893f05224cf3c00d187ac11f75958b143d8adc5f`; API Container Build passed, while API CI and Security Scanning are running after adding a concurrent liveness/readiness regression test. Stacked on #634. |
 
 No PR was merged and no production deployment, production database mutation, provider credential change or traffic cutover was performed in this audit pass. Backend latency SLOs and representative staging load/pool-saturation benchmarks remain unmeasured.
 
@@ -31,7 +31,7 @@ No PR was merged and no production deployment, production database mutation, pro
 - Removed a user-specific local-companion installation detail from public workspace documentation and replaced it with a general install/health/pairing requirement.
 - Updated desktop packaging evidence to PR #641 current head: API CI 8/8, Security Scanning 5/5, short-height E2E and Windows/Linux packaging pass; macOS is queued. Artifacts remain unsigned review outputs, not a public release.
 - Verified the public HTML generator in PR #638 reads only `docs/public/`, rejects symlinked/restricted publication paths, clears stale generated output before validation, and produces a public-only HTML tree. The separate private/internal documentation collection is not yet privately hosted or access-controlled; publication isolation is not a substitute for private storage.
-- Found an unversioned `marked` CDN reference in the public documentation renderer. PR #638 now pins `marked@18.4.5` to its UMD bundle in both the generated-page template and public library shell, with regression assertions. Public-only publication run `52883443745` passed the boundary tests and regenerated/committed the approved public HTML tree; exact-head API CI and Security Scanning remain queued.
+- Found an unversioned `marked` CDN reference in the public documentation renderer. PR #638 now pins `marked@18.4.5` to its UMD bundle in both the generated-page template and public library shell, with regression assertions. Public-only publication run `52883443745` passed the boundary tests and regenerated/committed the approved public HTML tree; exact-head API CI `52884996404` passed all nine jobs and Security Scanning `52884996339` passed all five jobs, including web/desktop dependency audits and CodeQL.
 
 ## Executive findings
 
@@ -53,7 +53,7 @@ The documentation set is broad and preserves useful architectural and historical
 - Add this report to the canonical documentation index.
 - Keep the original dated status snapshots intact; add a current audit pointer instead of rewriting historical evidence.
 - Keep all publication and release claims gated on merged code, exact-head CI, external acceptance and maintainer release review.
-- Added a dependency-free canonical Markdown-link validator and four fixture tests, wired into API CI for documentation changes. The isolated tests passed locally; the exact-head CI job remains pending.
+- Added a dependency-free canonical Markdown-link validator and four fixture tests, wired into API CI for documentation changes. Exact-head API CI passed all nine jobs on PR #638 head `01f2ec9a93ca41255852c47f5f8f46c09bb993a1`.
 
 ## Canonical decisions and maintenance rules
 
@@ -73,7 +73,7 @@ The documentation set is broad and preserves useful architectural and historical
 |---|---|---|
 | P0 | Current-state source of truth | Refresh README, INDEX, module catalog, implementation status and roadmap from exact main/PR evidence; preserve dated snapshots as history. |
 | P0 | Identity and deployment | Remove stale Zuri-host-as-product/default-host wording; document the standalone ODEI URL and clearly distinguish hosted shell from API/ODID/NEXUS acceptance. |
-| P0 | Publication boundary | Keep PR #638 unmerged until its generator, allowlist, symlink/path traversal and output-library tests pass on its exact head; establish private storage separately. |
+| P0 | Publication boundary | PR #638 exact-head API CI 9/9 and Security Scanning 5/5 pass, including dependency audits; public-only generation/boundary tests passed in run `52883443745`. Keep the PR draft pending full review and establish private storage separately. |
 | P0 | NEXUS governance | Reconcile approval/execution claims against PR #585 and its dependency chain; preserve the no-write-tools gate until restart-safe, one-use dispatch is proven. |
 | P1 | Desktop distribution | Reconcile package workflow docs with PR #641 exact-head evidence. The last fully validated PR #641 head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release, producing Windows NSIS, Linux AppImage and macOS x64/arm64 DMG outputs. Last validated head `546ad244f353ee325d59c9a44a397fdca37a796b` passed API CI/Security and short-height E2E; current head `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` is stacked on #634 and passes API CI 8/8, Security 5/5 and short-height E2E. Artifacts remain temporary/unsigned; no public release or device acceptance exists. |
 | P1 | MAC/MAD | Inventory every module against implementation and API evidence; distinguish control-plane foundations from actual provider adapters, worker deployment, operator UI, alert delivery and operational use. |
