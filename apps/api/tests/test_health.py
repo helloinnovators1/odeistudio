@@ -1,7 +1,10 @@
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
 from odei_api.main import app
+import odei_api.main as main_module
 from odei_api.security.auth import Principal, get_current_principal
 
 client = TestClient(app)
@@ -108,6 +111,34 @@ def test_readiness_reports_mongodb_unavailable_when_ping_fails():
     response = _readiness_with_client(FakeMongoClient(fail_ping=True))
     assert response.status_code == 503
     assert response.json()["detail"]["checks"]["mongodb"] == "unavailable"
+
+
+class SlowMongoAdmin:
+    def __init__(self):
+        self.cancelled = False
+
+    async def command(self, name):
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+
+
+class SlowMongoClient:
+    def __init__(self):
+        self.admin = SlowMongoAdmin()
+
+
+def test_readiness_bounds_slow_mongodb_probe(monkeypatch):
+    monkeypatch.setattr(main_module.settings, "mongodb_health_check_timeout_seconds", 0.5)
+    fake_client = SlowMongoClient()
+
+    response = _readiness_with_client(fake_client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"]["mongodb"] == "unavailable"
+    assert fake_client.admin.cancelled is True
 
 
 def test_current_identity_fails_closed_without_oidc_configuration() -> None:
