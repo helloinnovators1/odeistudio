@@ -784,3 +784,10 @@ Current PR #200 head: `2c215a13662ddb65bf475c8cd1a65f19685859f1`. At last poll, 
 A fresh source review found generic non-Python identifier extraction also generated code-reference edges from Markdown and JSON/config files. PR #646 narrows this fallback to supported JavaScript/TypeScript-family suffixes; Python continues using AST-loaded names; other file types remain in bounded retrieval chunks but do not create code-reference edges. Regression coverage checks TypeScript symbol detection, absence of README/package.json false edges, and retention of those documents as retrieval chunks.
 
 PR #646 head: `c2b7f7f985f5e8ae8ca316920ea9b27d190086fb`, stacked on PR #641's dependency-remediation branch. Fresh API CI and Security Scanning runs are pending/in progress; no pass is claimed. This is a precision slice, not full language-aware parsing, symbol resolution, incremental indexing, deletion propagation or representative retrieval-quality validation.
+
+
+### Exact-head CI closure update — 2026-12-31 UTC
+
+- **PR #646** exact head `c2b7f7f985f5e8ae8ca316920ea9b27d190086fb`: PR API CI run `52910453434` passed all 8 jobs; PR Security Scanning run `52910457643` passed all 5 jobs including all dependency audits, secret scanning and CodeQL; API Container Build `52910457658` passed. The narrow source-language reference precision change is CI-validated on the PR #641 dependency-remediation base. Full indexing roadmap remains open.
+- **PR #200** exact head `2c215a13662ddb65bf475c8cd1a65f19685859f1`: API CI run `52910280355` passed all 8 jobs and API Container Build `52910280365` passed. Security dependency audits and secret scanning passed, but CodeQL was still running. Desktop Release Linux/macOS passed; Windows packaging remained in progress. This does not close the full project deletion lifecycle or authorize activation.
+- **PR #642 audit branch** new report commit `32e2615bdbf3a8a5e32133c65a89b2eb4c65c9a6` has new API CI push/PR and Security PR runs queued at first poll; no exact-head pass is claimed for that commit yet.
