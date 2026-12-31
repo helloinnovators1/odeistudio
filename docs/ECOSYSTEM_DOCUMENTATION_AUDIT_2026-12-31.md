@@ -831,3 +831,17 @@ Issue #175 remains open because the remediation stack is still draft/unmerged, b
 ### Documentation audit branch CI refresh — 2026-12-31 UTC
 
 The audit update commit `6dfc3c4f6ad2cccce7fe768ca4bf63b98507a9ff` has completed its push-triggered API CI workflow `52911415460`: **9/9 jobs passed**, including docs links, MongoDB integration, Windows/Linux Python 3.10/3.12, web (root/subpath builds and browser E2E), desktop security and production smoke. Its combined commit status still reports the external Vercel API deployment check as failed because of the account's Hobby build-rate limit. This does not invalidate the passing API CI workflow, and no deployment retry was initiated. The new audit commit remains subject to the required PR-event Security Scanning check and branch review.
+
+
+### Exact-head CI and responsive acceptance refresh — 2026-12-31 UTC
+
+The audit branch head `ad45e9a3d49c3cdd450db89db9a667460c901c02` completed all three tracked workflow runs:
+- Push API CI run `52916228436`: **9/9 jobs passed** (Windows/Linux Python 3.10/3.12, MongoDB integration, web, desktop security, documentation links and production-smoke-script validation).
+- Pull-request API CI run `52916237955`: **9/9 jobs passed** across the same matrix.
+- Pull-request Security Scanning run `52916238176`: **5/5 jobs passed**, including Python, web and desktop dependency audits, CodeQL Python/TypeScript and secret scanning.
+
+These are exact-head workflow results for the audit commit. The combined Vercel API status observed separately is not frontend deployment evidence and does not establish hosted-site reachability or authenticated user acceptance.
+
+PR #641 exact responsive-shell head remains `b947b035bfd60c00a8056f10f45673497a41bb43`. Its browser suite covers a width matrix and short-height viewports including 1024×480 and 1440×480; the added assertions check IDE shell, titlebar and NEXUS panel bounds and short-desktop document overflow. Previously recorded exact-head checks: API CI 8/8, Security Scanning 5/5, Vitest 20 files / 141 tests, Playwright 30/30 and ODID auth smoke 1/1. Issue #64 was updated with this narrow evidence and remains open/release-blocking for authenticated conversation/task/patch-review/companion/MAC/MAD journeys, keyboard and screen-reader acceptance, automated accessibility scans, deterministic visual baselines and real-device verification.
+
+The documentation inventory remains bounded as stated above: Markdown-family semantic review is complete for the audited branch tree, and targeted operational configuration/specification review is recorded. This is not a line-by-line audit of all non-Markdown files or all source/tests, and it does not establish external provider, staging, deployment or production readiness. Continue source-to-code reconciliation and non-Markdown artifact review; retain the NEXUS write-capability and project-deletion safety gates.
