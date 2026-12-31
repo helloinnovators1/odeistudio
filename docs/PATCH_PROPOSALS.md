@@ -1,6 +1,6 @@
 # NEXUS Patch Proposal Contract
 
-**Current capability boundary:** this document preserves the original proposal and one-file apply implementation notes below. The companion backend subsequently gained bounded signed multi-file batch application with a durable before-image journal and restart-recovery foundation in PRs #111/#116. See [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) for the current companion service contract. The proposal endpoint itself remains review-only (`application_enabled: false`); this is not general model-controlled write access.
+**Current capability boundary (2026-12-31):** proposal creation and owner review remain distinct from local application. The companion backend supports bounded signed multi-file batch application (1–20 operations) with durable before-image journaling and restart recovery; see [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) for the current service contract. The NEXUS chat UI exposes only the narrower one-file Apply flow. `application_enabled: false` means the cloud proposal/API itself does not write to a local filesystem; it does not mean the separately authorized companion operation is absent. This capability is not general model-controlled write access, shell execution or deployment permission.
 
 ## Purpose and current boundary
 
