@@ -301,3 +301,12 @@ Reconciled exact-head evidence from the active branches (open PRs remain unmerge
 - The 2026-12-31 hosting-document reconciliation clarifies that Vercel remains a supported but separate frontend/deployment adapter, while Namecheap and Bluehost expose separate registrar/DNS/hosting capabilities. This corrects older documentation that described Vercel as excluded from the MAC compatibility scope. No provider configuration, DNS, credentials or production deployment changed.
 
 **Release decision remains NO-GO.** No protected-main merge, production traffic change, production DB mutation, secret rotation or paid hosting change is represented by these branch-level results.
+
+## Documentation and verification follow-up — 2026-12-31 UTC
+
+The latest documentation audit branch work after the 01:52 UTC snapshot:
+- PR #642's follow-up head `eab208121ab1ffc64f7a943cd6b36d4e7a6c33bb` passed push API CI 9/9, PR API CI 9/9 and Security Scanning 5/5. Its Vercel API check was successful for the `odeistudio-api` project only; this does not verify the frontend host.
+- Further documentation commits reconciled contradictory coverage wording and corrected the root README provider roadmap to include Vercel's dedicated adapter alongside separate Namecheap and Bluehost adapters. The web README now distinguishes the existing companion journal foundation from remaining cross-platform crash/fault-injection/device acceptance and gated UI exposure.
+- The newest audit branch head is `9f974469cf3941b4801290b4266e87221c9c1adb`. Fresh exact-head workflow results for this newest commit have not yet been returned; do not carry the preceding green results forward as if they validate it.
+
+The Markdown-family semantic review and retrieval are recorded as complete for the 135 source documents / 136 total files, but exhaustive line-by-line review and source-to-code reconciliation remain open. Non-Markdown specs/assets, authenticated browser acceptance, staging performance, provider provisioning and production readiness remain separate unfinished gates. No production deployment, DNS change, credential rotation, provider provisioning or protected-main merge was performed.
