@@ -264,3 +264,8 @@ No phase is complete because its screens exist. Each capability needs working be
 - Corrected the capability response expiry contract to return Unix seconds, matching the browser transport's strict expiry validation.
 - The API now refuses to issue a companion capability for multi-file proposals because the current companion endpoint intentionally accepts exactly one file. No partial multi-file writes are attempted.
 - The panel reports the companion's durability confirmation separately and does not claim automatic rollback. Atomic multi-file transactions, durable rollback/recovery, and full apply audit/receipt remain outstanding. Production ODID/signing-key configuration and Windows-device acceptance are still external gates.
+
+
+## Documentation audit reconciliation — 2026-12-31
+
+The 2026-11-29 roadmap snapshot is historical. The 134-file repository documentation scan is recorded in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). The current main baseline used by that scan is `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. Open PRs are not mainline delivery: PR #641 covers optional hosted-companion behavior and desktop packaging; PR #638 adds a public-only docs publication pipeline on top of #641; PR #585 advances NEXUS governed approval transport on its dependency chain. Production release remains NO-GO.
