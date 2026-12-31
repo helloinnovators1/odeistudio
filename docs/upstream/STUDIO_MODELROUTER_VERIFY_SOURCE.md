@@ -7,7 +7,7 @@
 **Status:** **Verified end-to-end** — API + Agents UI artifact viewer  
 **Products:** ODEI AI `:5203` (gateway) · ODEI Studio App `:3002/app` · Studio API `:4000`
 
-Peers: [`HOW_TO_RUN_LOCAL.md`](../ops/HOW_TO_RUN_LOCAL.md) · [`STUDIO_LOCAL_DESK_COMMANDS.md`](STUDIO_LOCAL_DESK_COMMANDS.md) · [`STUDIO_API_KEY_GATE.md`](STUDIO_API_KEY_GATE.md)
+Peers: [`HOW_TO_RUN_LOCAL.md`](INDEX.md) · [`MIRROR_INDEX.md`](STUDIO_LOCAL_DESK_COMMANDS.md) · [`mirror/docs/studio/STUDIO_API_KEY_GATE.md`](STUDIO_API_KEY_GATE.md)
 
 ---
 
