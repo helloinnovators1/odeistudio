@@ -281,3 +281,11 @@ Read-only inspection of the two linked Vercel projects found:
 
 No Vercel project settings, domains, deployment targets, environment variables, production traffic, or production resources were changed. Preview deployment creation was not attempted because the available evidence did not establish a clear quota-safe path. Reconcile the API production target and establish a quota-safe frontend/API preview verification path before a production cutover.
 
+## Public documentation semantic review — 2026-12-31 UTC
+
+A separate content review covered all 14 Markdown files in draft PR #638's `docs/public/` collection. The collection consistently identifies ODEI Studio / NEXUS, states that intended workflows are not proof of implementation, keeps provider compatibility lists explicitly aspirational, and avoids credentials, private infrastructure topology, customer data, and internal incident detail. The public README's NEXUS description was tightened to avoid implying the complete autonomous lifecycle is already delivered.
+
+The review also found publication-boundary gaps beyond source-directory filtering: public Markdown could contain local links escaping `docs/public/`, and a substituted symlinked `docs/` parent could redirect generated-output cleanup. Draft PR #638 now adds fail-closed local-link validation, missing-target checks, symlink-component checks, and repository/docs-root validation before output cleanup. The latest branch head `74f3262d255355410281f24aadd8fa1f71fcdb2b` is awaiting exact-head CI and Security Scanning; these changes are not merged or publicly released.
+
+This is a targeted semantic review of the new public collection, not completion of the broader line-by-line semantic/source-to-code review across the 136-file baseline inventory. Private/internal documentation remains unhosted and access control remains unprovisioned.
+
