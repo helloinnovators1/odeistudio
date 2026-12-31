@@ -7,11 +7,14 @@ const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set([".git","node_modu
 const publicDocs=path.join(docs,"public"),restrictedNames=/^(?:internal|private|confidential|restricted)(?:[-_.]|$)/i;
 function walk(dir){
  if(!fs.existsSync(dir))return[];
- if(!fs.statSync(dir).isDirectory())throw new Error("Public documentation input is not a directory");
+ const dirStat=fs.lstatSync(dir);
+ if(dirStat.isSymbolicLink()||!dirStat.isDirectory())throw new Error("Public documentation input must be a real directory: "+path.relative(docs,dir));
  return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
   const p=path.join(dir,e.name);
+  if(e.isSymbolicLink())throw new Error("Symbolic links are not allowed in public documentation: "+path.relative(docs,p));
   if(restrictedNames.test(e.name))throw new Error("Restricted publication path rejected: "+path.relative(docs,p));
-  return e.isDirectory()?(skip.has(e.name)?[]:walk(p)):(exts.has(path.extname(e.name).toLowerCase())?[p]:[]);
+  if(e.isDirectory())return skip.has(e.name)?[]:walk(p);
+  return e.isFile()&&exts.has(path.extname(e.name).toLowerCase())?[p]:[];
  });
 }
 function rewriteLocalLinks(source){
