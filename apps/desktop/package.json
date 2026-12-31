@@ -11,7 +11,9 @@
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder",
     "postinstall": "node scripts/patch-node-gyp.cjs",
-    "patch:node-gyp": "node scripts/patch-node-gyp.cjs"
+    "patch:node-gyp": "node scripts/patch-node-gyp.cjs",
+    "test:node-gyp": "node --test tests/patch-node-gyp.test.cjs",
+    "test:desktop": "npm run test:security && npm run test:node-gyp"
   },
   "dependencies": {
     "node-pty": "1.1.0"
@@ -89,6 +91,7 @@
   "overrides": {
     "minimatch": "^11.0.9",
     "node-gyp": "^13.1.0",
-    "tar": "8.0.5"
+    "tar": "^8.2.1",
+    "semver": "^7.8.6"
   }
 }
