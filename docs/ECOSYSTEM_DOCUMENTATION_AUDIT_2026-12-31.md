@@ -19,6 +19,8 @@ These are branch/PR checks, not merged-main or production acceptance:
 
 No PR was merged and no production deployment, production database mutation, provider credential change or traffic cutover was performed in this audit pass. Backend latency SLOs and representative staging load/pool-saturation benchmarks remain unmeasured.
 
+**Repository coordination risk:** the live GitHub open-PR query returned 100 open PRs, all drafts, spanning #535–#643. The table above tracks the principal current gates, not every open branch. The full queue needs dependency-aware reconciliation and duplicate/stale-branch triage; no draft should be counted as delivered or merged.
+
 ## Cross-document consistency corrections applied in this audit
 
 - Reconciled stale statements that PR #74 (MAC/MAD governance) and PR #137 (MAC fixture preview) were still open; both are merged.
