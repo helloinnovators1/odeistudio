@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("./generate-docs-html.mjs", import.meta.url));
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "odei-public-docs-"));
+  fs.mkdirSync(path.join(root, "docs", "public"), { recursive: true });
+  fs.mkdirSync(path.join(root, "docs", "internal"), { recursive: true });
+  fs.mkdirSync(path.join(root, "docs", "upstream", "mirror"), { recursive: true });
+  fs.mkdirSync(path.join(root, "docs", "html", "internal"), { recursive: true });
+  fs.writeFileSync(path.join(root, "docs", "public", "README.md"),
+    "# Public docs\n\nSee [model providers](MODEL_PROVIDERS.md).\n");
+  fs.writeFileSync(path.join(root, "docs", "public", "MODEL_PROVIDERS.md"),
+    "# Model providers\n\nPublic guide.\n");
+  fs.writeFileSync(path.join(root, "docs", "internal", "SECRET.md"), "# Internal secret\n");
+  fs.writeFileSync(path.join(root, "docs", "upstream", "mirror", "PRIVATE.md"), "# Private mirror\n");
+  fs.writeFileSync(path.join(root, "docs", "html", "internal", "STALE.html"), "stale generated page");
+  fs.writeFileSync(path.join(root, "README.md"), "# Repository readme not in public docs allowlist\n");
+  return root;
+}
+
+test("publishes only docs/public, removes stale output, and rewrites local Markdown links", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const summary = JSON.parse(result.stdout);
+  assert.equal(summary.generated, 2);
+
+  const output = path.join(root, "docs", "html");
+  assert.ok(fs.existsSync(path.join(output, "public", "README.html")));
+  assert.ok(fs.existsSync(path.join(output, "public", "MODEL_PROVIDERS.html")));
+  assert.ok(!fs.existsSync(path.join(output, "internal", "SECRET.html")));
+  assert.ok(!fs.existsSync(path.join(output, "upstream", "mirror", "PRIVATE.html")));
+  assert.ok(!fs.existsSync(path.join(output, "internal", "STALE.html")));
+
+  const html = fs.readFileSync(path.join(output, "public", "README.html"), "utf8");
+  assert.match(html, /dompurify@3\.5\.2/);
+  const encoded = html.match(/atob\("([^"]+)"\)/)?.[1];
+  assert.ok(encoded, "generated page should contain its encoded Markdown source");
+  assert.match(Buffer.from(encoded, "base64").toString("utf8"), /\]\(MODEL_PROVIDERS\.html\)/);
+});
+
+test("fails closed and leaves no generated pages when a restricted path is inside docs/public", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "docs", "public", "private-notes"), { recursive: true });
+  fs.writeFileSync(path.join(root, "docs", "public", "private-notes", "SECRET.md"), "# Do not publish\n");
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Restricted publication path rejected/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
+});
