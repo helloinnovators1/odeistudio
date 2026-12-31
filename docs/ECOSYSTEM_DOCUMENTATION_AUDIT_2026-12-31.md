@@ -5,6 +5,20 @@
 **Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, all 21 curated upstream source documents and all 47 historical mirror documents, plus the upstream indexes and audit register. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
 **Disposition:** complete path/content retrieval plus targeted cross-document consistency and link audit; exhaustive semantic/code reconciliation remains open. This report does not certify implementation, CI, production deployment, or external provider state.
 
+## Current engineering evidence (snapshot: 2026-12-31, approximately 01:52 UTC)
+
+These are branch/PR checks, not merged-main or production acceptance:
+
+| PR | Workstream | Exact-head evidence at snapshot |
+|---|---|---|
+| #633 | Settings dialog keyboard focus management | API CI and Security Scanning passed on `3f7a896e89a816bd347b163584b653654f47edad`; Desktop Release was still running. The follow-up focus restoration change from #637 was consolidated into #633; #637 was closed as superseded. |
+| #634 | Companion persisted-manifest validation and dependency remediation | Exact-head API CI, Security Scanning, API Container Build and Desktop Release passed; PR remains open. |
+| #641 | Hosted companion offline UX and responsive workspace | Last fully validated head `8e48ef6e7e958137e1902426a70c5595fa9595ee` passed API CI, Security Scanning and Desktop Release. Current head `c426eac0daace663147e9879543deca875ecdf01` removes conflicting legacy mobile grid overrides and adds short-height E2E coverage; API CI/Security were queued and Desktop Release was running. |
+| #642 | Documentation inventory and consistency corrections | Current head `ea9ec05971a93bbf9ffed8e9483ed51646eacfda`; exact-head API CI and Security Scanning were pending. |
+| #643 | Backend MongoDB pool and readiness latency budgets | Current head `37b86380eb390f296c79cd6412fb147ee8f338f5`; API CI and API Container Build passed, Security Scanning was running. Stacked on #634. |
+
+No PR was merged and no production deployment, production database mutation, provider credential change or traffic cutover was performed in this audit pass. Backend latency SLOs and representative staging load/pool-saturation benchmarks remain unmeasured.
+
 ## Cross-document consistency corrections applied in this audit
 
 - Reconciled stale statements that PR #74 (MAC/MAD governance) and PR #137 (MAC fixture preview) were still open; both are merged.
