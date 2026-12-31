@@ -769,3 +769,18 @@ The artifact store is the clearest remaining boundary gap: `MongoExecutionArtifa
 ### Desktop packaging attribution correction
 
 The historical warnings in `CONTINUATION_STATUS_2026-12-02.md` and `DELIVERY_REGISTER_OFFLINE.md` incorrectly attributed a complete Windows/Linux/macOS Desktop Release pass to PR #641. Corrected both: the recorded cross-platform Desktop Release run `52879741022` belongs to predecessor PR #634. PR #641's exact responsive-web head `b947b035bfd60c00a8056f10f45673497a41bb43` passed API CI, Security Scanning and web tests/E2E, but is not a Desktop Release result for that commit. This correction is reflected in `DESKTOP_DISTRIBUTION.md`, root `README.md` and `apps/desktop/README.md` as well.
+
+
+## Source-to-code follow-up — parallel engineering candidates (2026-12-31 UTC)
+
+### Project deletion / execution artifact lease boundary — PR #200
+
+The current-main lifecycle candidate PR #200 now passes the artifact-store worker identity and lease token from `execution_worker.py` into `MongoExecutionArtifactStore.put()`. Within the same MongoDB transaction as metadata insertion, the store retains a deleting-aware project fence and verifies the exact run/org/project/task/worker/token tuple, `collecting` state and non-expired lease. Test follow-ups cover active-project valid lease, deleting-project valid drain, deleting-project stale/replaced lease rejection and GridFS compensation/unknown commit acknowledgement. The test fixture now models actual lifecycle status matching. A separate exact-head desktop dependency audit failure was traced to the explicit `tar@8.0.5` override; updated to `8.2.3`.
+
+Current PR #200 head: `2c215a13662ddb65bf475c8cd1a65f19685859f1`. At last poll, API Container Build passed; API CI had passed Linux 3.10/3.12, Windows 3.12, MongoDB integration, web and desktop-security jobs, with Windows 3.10 still running. Security Scanning dependency audits and secret scan passed, CodeQL remained running. Desktop Release Linux/macOS passed, Windows remained running. No full exact-head green result is claimed yet. PR #200 remains draft, has no independent review submissions, and does not enable project deletion. MongoDB race/fault-injection, complete deletion coordinator/reconciliation and device/restart acceptance remain open.
+
+### Repository intelligence reference precision — PR #646
+
+A fresh source review found generic non-Python identifier extraction also generated code-reference edges from Markdown and JSON/config files. PR #646 narrows this fallback to supported JavaScript/TypeScript-family suffixes; Python continues using AST-loaded names; other file types remain in bounded retrieval chunks but do not create code-reference edges. Regression coverage checks TypeScript symbol detection, absence of README/package.json false edges, and retention of those documents as retrieval chunks.
+
+PR #646 head: `c2b7f7f985f5e8ae8ca316920ea9b27d190086fb`, stacked on PR #641's dependency-remediation branch. Fresh API CI and Security Scanning runs are pending/in progress; no pass is claimed. This is a precision slice, not full language-aware parsing, symbol resolution, incremental indexing, deletion propagation or representative retrieval-quality validation.
