@@ -3,7 +3,7 @@
 > **Historical repository reconciliation (2026-12-03):** This snapshot is not a current 2026-12-31 status report. Use the [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the latest inventory and open-PR references; reconcile implementation status against current main and exact-head CI before treating any historical claim as current. Draft PRs remain unmerged.
 
 
-## Current authoritative snapshot — 2026-11-29
+## Historical authoritative snapshot — 2026-11-29
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
