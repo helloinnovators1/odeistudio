@@ -16,5 +16,13 @@ def create_mongo_client(settings: Settings | None = None) -> tuple[AsyncMongoCli
     database_name = config.mongodb_database.strip()
     if not database_name:
         raise MongoConfigurationError("MONGODB_DATABASE must not be empty")
-    client = AsyncMongoClient(config.mongodb_uri.get_secret_value(), serverSelectionTimeoutMS=3000)
+    client = AsyncMongoClient(
+        config.mongodb_uri.get_secret_value(),
+        maxPoolSize=config.mongodb_max_pool_size,
+        minPoolSize=config.mongodb_min_pool_size,
+        waitQueueTimeoutMS=config.mongodb_wait_queue_timeout_ms,
+        connectTimeoutMS=config.mongodb_connect_timeout_ms,
+        serverSelectionTimeoutMS=config.mongodb_server_selection_timeout_ms,
+        socketTimeoutMS=config.mongodb_socket_timeout_ms,
+    )
     return client, database_name
