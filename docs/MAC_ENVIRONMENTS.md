@@ -251,3 +251,8 @@ Secret resolution and provider operations are bounded by `operation_timeout_seco
 ## Worker factory allowlists
 
 The separate worker process requires both selected factory references to be present in deployment-owned JSON allowlists: MAC_PROVIDER_FACTORY_ALLOWLIST_JSON and MAC_SECRET_RESOLVER_FACTORY_ALLOWLIST_JSON. Each is a JSON array of unique module:callable references (1–32 entries). ODEI_MAC_PROVIDER_FACTORY and ODEI_MAC_SECRET_RESOLVER_FACTORY select one entry from the corresponding allowlist. An empty allowlist or a non-listed factory fails worker startup before connecting to MongoDB or claiming work. Keep these allowlists in protected deployment configuration; never derive them from API requests or tenant-controlled environment data.
+
+
+## Worker identity validation follow-up — 2026-12-31
+
+Draft PR #636 validates the trusted worker identity on provider-deployment mutation paths and is stacked on PR #635's finish-time deployment identity binding. This is branch-only work until both PRs are reviewed and merged. Keep provider mutations fail-closed on missing or mismatched worker identity; do not infer worker authority from client-supplied identifiers.
