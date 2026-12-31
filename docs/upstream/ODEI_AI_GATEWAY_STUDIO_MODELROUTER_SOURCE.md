@@ -33,8 +33,8 @@ Studio **consumes** AI. Do **not** merge products. Template `/api/v1/build` rema
 ```bash
 curl -s http://localhost:5203/v1/health
 curl -s http://localhost:5203/v1/models
-curl -s -H "X-ODEI-Studio-Key: odei-studio-local-desk-erms-suite-9" http://localhost:4000/api/v1/models
-curl -s -H "X-ODEI-Studio-Key: odei-studio-local-desk-erms-suite-9" http://localhost:4000/api/v1/ai/health
+curl -s -H "X-ODEI-Studio-Key: [REDACTED_HISTORICAL_LOCAL_DEMO_KEY]" http://localhost:4000/api/v1/models
+curl -s -H "X-ODEI-Studio-Key: [REDACTED_HISTORICAL_LOCAL_DEMO_KEY]" http://localhost:4000/api/v1/ai/health
 npm run verify:studio-stack
 npm run verify:studio-ai-build
 ```
