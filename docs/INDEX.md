@@ -14,12 +14,12 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Start here
 
-- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 134-file Markdown-family inventory, stale-reference findings, publication-boundary notes and remediation priorities.
+- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 136-file Markdown-family path/content retrieval (134 main-baseline files plus two audit additions), stale-reference findings, publication-boundary notes and remediation priorities; semantic review remains in progress.
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
 - [Canonical module catalog](MODULE_CATALOG.md) — numbered 30-module inventory with status and acceptance gates.
-- [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, merged work, PRs and production blockers.
+- [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — historical 2026-11-29 audit snapshot; use the 2026-12-31 ecosystem documentation audit for the current inventory and review boundary.
 - [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-29 status.
 - [Implementation roadmap](ROADMAP.md) — phased delivery, dependencies and acceptance gates.
 - [Production and Deployment Readiness](PRODUCTION_READINESS.md) — production go/no-go gates, configuration inventory, staging/rollback and operational acceptance.
