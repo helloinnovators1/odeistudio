@@ -14,7 +14,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Start here
 
-- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 136-file Markdown-family path/content retrieval (134 main-baseline files plus two audit additions), stale-reference findings, publication-boundary notes and remediation priorities; semantic review remains in progress.
+- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 136-file Markdown-family retrieval and semantic review of all 135 source documents; source-to-code reconciliation and non-Markdown/external verification remain open.
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — historical 2026-11-29 status snapshot, module counts and release gates; use the 2026-12-31 audit and live exact-head evidence for current state.
