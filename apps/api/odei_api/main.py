@@ -282,8 +282,14 @@ async def readiness(request: Request) -> dict[str, object]:
             detail={"status": "not_ready", "checks": {"mongodb": "not_configured"}},
         )
     try:
-        await client.admin.command("ping")
-        topology = await client.admin.command("hello")
+        async def inspect_mongodb_topology() -> dict[str, object]:
+            await client.admin.command("ping")
+            return await client.admin.command("hello")
+
+        topology = await asyncio.wait_for(
+            inspect_mongodb_topology(),
+            timeout=settings.mongodb_health_check_timeout_seconds,
+        )
     except Exception as exc:
         logger.warning("MongoDB readiness check failed: %s", type(exc).__name__)
         raise HTTPException(

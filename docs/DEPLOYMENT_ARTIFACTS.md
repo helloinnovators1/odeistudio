@@ -77,6 +77,8 @@ Recommended runtime controls, where supported:
 
 Required API configuration includes `ENVIRONMENT=production`, `MONGODB_URI`, `MONGODB_DATABASE`, ODID verifier settings (`AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_ALLOWED_CLIENT_IDS`), exact `CORS_ALLOWED_ORIGINS`, and the approved model/secrets/signing configuration used by the enabled features. Confirm the exact release's settings model before deployment.
 
+MongoDB pool and network budgets are configurable through `MONGODB_MAX_POOL_SIZE` (default 100), `MONGODB_MIN_POOL_SIZE` (0), `MONGODB_WAIT_QUEUE_TIMEOUT_MS` (5000), `MONGODB_CONNECT_TIMEOUT_MS` (5000), `MONGODB_SERVER_SELECTION_TIMEOUT_MS` (3000), `MONGODB_SOCKET_TIMEOUT_MS` (20000), and `MONGODB_HEALTH_CHECK_TIMEOUT_SECONDS` (4). The minimum pool size must not exceed the maximum. These are bounded starting defaults, not workload capacity claims; tune them only from representative staging concurrency, pool-saturation and latency measurements. Readiness caps its combined MongoDB ping/topology probe at the configured health-check budget and returns 503 on timeout.
+
 ## Workers are separate workloads
 
 Do not deploy the NEXUS execution worker in the API container. It needs a dedicated, hardened Linux worker host with an approved OCI runtime and a stronger hostile-code boundary (gVisor, Kata, microVM or equivalent). Never mount a general-purpose host Docker socket into an internet-facing API or worker. Do not start the MAC deployment worker until real provider and secret-resolver adapters have been implemented, allowlisted and independently reviewed.
