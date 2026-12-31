@@ -493,3 +493,26 @@ An exact-head comparison of PR #643's push and pull-request Security Scanning ru
 - Remediation commits on PR #643 branch: desktop lockfile `650ba510f3571e5ce2642cb86b67874a8db0b989`; deterministic desktop audit workflow `8a07ff006d6adff2eb21283ba5c59e56d07ecec0`. The two web package files and desktop manifest were synchronized in preceding commits on the same branch.
 
 **Verification status:** remediation has been committed, but fresh push and pull-request API CI, Security Scanning and container checks for the final PR #643 head are required before calling the discrepancy closed. Do not infer a pass from the earlier merge-ref run. No audit severity threshold was weakened and no production system was changed.
+
+## Semantic reconciliation batch 6 — upstream ecosystem hosting and non-Studio product references (10 of 47)
+
+**Scope reviewed:** `EDGE_IP_AND_API_KEYS.md`, `GITHUB_HOSTING.md`, `INDEPENDENT_DOMAIN_HOSTING.md`, `MASTER_WEBSITE.md`, `NPM_RUN_DEV_ROOT.md`, `ODEI_36M_NATIVE_FULL_IMPLEMENTATION.md`, `ODEI_36M_TPS_SYSTEMS_SPINE.md`, `ODEI_CHAIN_ENABLEMENT.md`, `ODEI_CORE_HOLISTIC.md`, and `ODEI_CREDENTIALING_SYSTEM_OCS.md` in the historical mirror.
+
+### Classification and findings
+
+1. All ten files identify the same imported ODEI Multi-Ecosystem source commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`. Their local paths, commands, endpoints, ports, products and deployment statuses belong to that separate historical repository. They are not instructions to run against this Studio repository.
+2. The edge-IP/API-key and GitHub-hosting guides describe a different hosting automation kit using registrar API credentials, GitHub Actions secrets and an independently operated VPS. They explicitly require real secrets, a real edge IP and user-controlled provider accounts before live DNS/deployment. No registrar credential, edge IP, VPS, DNS activation or hosting workflow is proven provisioned for ODEI Studio by these documents.
+3. The independent-domain-hosting guide itself distinguishes a ready local routing/DNS kit from production readiness: it records historical kit readiness and low go-live readiness, says local ports are not production, and notes missing trusted Identity/RBAC and separate production data/secrets. Its prominent ENABLED heading must not be copied as a Studio production status.
+4. The master-website and root npm-dev guides describe a multi-product workspace, local ports and root scripts. Their port numbers and commands do not establish Studio's Vite deployment, API availability or current local development scripts.
+5. The 3.6M TPS and native implementation documents label their numbers as lab measurements/design targets. They explicitly state that geographic multi-region operation, thousands of healthy BFT processes, native runtime build prerequisites and independent mainnet audit are not achieved. These claims are unrelated to Studio/NEXUS performance and must not be used as benchmarks or product capability statements.
+6. ODEI Chain enablement describes a local OPMS PoA/BFT simulation and explicitly denies public/decentralized/production-mainnet status. It is outside Studio's AI-DOS runtime and not an ODEI Studio module.
+7. ODEI Core is described as a shared-platform blueprint with no Core code repository at the historical snapshot. Its planned shared identity/payment/blockchain/communication services are not established Studio dependencies.
+8. OCS describes a separate credentialing product with local-simulation fixtures, file-backed demo state and gated production identity/signing/accreditation. It must not be mistaken for Studio identity or NEXUS credential issuance, and its demo APIs do not establish Studio capabilities.
+9. The source contains stale cross-links to files outside the imported mirror and product-specific local paths. These are archival source-integrity limitations; do not create empty Studio files or silently import financial, chain, credentialing or hosting product code to satisfy those links.
+10. The documents' historical status statements (for example, enabled kits, live remotes, local chain status and product URL checks) are snapshots from July/August 2026. They are not current service health, deployment evidence, provider account verification or production authorization.
+
+### Source-to-code disposition
+
+All ten documents are **historical/reference-only** for ODEI Studio. Hosting concepts may inform a future provider-neutral MAC adapter design only after current contracts, secret boundaries, provider capabilities and release gates are independently verified. Financial, blockchain, 3.6M TPS, Core and credentialing product claims remain outside this Studio audit's implementation scope. No production status or capability is promoted from these documents.
+
+**Batch 6 completion:** 10 additional historical mirror documents semantically reviewed. Cumulative staged semantic review is now at least 50 documents (40 prior canonical/upstream documents plus this batch); 37 historical mirror documents remain after the prior batch count, and the broader canonical-doc reconciliation remains open. The full retrieval inventory and the semantic review counts are intentionally tracked separately.
