@@ -1,5 +1,7 @@
 # NEXUS Patch Proposal Contract
 
+**Current capability boundary:** this document preserves the original proposal and one-file apply implementation notes below. The companion backend subsequently gained bounded signed multi-file batch application with a durable before-image journal and restart-recovery foundation in PRs #111/#116. See [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) for the current companion service contract. The proposal endpoint itself remains review-only (`application_enabled: false`); this is not general model-controlled write access.
+
 ## Purpose and current boundary
 
 The pure patch proposal validator validates bounded, multi-file text changes and produces immutable review data with unified diffs and SHA-256 content identities. It does not open workspace paths or apply edits. A separate authenticated API layer persists proposal records and records project-owner review decisions; it still does not apply edits or execute commands.
