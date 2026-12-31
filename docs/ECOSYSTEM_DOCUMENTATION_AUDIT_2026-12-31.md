@@ -2,7 +2,7 @@
 
 **Repository:** `helloinnovators1/odeistudio`  
 **Audited baseline:** `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
-**Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, 26 upstream source documents and 47 historical mirror documents. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
+**Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, all 21 curated upstream source documents and all 47 historical mirror documents, plus the upstream indexes and audit register. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
 **Disposition:** complete path/content retrieval plus targeted cross-document consistency and link audit; exhaustive semantic/code reconciliation remains open. This report does not certify implementation, CI, production deployment, or external provider state.
 
 ## Cross-document consistency corrections applied in this audit
