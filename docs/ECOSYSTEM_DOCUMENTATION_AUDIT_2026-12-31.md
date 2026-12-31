@@ -212,6 +212,10 @@ This is a repository-documentation audit against the audited `main` tree and the
 **Production/release decision:** **NO-GO until the documented gates are evidenced and independently accepted.**
 
 
+## Internal-link validation
+
+A local inline-Markdown-link check was run across the 134 audited mainline files plus the new audit report. The canonical product/engineering documentation, runbooks and updated current-status documents had **zero unresolved local targets**. The historical upstream source/mirror contains **152 unresolved local link occurrences across 41 files**, mostly references to source documents not included in this repository snapshot and machine-local canvas paths. These are explicitly inventoried in [ARCHIVE_REFERENCE_GAPS_2026-12-31.md](upstream/ARCHIVE_REFERENCE_GAPS_2026-12-31.md); no empty placeholder files were created. The three Studio source notes changed in this branch had their local cross-references repaired and now pass the link check.
+
 ## Credential-history caveat
 
 The reusable local-development token strings identified in the historical ModelRouter source note have been replaced with non-secret generation placeholders in the current branch. This edits the current file content; it does **not** remove earlier values from Git history or other branches. The strings looked like fixed local examples and there is no evidence from this documentation scan that they are active credentials. If either value was ever used outside a disposable local environment, revoke/rotate it and review repository secret-scanning alerts. GitHub documents that secret scanning checks repository Git history across branches and recommends immediate rotation when a real credential is exposed: [GitHub Secret Scanning](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning).
