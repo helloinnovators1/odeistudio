@@ -77,7 +77,7 @@ The download centre is a public release browser inside Studio; it is not an auth
 
 ## Latest packaging evidence — 2026-12-31
 
-Current exact head `546ad244f353ee325d59c9a44a397fdca37a796b` passes API CI (8/8) and Security Scanning (5/5); the short-height E2E matrix passes, Windows/Linux packaging passes, and macOS packaging remains queued. The earlier complete Desktop Release run `52879741022` also passed macOS x64/arm64 packaging; the current run has not yet completed macOS. Code signing/notarization remains disabled or unconfigured for PR builds; artifacts are temporary review outputs, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
+Last validated head `546ad244f353ee325d59c9a44a397fdca37a796b` passed API CI (8/8), Security Scanning (5/5), short-height E2E and Windows/Linux packaging; macOS packaging remained queued. Current head `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` is now stacked on PR #634 and adds top-edge bounds assertions to the short-height matrix. Exact-head API CI and Security Scanning are queued/in progress after the base change; do not reuse the previous main-based checks as current-base acceptance. The earlier complete Desktop Release run `52879741022` passed macOS x64/arm64 packaging; the current-base package matrix must rerun. Code signing/notarization remains disabled or unconfigured for PR builds; artifacts are temporary review outputs, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
 
 ## Known limitations
 
