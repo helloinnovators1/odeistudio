@@ -658,3 +658,9 @@ All ten documents are classified **historical/reference-only**. No legacy Expres
 - Preserved provider capability limitations and the full-product production NO-GO gate.
 
 **Batch 3 completion:** 10 additional canonical Studio documents reviewed. Cumulative canonical root-document review is now 30 of 84 `docs/*.md` files. The broader 136-file Markdown-family inventory includes other documentation roots and non-root locations; these remain to be reconciled.
+
+### Reassessment of execution-artifact deletion fence — 2026-12-31
+
+The earlier batch called `MongoExecutionArtifactStore.put()` a confirmed post-tombstone new-write bypass and suggested active-only fencing. Further call-path review narrowed that conclusion: the trusted worker calls `put()` after `runs.mark_collecting()` and before `runs.finish()`, and project deletion must allow pre-existing leased runs to drain. An active-only fence could block legitimate artifact persistence for an already-running task.
+
+The confirmed gap is that the artifact store does not independently bind the write to the run's organization/project/task, `collecting` state and live worker lease in the metadata transaction; its current method signature receives no worker ID/lease token. The correct fix must preserve legitimate drain while rejecting stale, expired, cross-tenant and duplicate callers. Issue #170 comments `8245107380` and `8245179071` record the finding and this correction. Do not treat active-only fencing as the complete fix. Project deletion remains disabled pending lease-bound artifact persistence and full writer-inventory acceptance.
