@@ -359,3 +359,8 @@ The three workflow runs created by the latest audit-report commit have now mater
 - PR Security Scanning `52894385256`: **5/5 jobs passed** — CodeQL, web/desktop/Python dependency audits and secret scanning.
 
 This verifies these exact workflow runs only. It does not imply the PR is merged, complete semantic review of all 136 documents, device-level responsive acceptance, staging load acceptance, or production readiness. PR #642 remains a draft pending the repository's review and merge requirements.
+
+
+## Responsive short-viewport follow-up — 2026-12-31 UTC
+
+PR #641 head `e3e61756440c0816c4c54a5df55fcfb4eb1c78d8` adds a short-desktop-viewport correction: the IDE shell's earlier `min-height:560px` is overridden with `min-height:100vh` for desktop viewports shorter than 560px, and the Playwright matrix now includes 1024×480 and 1440×480. Exact-head API CI run [52901945928](https://github.com/helloinnovators1/odeistudio/actions/runs/52901945928) completed **8/8 passed**, including the web job and all Python/MongoDB/desktop checks. Exact-head Security Scanning run [52901945919](https://github.com/helloinnovators1/odeistudio/actions/runs/52901945919) completed **5/5 passed**, including CodeQL, secret scanning and all three dependency audits. These are CI/E2E job results; the API-project Vercel preview is not a frontend hosted-preview validation. Full device/browser accessibility and hosted frontend preview acceptance remain open because the frontend preview is still blocked by the Vercel Hobby deployment quota.
