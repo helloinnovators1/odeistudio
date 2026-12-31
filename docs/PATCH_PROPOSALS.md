@@ -31,24 +31,15 @@ The response explicitly reports `mode: preview_only` and `writes_performed: fals
 
 The React workspace now exposes a `Preview patch` action for the active file. The user edits proposed replacement text in a separate dialog; the browser computes the base SHA-256 with Web Crypto, calls the local endpoint, validates the preview response contract, and displays the unified diff. This UI does not enable saving or applying changes.
 
-## Current delivery and remaining stages
+## Current proposal, approval and apply boundary
 
-Completed in the authenticated API and NEXUS panel:
-
-1. Tenant/project/author-scoped MongoDB persistence with immutable file hashes and bounded review content.
-2. Saved proposal listing and detail retrieval, unified-diff review, project-owner-only approve/reject decisions, and optimistic version checks.
-3. Audit events for proposal creation, listing, reading and decisions without placing prompt/source content or diffs in audit metadata.
-4. Chat-triggered proposal generation for explicitly attached files only. The model can prepare a replacement, but the tool is review-only and never writes local files.
-
-Still required before any local application:
-
-1. Re-read every target through the secure workspace handle and independently verify all base hashes immediately before application.
-2. Issue a short-lived, single-use approval capability that the local companion independently verifies; a MongoDB approval record alone must never authorize local writes.
-3. Implement atomic, handle-relative Windows writes and POSIX descriptor-relative writes, same-directory staging, no-follow/reparse protections, rollback, recovery and race tests. Do not use path-based writes or bypass the existing read-only scanner.
-4. Record application, rollback and failure events in the audit trail.
-5. Add isolated terminal/test execution only after a separately designed sandboxed execution service is available.
-
-The current delivery supports proposal generation, persistence, review and owner decisions only. `application_enabled` remains false; execution, safe application, rollback and test orchestration are not enabled.
+- Proposal generation/persistence/review remains tenant-, project- and owner-scoped, with immutable base/result hashes and optimistic version checks.
+- Owner approval is necessary but not sufficient for local mutation. The API issues a short-lived Ed25519 capability only after rechecking owner authorization, approved proposal version, workspace binding and one-use companion challenge.
+- The companion independently verifies issuer/audience/key pin, identity and tenant/project/workspace/proposal/version/digest bindings, consumes the challenge once, re-reads live files through retained safe handles and checks every base hash before applying.
+- The companion backend supports 1–20 file operations with a durable SQLite write-ahead journal, before-images, reverse-order hash-guarded compensation, startup recovery and conflict receipts. It is recoverable multi-file application, not a single filesystem-wide atomic primitive.
+- The NEXUS chat UI currently exposes only a one-file Apply flow. Do not describe the entire multi-file backend contract as exposed in the UI.
+- `application_enabled: false` means the cloud proposal API itself does not write to a local filesystem; the separately signed companion apply path is distinct. This does not grant arbitrary model writes, shell execution, package installation or deployment.
+- Remaining gates: mandatory journal/lease enforcement across every write path, full fault injection, target Windows 10 build 18362/filesystem acceptance, production ODID staging, managed signing-key configuration, audit coverage and operational recovery. Isolated command/test execution remains a separate approved-worker capability.
 
 
 ## Chat-generated proposals and owner decisions
@@ -60,12 +51,12 @@ The browser panel lists proposals, displays unified diffs, and exposes approve/r
 Approval remains a review decision, not permission for the browser or API to write local files. Do not add an apply button until the local companion can independently verify a short-lived, single-use approval capability, re-read every target using retained safe handles, compare fresh base hashes, stage atomic writes, and roll back on failure.
 
 
-## Signed local apply — in review
+## Historical signed one-file apply snapshot (superseded by current multi-file backend)
 
 PR #22 adds an owner-only API route that issues a short-lived Ed25519 capability only for a proposal already approved at the expected version. The capability binds organization, project, workspace ID, proposal ID/version, a canonical SHA-256 digest of exact file operations and replacement bytes, and a fresh companion-issued challenge. Signing fails closed unless the server-side issuer, key ID and private key are configured together.
 
 PR #24 adds the loopback companion's challenge endpoint and apply endpoint. The companion binds a 60-second challenge to the current pairing session and selected workspace, consumes it once, independently verifies the Ed25519 signature against pinned public keys, validates the exact patch digest and resource claims, and rejects replay. The Studio requests the challenge, obtains an owner-authorized capability and sends the exact approved one-file operation to the selected companion workspace. It reloads the file from disk after success.
 
-The first application path is deliberately single-file. It uses same-directory staging and atomic replacement/create on POSIX, and relative NT file opens plus handle-based rename/delete on Windows. Base hashes are rechecked immediately before the operation. Multi-file application is disabled; the UI directs users to split proposals into one-file changes.
+This paragraph describes the original PR #24 one-file path only. It is superseded by the current multi-file backend described above and in `PATCH_APPROVAL_CAPABILITIES.md`. The NEXUS UI remains narrower than the backend service.
 
 **Still outstanding:** durable rollback and recovery journals, crash-recovery, multi-file transactional application, and real user-machine validation on Windows 10 build 18362. Do not treat this in-review code as deployed or production-ready.
