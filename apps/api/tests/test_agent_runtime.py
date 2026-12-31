@@ -476,3 +476,230 @@ def test_agent_propagates_governed_audit_failure_without_model_retry(tmp_path):
     assert len(client.responses.calls) == 1
     assert handler_calls == []
 
+
+def test_agent_forwards_trusted_call_bound_approval_to_governed_dispatch():
+    import time
+
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+
+    arguments = {"profile": "python"}
+    handler_calls = []
+    consumed_approvals = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda approval: consumed_approvals.append(approval) or True,
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"profile": {"type": "string"}},
+            "required": ["profile"],
+            "additionalProperties": False,
+        },
+        handler=lambda value: handler_calls.append(value) or {"ok": True},
+        description="Run an approved diagnostic profile.",
+    ))
+    approval = ToolApproval(
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="user-1",
+        tool_name="run_diagnostics",
+        arguments_sha256=governed._digest(arguments),
+        expires_at=time.time() + 60,
+        approval_id="trusted-approval-1",
+    )
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="approved_execution_1",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "The approved diagnostics completed."),
+    ])
+
+    result = run_nexus_agent(
+        client,
+        model="test-model",
+        task="Run the approved Python diagnostics",
+        workspace_tools=None,
+        cloud_model_consent=True,
+        governed_registry=governed,
+        tool_approvals={"approved_execution_1": approval},
+    )
+
+    assert result.answer == "The approved diagnostics completed."
+    assert result.tool_names == ("run_diagnostics",)
+    assert handler_calls == [arguments]
+    assert consumed_approvals == [approval]
+    assert [event["event"] for event in audit_events] == [
+        "nexus.tool.started", "nexus.tool.completed",
+    ]
+
+
+def test_agent_does_not_apply_approval_bound_to_a_different_provider_call_id():
+    import time
+
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+
+    arguments = {"profile": "python"}
+    handler_calls = []
+    consumed_approvals = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda approval: consumed_approvals.append(approval) or True,
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"profile": {"type": "string"}},
+            "required": ["profile"],
+            "additionalProperties": False,
+        },
+        handler=lambda value: handler_calls.append(value) or {"ok": True},
+        description="Run an approved diagnostic profile.",
+    ))
+    approval = ToolApproval(
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="user-1",
+        tool_name="run_diagnostics",
+        arguments_sha256=governed._digest(arguments),
+        expires_at=time.time() + 60,
+        approval_id="trusted-approval-wrong-call",
+    )
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="actual_provider_call",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "Owner approval is required."),
+    ])
+
+    result = run_nexus_agent(
+        client,
+        model="test-model",
+        task="Run diagnostics",
+        workspace_tools=None,
+        cloud_model_consent=True,
+        governed_registry=governed,
+        tool_approvals={"different_provider_call": approval},
+    )
+
+    assert result.answer == "Owner approval is required."
+    assert handler_calls == []
+    assert consumed_approvals == []
+    assert audit_events == []
+
+def test_agent_cannot_reuse_one_approval_across_distinct_provider_call_ids():
+    import time
+
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+
+    arguments = {"profile": "python"}
+    handler_calls = []
+    consumed_approvals = []
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda approval: consumed_approvals.append(approval) or True,
+        audit_sink=audit_events.append,
+    )
+    governed.register(ToolDefinition(
+        name="run_diagnostics",
+        capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"profile": {"type": "string"}},
+            "required": ["profile"],
+            "additionalProperties": False,
+        },
+        handler=lambda value: handler_calls.append(value) or {"ok": True},
+        description="Run an approved diagnostic profile.",
+    ))
+    approval = ToolApproval(
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="user-1",
+        tool_name="run_diagnostics",
+        arguments_sha256=governed._digest(arguments),
+        expires_at=time.time() + 60,
+        approval_id="single-use-approval",
+    )
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="approved_execution_first",
+            ),
+            SimpleNamespace(
+                type="function_call",
+                name="run_diagnostics",
+                arguments='{"profile":"python"}',
+                call_id="approved_execution_second",
+            ),
+        ]),
+        _response([SimpleNamespace(type="message")], "Only the first approved action ran."),
+    ])
+
+    result = run_nexus_agent(
+        client,
+        model="test-model",
+        task="Run the approved Python diagnostics once",
+        workspace_tools=None,
+        cloud_model_consent=True,
+        governed_registry=governed,
+        tool_approvals={
+            "approved_execution_first": approval,
+            "approved_execution_second": approval,
+        },
+    )
+
+    assert result.answer == "Only the first approved action ran."
+    assert result.tool_calls == 2
+    assert handler_calls == [arguments]
+    assert consumed_approvals == [approval]
+    assert [event["event"] for event in audit_events] == [
+        "nexus.tool.started", "nexus.tool.completed",
+    ]
+    outputs = [
+        item for item in client.responses.calls[1]["input"]
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    ]
+    assert len(outputs) == 2
+    assert "already been consumed" in outputs[1]["output"]
+
