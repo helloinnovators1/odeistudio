@@ -798,3 +798,23 @@ PR #646 head: `c2b7f7f985f5e8ae8ca316920ea9b27d190086fb`, stacked on PR #641's d
 - **PR #200** exact head `2c215a13662ddb65bf475c8cd1a65f19685859f1`: API CI `52910280355` 8/8 passed; API Container Build `52910280365` passed; Security Scanning PR `52910280450` 5/5 passed; Security Scanning push `52910274430` 5/5 passed; Desktop Release `52910280375` passed Windows/Linux/macOS packaging (PR publication skipped). This validates the lease-bound artifact-store slice and the newly added active/deleting/stale-lease regressions on a draft lifecycle candidate. It does not enable project deletion or satisfy full lifecycle acceptance.
 - **PR #646** exact head `c2b7f7f985f5e8ae8ca316920ea9b27d190086fb`: API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed on the PR #641 dependency-remediation base. This validates only the narrow source-language reference precision correction.
 - **PR #642** audit-branch latest report head before this update `8fd453a471bf0df8f857dd766069082a4c9e3867` has its API CI push/PR and Security Scanning runs queued; exact-head checks remain pending after this documentation update.
+
+
+### Audit verification and operational-contract refresh — 2026-12-31 UTC
+
+The latest audit branch head before this note, `9aa171f920b24fd934696576368ee9cdf93918a7`, completed:
+- API CI PR run `52910817657`: **9/9 jobs passed**, including MongoDB integration, documentation-link validation, Linux/Windows Python 3.10/3.12, web, desktop security and production-smoke script validation.
+- Security Scanning PR run `52910817713`: **5/5 jobs passed**, covering Python/web/desktop dependency audits, CodeQL Python/TypeScript and secret scanning.
+- The only failing combined commit status is the external `Vercel – odeistudio-api` deployment check, reporting the known Hobby build-rate limit. It is not an API CI or security failure; no new deployment was triggered. The new commit created by this note requires fresh exact-head checks.
+
+The recursive audit-branch Git tree contains **366 tracked files**, of which **136 are Markdown-family files** (135 source documents plus this report). The Markdown semantic review remains complete for all 135 source documents, as detailed above.
+
+A targeted additional review covered documentation-bearing operational contracts and non-Markdown configuration: all five GitHub Actions workflows; Dependabot policy; Gitleaks allowlist; API/web environment examples and auth-test environment; API and desktop package manifests; API `pyproject.toml`; API Dockerfiles and `.dockerignore`; Vercel rewrites/cache headers; Vite base-path selection; TypeScript and Playwright configurations; documentation-link validation script; and production smoke script.
+
+Important boundaries confirmed by that review:
+- The API CI workflow includes docs-link checks, a real MongoDB replica-set integration job and cross-platform Python test matrix; its green result is exact-head CI evidence, not staging acceptance.
+- The production smoke script intentionally targets the historical Zuri OS host by default and checks the `/odeistudio` subpath. That route is a separate integration target; it must not be confused with the standalone `odeistudio.vercel.app` frontend or treated as proof of the latter's availability.
+- The web environment example keeps API/ODID public configuration blank until the trusted issuer and API origin are provisioned; server secrets remain outside browser variables.
+- Desktop release CI packages unsigned review artifacts for PRs; PR packaging is not installer signing/notarization or user-device acceptance.
+
+This is not a line-by-line review of all 230 non-Markdown files or all application source/tests. Remaining source-to-code reconciliation, complete non-Markdown artifact review, authenticated staging, accessibility/device acceptance, production ODID/provider provisioning and deployment are still open. Preserve the project-deletion disablement and NEXUS write-capability gate.
