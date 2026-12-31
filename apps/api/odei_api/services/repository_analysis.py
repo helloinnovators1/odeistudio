@@ -208,12 +208,16 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         suffix = PurePosixPath(path).suffix.casefold()
         if suffix == ".py":
             candidates = analysis["loaded"]
-        else:
+        elif suffix in {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}:
             candidates = (
                 (match.group(0), line_number)
                 for line_number, line in enumerate(lines, start=1)
                 for match in _IDENTIFIER.finditer(line)
             )
+        else:
+            # Unknown/document formats still contribute retrieval chunks, but
+            # must not be treated as source code for symbol-reference edges.
+            candidates = ()
         seen: set[tuple[str, int]] = set()
         for name, line_number in candidates:
             key = (name, line_number)
