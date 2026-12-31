@@ -1,0 +1,214 @@
+# Holistic ecosystem documentation audit — 2026-12-31
+
+**Repository:** `helloinnovators1/odeistudio`  
+**Audited baseline:** `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
+**Scope:** all tracked Markdown-family documentation files in the repository tree (134/134 fetched and inspected), including root/application guides, canonical `docs/` references, runbooks, curated upstream source material, and the historical upstream mirror.  
+**Disposition:** documentation audit completed; corrective documentation batch in progress. This report does not certify implementation, CI, production deployment, or external provider state.
+
+## Executive findings
+
+The documentation set is broad and preserves useful architectural and historical context, but it is not yet a single coherent current-state source of truth. The most consequential issues found:
+
+1. **Stale product/deployment identity references.** Root and desktop documentation still describes the legacy `zurios.vercel.app/odeistudio` route as the default development host, even though the ODEI Studio standalone host is `https://odeistudio.vercel.app/` and the product identity is ODEI Studio / NEXUS. Zuri OS must remain a hosting/integration context, not the product identity.
+2. **Stale PR and branch references.** Several current-looking guides still cite PR #159, although the current work is represented by later draft PRs, notably #641 (hosted companion behavior), #638 (public documentation publication, stacked on #641), and #585 (NEXUS approval transport, stacked on #584). These PRs remain unmerged and their branch-only features must not be described as mainline.
+3. **Outdated status snapshots and duplicated authority.** `README.md`, `IMPLEMENTATION_STATUS.md`, `ROADMAP.md`, `MODULE_CATALOG.md`, `ONGOING_AUDIT_2026-11-28.md`, `PRODUCTION_READINESS.md`, and `PR_RECONCILIATION_2026-12-03.md` contain November/early-December snapshots. The large implementation-status file contains many historical sections and repeated headings. Those records are valuable audit history but must be explicitly treated as historical when newer exact-head evidence exists.
+4. **Capability matrices need reconciliation.** Some docs state that the Electron desktop packaging/Code-OSS path is wholly unimplemented, while current branch work demonstrates an Electron desktop host and CI packaging. The correct distinction is: Electron host/package work exists in the repository and draft PRs; a signed, notarized, user-device-accepted, publicly released product is not established.
+5. **Public/private documentation boundaries are not yet fully established on main.** The audited main tree has no `docs/public/`, `docs/private/`, or `docs/internal/` collection. A separate draft PR #638 introduces public-only generation and boundary tests, but it is not merged. No private/internal document hosting is evidenced. Do not publish private material or claim private storage is provisioned.
+6. **Historical upstream material is mixed-purpose.** The 47 mirrored documents and 25 curated upstream source documents are valuable reference snapshots, not current ODEI Studio implementation evidence. Some cover other ODEI products, markets, token domains, and older local stacks. Preserve the product split and label these as historical/reference material.
+7. **Credential hygiene in examples needs continued attention.** The historical ModelRouter verification source includes literal local-development token strings. They are not evidence of active credentials, but must not be reusable examples. The mirrored API-key gate has already redacted its corresponding values; the source snapshot needs the same treatment.
+8. **Production readiness remains NO-GO.** Documentation itself correctly records outstanding ODID issuer/configuration, production MongoDB, managed secrets, hardened workers, complete audit coverage, MAC/MAD operations, accessibility/device acceptance, monitoring, backup/restore and rollback gates. CI or static-host shell availability does not close those gates.
+
+## Corrective changes in this audit branch
+
+- Correct the root and desktop README product/development-host guidance.
+- Replace the historical local ModelRouter key examples with explicit non-secret placeholders.
+- Add this report to the canonical documentation index.
+- Keep the original dated status snapshots intact; add a current audit pointer instead of rewriting historical evidence.
+- Keep all publication and release claims gated on merged code, exact-head CI, external acceptance and maintainer release review.
+
+## Canonical decisions and maintenance rules
+
+- Product identity: **ODEI Studio / NEXUS**, an African-built AI-native development operating system (AI-DOS). It is not Zuri OS and not a trading platform.
+- ODEI Studio must remain independently compatible with Vercel, Namecheap, Bluehost and other supported providers through explicit adapters/capability declarations. A provider compatibility requirement is not evidence that a provider is provisioned or production-ready.
+- Treat `main` as the merged implementation baseline. Draft PRs, branch-only changes, CI artifacts, previews and historical deployment notes must be labeled separately.
+- Do not call a feature complete from a specification, UI shell, mock, route declaration, unit test or CI artifact alone. Distinguish implemented, CI-verified, device-verified, staging-verified and production-accepted.
+- Do not enable write-capable NEXUS tools until durable approval consumption, issuer/subject/org/project binding, restart-safe continuation, crash/concurrency tests and audit evidence pass.
+- Do not enable project deletion until every writer is fenced, workers are drained, cleanup is resumable and crash/restart recovery is proven.
+- Do not publish desktop installers until all platform packages, checksums, signing/notarization and target-device journeys are accepted.
+- Public documentation generation must allowlist only reviewed public source paths. Internal/private collections require separately controlled storage and access policy; they must never be inferred from a folder name or included by default.
+- Keep historical upstream source material intact except for credential redaction and explicit archival labeling. Never port another product's localStorage roles, secrets handling or permissive local bridge into the ODEI Studio trust model.
+
+## High-priority documentation remediation queue
+
+| Priority | Area | Required work |
+|---|---|---|
+| P0 | Current-state source of truth | Refresh README, INDEX, module catalog, implementation status and roadmap from exact main/PR evidence; preserve dated snapshots as history. |
+| P0 | Identity and deployment | Remove stale Zuri-host-as-product/default-host wording; document the standalone ODEI URL and clearly distinguish hosted shell from API/ODID/NEXUS acceptance. |
+| P0 | Publication boundary | Keep PR #638 unmerged until its generator, allowlist, symlink/path traversal and output-library tests pass on its exact head; establish private storage separately. |
+| P0 | NEXUS governance | Reconcile approval/execution claims against PR #585 and its dependency chain; preserve the no-write-tools gate until restart-safe, one-use dispatch is proven. |
+| P1 | Desktop distribution | Reconcile package workflow docs with PR #641 exact-head Windows/Linux/macOS artifacts, unsigned state, checksum verification, and absence of a published release. |
+| P1 | MAC/MAD | Inventory every module against implementation and API evidence; distinguish control-plane foundations from actual provider adapters, worker deployment, operator UI, alert delivery and operational use. |
+| P1 | Identity, audit and privacy | Update ODID, audit, contribution/privacy and tenant authorization docs only from verified route/configuration tests; retain all unresolved consent and production identity gates. |
+| P1 | Repository intelligence / MCP | Align indexing, semantic retrieval, egress proxy, tool schema, redirect, quota, provenance and worker documentation with current exact-head branches and test results. |
+| P2 | Upstream archive | Add visible historical/reference labels and maintain source commit provenance; do not mix other product roadmaps into the Studio module catalog. |
+| P2 | Operations | Keep Vercel, Namecheap, Bluehost, MongoDB, secrets, DNS/TLS, backups, incident response and rollback as provider-specific acceptance gates with evidence fields. |
+
+## Coverage inventory (all 134 Markdown-family files)
+
+### Root and application guides (5)
+
+- `README.md`
+- `apps/desktop/README.md`
+- `apps/web/README.md`
+- `apps/desktop/README.md`
+- `apps/web/README.md`
+
+### Canonical product and engineering documentation (57)
+
+- `docs/AI_CONTRIBUTION_AND_PRIVACY.md`
+- `docs/API_AND_EVENTS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/CONTINUATION_STATUS_2026-12-02.md`
+- `docs/DATA_MODEL.md`
+- `docs/DELIVERY_REGISTER_OFFLINE.md`
+- `docs/DEPLOYMENT.md`
+- `docs/DEPLOYMENT_ARTIFACTS.md`
+- `docs/DESKTOP_DISTRIBUTION.md`
+- `docs/DESKTOP_INGESTION.md`
+- `docs/ECOSYSTEM.md`
+- `docs/ECOSYSTEM_INTEGRATION_RELEASE_GATES.md`
+- `docs/ENGINEERING_STANDARDS.md`
+- `docs/EXECUTION_API.md`
+- `docs/EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md`
+- `docs/EXECUTION_ENGINE.md`
+- `docs/EXECUTION_RUNS.md`
+- `docs/EXECUTION_WORKER.md`
+- `docs/HOSTING_INTEGRATIONS.md`
+- `docs/IDENTITY_INTEGRATION.md`
+- `docs/IDE_WORKSPACE.md`
+- `docs/IMPLEMENTATION_STATUS.md`
+- `docs/INDEX.md`
+- `docs/LOCAL_PATCH_APPLICATION.md`
+- `docs/MAC_DEMO_DATA.md`
+- `docs/MAC_ENVIRONMENTS.md`
+- `docs/MAC_REQUIREMENTS.md`
+- `docs/MAD.md`
+- `docs/MODULE_CATALOG.md`
+- `docs/NEXUS-AGENT-WORKSPACE-PROGRAMME.md`
+- `docs/NEXUS.md`
+- `docs/NEXUS_AGENT_WORKSPACE_IMPLEMENTATION.md`
+- `docs/NEXUS_CHAT_API.md`
+- `docs/NEXUS_CHAT_OPERATIONALIZATION.md`
+- `docs/NEXUS_EXECUTION_PANEL.md`
+- `docs/NEXUS_LOCAL_CHAT_DEMO.md`
+- `docs/NEXUS_PROJECT_DISCOVERY.md`
+- `docs/NEXUS_TASKS.md`
+- `docs/NEXUS_TRUSTED_REPOSITORIES.md`
+- `docs/ODID_BROWSER_AUTH.md`
+- `docs/ONGOING_AUDIT_2026-11-28.md`
+- `docs/PATCH_APPROVAL_CAPABILITIES.md`
+- `docs/PATCH_PROPOSALS.md`
+- `docs/PRODUCTION_READINESS.md`
+- `docs/PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md`
+- `docs/PROVIDER_CAPABILITY_RESEARCH.md`
+- `docs/PROVIDER_DEPLOYMENT_MATRIX.md`
+- `docs/PR_RECONCILIATION_2026-12-03.md`
+- `docs/REPOSITORY_INTELLIGENCE.md`
+- `docs/RESEARCH_DECISIONS.md`
+- `docs/RETRIEVAL_BENCHMARK.md`
+- `docs/ROADMAP.md`
+- `docs/SECURITY.md`
+- `docs/TESTING.md`
+- `docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md`
+- `docs/VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md`
+- `docs/WORKSPACE_SNAPSHOTS.md`
+
+### Operational runbooks (2)
+
+- `docs/runbooks/MAD_EXECUTION_WORKERS.md`
+- `docs/runbooks/NEXUS_PARALLEL_JOBS.md`
+
+### Curated upstream source documents (25)
+
+- `docs/upstream/ECOSYSTEM_HONESTY_SOURCE.md`
+- `docs/upstream/ECOSYSTEM_HOSTING_SOURCE.md`
+- `docs/upstream/INDEX.md`
+- `docs/upstream/MIRROR_INDEX.md`
+- `docs/upstream/ODEI_AI_GATEWAY_STUDIO_MODELROUTER_SOURCE.md`
+- `docs/upstream/ODEI_AI_OPERATING_SYSTEM_SOURCE.md`
+- `docs/upstream/ODEI_AUTH_UI_SOURCE.md`
+- `docs/upstream/ODEI_IDENTITY_HOLISTIC_SOURCE.md`
+- `docs/upstream/ODEI_MULTI_ECOSYSTEM_WHOLE_SOURCE.md`
+- `docs/upstream/ODEI_STUDIO_DESKTOP_OFFLINE_SOURCE.md`
+- `docs/upstream/ODEI_STUDIO_HOLISTIC_SOURCE.md`
+- `docs/upstream/ODEI_STUDIO_MVP_SCOPE_SOURCE.md`
+- `docs/upstream/ODEI_STUDIO_TECHNICAL_SPEC_SOURCE.md`
+- `docs/upstream/PRODUCTION_ROLES_SOURCE.md`
+- `docs/upstream/PRODUCT_MAC_CONSOLES_SOURCE.md`
+- `docs/upstream/STUDIO_DEEP_AUDIT_SOURCE.md`
+- `docs/upstream/STUDIO_EDITOR_DESKTOP_BRIDGE_SOURCE.md`
+- `docs/upstream/STUDIO_EDITOR_PHASE_2B_SOURCE.md`
+- `docs/upstream/STUDIO_EDITOR_PHASE_2C_SOURCE.md`
+- `docs/upstream/STUDIO_EDITOR_WORKSPACE_SCAN_SOURCE.md`
+- `docs/upstream/STUDIO_HOLISTIC_SCAN_REMEDIATION_SOURCE.md`
+- `docs/upstream/STUDIO_MAC_INVESTIGATION_SOURCE.md`
+- `docs/upstream/STUDIO_MAC_REMEDIATION_SOURCE.md`
+- `docs/upstream/STUDIO_MODELROUTER_VERIFY_SOURCE.md`
+- `docs/upstream/STUDIO_PWA_ABSOLUTE_PATH_ACCESS_SOURCE.md`
+
+### Historical upstream mirror (47)
+
+- `docs/upstream/mirror/ODEI Studio/docs/INDEX.md`
+- `docs/upstream/mirror/docs/ai/AI_PRODUCTION_ENVIRONMENT_PROVISIONING.md`
+- `docs/upstream/mirror/docs/ai/AI_PRODUCTION_READINESS_EVIDENCE_REPORT.md`
+- `docs/upstream/mirror/docs/ai/CURSOR_COM_AND_AGENTS_SURFACE_RESEARCH.md`
+- `docs/upstream/mirror/docs/ai/ODEI_AI_AND_STUDIO_VS_CURSOR_RESEARCH.md`
+- `docs/upstream/mirror/docs/ai/ODEI_AI_GLOBAL_TOOLS_RESEARCH_AND_IMPLEMENTATION.md`
+- `docs/upstream/mirror/docs/ai/ODEI_AI_GPT.md`
+- `docs/upstream/mirror/docs/ecosystem/ADDRESS_AUDIT.md`
+- `docs/upstream/mirror/docs/ecosystem/BUILD_ORDER_ROADMAP.md`
+- `docs/upstream/mirror/docs/ecosystem/COINCORE_MARKET_INTELLIGENCE_SHELL.md`
+- `docs/upstream/mirror/docs/ecosystem/ECOSYSTEM_RESCAN.md`
+- `docs/upstream/mirror/docs/ecosystem/EDGE_IP_AND_API_KEYS.md`
+- `docs/upstream/mirror/docs/ecosystem/GITHUB_HOSTING.md`
+- `docs/upstream/mirror/docs/ecosystem/INDEPENDENT_DOMAIN_HOSTING.md`
+- `docs/upstream/mirror/docs/ecosystem/MASTER_WEBSITE.md`
+- `docs/upstream/mirror/docs/ecosystem/NPM_RUN_DEV_ROOT.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_36M_NATIVE_FULL_IMPLEMENTATION.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_36M_TPS_SYSTEMS_SPINE.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_CHAIN_ENABLEMENT.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_CORE_HOLISTIC.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_CREDENTIALING_SYSTEM_OCS.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_FOUNDATION_MODEL_BUILD_PACK.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_INFRASTRUCTURE_DOMAINS.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_MEMBERSHIP_PLATFORM_SHELL.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_MULTI_ECOSYSTEM_PRODUCT_MAP.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_OEXC_OLCH_INTEGRATION.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_PARTNER_PROJECTS_MMD360.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_SHARED_DROPDOWN_NAV.md`
+- `docs/upstream/mirror/docs/ecosystem/ODEI_STUDIO_PUNYCODE_DEPRECATION.md`
+- `docs/upstream/mirror/docs/ecosystem/ODUSD_TICKER_COLLISION_NOTE.md`
+- `docs/upstream/mirror/docs/ecosystem/PRODUCT_PORTS_AND_DOMAINS.md`
+- `docs/upstream/mirror/docs/ecosystem/PRODUCT_URLS_LIVE_STATUS.md`
+- `docs/upstream/mirror/docs/ecosystem/PRODUCT_USER_DASHBOARDS.md`
+- `docs/upstream/mirror/docs/ecosystem/PRODUCT_WEBSITES_IMPLEMENTED.md`
+- `docs/upstream/mirror/docs/ecosystem/PRODUCT_WEBSITE_AUDIT.md`
+- `docs/upstream/mirror/docs/ecosystem/REGISTRAR_DNS_TLS.md`
+- `docs/upstream/mirror/docs/ecosystem/TOKEN_DOMAIN_MAP.md`
+- `docs/upstream/mirror/docs/ecosystem/WHAT_NEXT_SCAN.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_API_KEY_GATE.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_CURSOR_DESIGN_PARITY.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_CURSOR_FULL_PARITY_INVESTIGATION.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_DESKTOP_CODE_OSS_ROADMAP.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_EDITOR_CURSOR_WORKSPACE_PARITY.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_EDITOR_HOLISTIC_INVESTIGATION.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_EDITOR_WINDOW_OPEN_CLONE_SSH_INVESTIGATION.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_EDITOR_WORKSPACE_VIEW.md`
+- `docs/upstream/mirror/docs/studio/STUDIO_UPLOADED_IMAGES_INVESTIGATION.md`
+
+## Verification limits
+
+This is a repository-documentation audit against the audited `main` tree and the explicitly inspected open PR metadata. It does not read private documents outside this repository, connected-provider dashboards, local user files, unpublished source repositories, or secrets stores. It does not claim that all external ODEI ecosystem repositories have been scanned. Exact current implementation claims must be refreshed against code and CI when each module is changed.
+
+**Audited main SHA:** `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
+**Production/release decision:** **NO-GO until the documented gates are evidenced and independently accepted.**
