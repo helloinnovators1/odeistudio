@@ -51,8 +51,8 @@ test("publishes only docs/public, removes stale output, and rewrites local Markd
 test("fails closed and leaves no generated pages when a restricted path is inside docs/public", (t) => {
   const root = fixture();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(root, "docs", "public", "private-notes"), { recursive: true });
-  fs.writeFileSync(path.join(root, "docs", "public", "private-notes", "SECRET.md"), "# Do not publish\n");
+  fs.mkdirSync(path.join(root, "docs", "public", ".private-notes"), { recursive: true });
+  fs.writeFileSync(path.join(root, "docs", "public", ".private-notes", "SECRET.md"), "# Do not publish\n");
 
   const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
   assert.notEqual(result.status, 0);
