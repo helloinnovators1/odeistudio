@@ -52,15 +52,21 @@ class ConversationStore:
         self.documents = {}
         self.reject_append = False
 
-    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title):
+    async def create(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        title, audit_store=None, audit_event=None, conversation_id=None,
+    ):
         now = datetime.now(timezone.utc)
         document = {
-            "conversation_id": uuid4().hex, "organization_id": organization_id,
-            "project_id": project_id, "owner_issuer": owner_issuer,
-            "owner_subject": owner_subject, "title": title, "messages": [],
-            "version": 0, "created_at": now, "updated_at": now,
+            "conversation_id": conversation_id or uuid4().hex,
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "title": title, "messages": [], "version": 0,
+            "created_at": now, "updated_at": now,
         }
         self.documents[document["conversation_id"]] = document
+        if audit_store is not None:
+            await audit_store.append(**audit_event)
         return document
 
     async def list_for_owner(self, *, organization_id, project_id, owner_issuer, owner_subject, limit=30):
@@ -78,7 +84,10 @@ class ConversationStore:
             return None
         return item
 
-    async def delete_for_owner(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id):
+    async def delete_for_owner(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        conversation_id, audit_store, audit_event,
+    ):
         item = await self.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -87,9 +96,14 @@ class ConversationStore:
         if item is None:
             return False
         del self.documents[conversation_id]
+        await audit_store.append(**audit_event)
         return True
 
-    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
+    async def append(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        conversation_id, role, content, expected_version=None, mode=None,
+        audit_store=None, audit_event=None,
+    ):
         if self.reject_append:
             raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         item = await self.get_for_owner(
@@ -107,6 +121,12 @@ class ConversationStore:
         item["messages"].append(message)
         item["version"] += 1
         item["updated_at"] = message["created_at"]
+        if audit_store is not None:
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata["version"] = item["version"]
+            event["metadata"] = metadata
+            await audit_store.append(**event)
         return item
 
 

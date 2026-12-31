@@ -213,6 +213,12 @@ async def inspect_attached_project_excerpts(
     store = getattr(request.app.state, "conversation_store", None)
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if audit_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE",
+            "message": "Conversation writes require durable audit storage.",
+        })
     conversation_id = payload.conversation_id
     try:
         conversation = await store.get_for_owner(
@@ -237,6 +243,18 @@ async def inspect_attached_project_excerpts(
             conversation_id=conversation_id, role="user",
             content=payload.messages[-1]["content"], mode=payload.mode,
             expected_version=conversation["version"],
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.message.append",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id, "role": "user", "mode": payload.mode},
+            },
         )
         if user_turn is None:
             raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
@@ -253,12 +271,6 @@ async def inspect_attached_project_excerpts(
     )
     try:
         client, model = get_openai_client(payload.model_id)
-        audit_store = getattr(request.app.state, "audit_event_store", None)
-        if audit_store is None:
-            raise HTTPException(status_code=503, detail={
-                "code": "AUDIT_STORE_UNAVAILABLE",
-                "message": "NEXUS tool audit storage is not configured.",
-            })
         event_loop = asyncio.get_running_loop()
         agent_run_id = uuid4().hex
 
@@ -511,6 +523,18 @@ async def inspect_attached_project_excerpts(
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=conversation_id, role="assistant",
             content=result.answer, mode=payload.mode, expected_version=user_turn["version"],
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.message.append",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id, "role": "assistant", "mode": payload.mode},
+            },
         )
         if saved is None:
             raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was inspecting files. Reload history before continuing."})

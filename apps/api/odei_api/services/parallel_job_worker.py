@@ -82,6 +82,82 @@ class ParallelJobWorker:
             return "lease_lost"
         payload = claimed.get("payload", {})
         checkpoint = claimed.get("checkpoint")
+        if claimed.get("cancel_requested"):
+            # A tombstone can win after lease claim but before handler execution.
+            # Propagate cancellation to linked durable work without running user code.
+            cancel_before_start = getattr(self.handler, "cancel_before_start", None)
+            if (
+                isinstance(payload, dict)
+                and payload.get("execution_run_id")
+                and not callable(cancel_before_start)
+            ):
+                # A linked durable execution must never be acknowledged as
+                # cancelled when this worker was constructed without its
+                # cancellation-propagation capability.
+                logger.error(
+                    "Linked pre-start cancellation handler is unavailable (job_id=%s)",
+                    job.id,
+                )
+                try:
+                    await self.store.finish(
+                        organization_id=job.organization_id, job_id=job.id,
+                        worker_id=self.worker_id, lease_token=lease_token,
+                        expected_version=int(claimed["version"]), outcome="failed",
+                    )
+                except ParallelJobConflict:
+                    return "lease_lost"
+                return "failed"
+            if callable(cancel_before_start):
+                if not isinstance(payload, dict):
+                    logger.error(
+                        "Pre-start cancellation has an invalid linked payload (job_id=%s)",
+                        job.id,
+                    )
+                    try:
+                        await self.store.finish(
+                            organization_id=job.organization_id, job_id=job.id,
+                            worker_id=self.worker_id, lease_token=lease_token,
+                            expected_version=int(claimed["version"]), outcome="failed",
+                        )
+                    except ParallelJobConflict:
+                        return "lease_lost"
+                    return "failed"
+                try:
+                    await cancel_before_start(job, payload, checkpoint)
+                except ParallelJobConflict:
+                    return "lease_lost"
+                except (RetryableParallelJobError, PyMongoError) as exc:
+                    logger.warning(
+                        "Could not propagate pre-start cancellation (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
+                    return "cancel_pending"
+                except (ValueError, TypeError, KeyError) as exc:
+                    # A rejected or malformed linked reference is not proof that
+                    # the durable NEXUS execution was cancelled. Never acknowledge
+                    # the parent job as cancelled when propagation did not succeed.
+                    logger.error(
+                        "Pre-start cancellation could not be confirmed (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
+                    try:
+                        await self.store.finish(
+                            organization_id=job.organization_id, job_id=job.id,
+                            worker_id=self.worker_id, lease_token=lease_token,
+                            expected_version=int(claimed["version"]), outcome="failed",
+                        )
+                    except ParallelJobConflict:
+                        return "lease_lost"
+                    return "failed"
+            try:
+                await self.store.finish(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                    expected_version=int(claimed["version"]), outcome="cancelled",
+                )
+            except ParallelJobConflict:
+                return "lease_lost"
+            return "cancelled"
         if not isinstance(payload, dict):
             await self._finish(job, lease_token, job.version, "failed")
             return "failed"
@@ -97,6 +173,14 @@ class ParallelJobWorker:
         async def save_checkpoint(value: dict[str, Any]) -> None:
             nonlocal current_version
             if stopped.is_set():
+                # A cancellation signal stops heartbeats; allow the handler to
+                # observe it, but never persist another checkpoint.
+                cancelled = await self.store.cancellation_requested(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                )
+                if cancelled:
+                    return
                 raise ParallelJobConflict("worker lost its lease")
             saved = await self.store.checkpoint(
                 organization_id=job.organization_id, job_id=job.id,
@@ -106,12 +190,13 @@ class ParallelJobWorker:
             current_version = saved.version
 
         async def cancellation_requested() -> bool:
-            if stopped.is_set():
-                raise ParallelJobConflict("worker no longer owns its lease")
-            return await self.store.cancellation_requested(
+            cancelled = await self.store.cancellation_requested(
                 organization_id=job.organization_id, job_id=job.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            if stopped.is_set() and not cancelled:
+                raise ParallelJobConflict("worker no longer owns its lease")
+            return cancelled
 
         try:
             result = await self.handler(
@@ -194,21 +279,35 @@ class ParallelJobWorker:
     async def _heartbeat(
         self, job: ParallelJob, lease_token: str, stopped: asyncio.Event,
     ) -> None:
-        while not stopped.is_set():
-            try:
-                await asyncio.wait_for(stopped.wait(), timeout=self.heartbeat_seconds)
-                return
-            except TimeoutError:
-                pass
-            try:
-                await self.store.heartbeat(
-                    organization_id=job.organization_id, job_id=job.id,
-                    worker_id=self.worker_id, lease_token=lease_token,
-                    lease_seconds=self.lease_seconds,
+        # Keep one waiter alive for the whole heartbeat loop. Recreating an
+        # Event.wait() coroutine under wait_for() for every interval can race
+        # with task cancellation on Python 3.10 when shutdown sets ``stopped``
+        # at the same time as the timeout expires. asyncio.wait() leaves this
+        # waiter untouched on timeout and lets the finally block own cleanup.
+        stop_waiter = asyncio.create_task(stopped.wait())
+        try:
+            while not stopped.is_set():
+                done, _ = await asyncio.wait(
+                    {stop_waiter}, timeout=self.heartbeat_seconds,
                 )
-            except (ParallelJobConflict, PyMongoError):
-                stopped.set()
-                return
+                if stop_waiter in done or stopped.is_set():
+                    return
+                try:
+                    await self.store.heartbeat(
+                        organization_id=job.organization_id, job_id=job.id,
+                        worker_id=self.worker_id, lease_token=lease_token,
+                        lease_seconds=self.lease_seconds,
+                    )
+                except (ParallelJobConflict, PyMongoError):
+                    stopped.set()
+                    return
+        finally:
+            if not stop_waiter.done():
+                stop_waiter.cancel()
+                try:
+                    await stop_waiter
+                except asyncio.CancelledError:
+                    pass
 
     async def serve(self, *, idle_seconds: float = 1.0) -> None:
         if not 0.1 <= idle_seconds <= 30:

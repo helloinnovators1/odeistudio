@@ -121,7 +121,13 @@ class MongoPatchProposalStore:
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, title: str,
         files: list[dict[str, Any]], proposal_id: str | None = None,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("proposal audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("proposal audit event must be an object")
         now = datetime.now(timezone.utc)
         document = {
             "proposal_id": proposal_id or uuid4().hex,
@@ -147,6 +153,8 @@ class MongoPatchProposalStore:
                 project_id=project_id, session=session,
             )
             await self.collection.insert_one(document, session=session)
+            if audit_store is not None:
+                await audit_store.append(**audit_event, session=session)
         return document
 
     async def list_for_project(
@@ -174,9 +182,15 @@ class MongoPatchProposalStore:
         self, *, organization_id: str, project_id: str, proposal_id: str,
         expected_version: int, decision: str,
         actor_issuer: str, actor_subject: str,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         if decision not in {"approved", "rejected"}:
             raise ValueError("Unsupported proposal decision")
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("proposal audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("proposal audit event must be an object")
         now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("patch proposal writes require transactional project lifecycle fencing")
@@ -185,7 +199,7 @@ class MongoPatchProposalStore:
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
-            return await self.collection.find_one_and_update(
+            updated = await self.collection.find_one_and_update(
                 {
                     "organization_id": organization_id,
                     "project_id": project_id,
@@ -205,6 +219,14 @@ class MongoPatchProposalStore:
                 },
                 return_document=ReturnDocument.AFTER, session=session,
             )
+            if updated is not None and audit_store is not None:
+                event = dict(audit_event)
+                metadata = dict(event.get("metadata") or {})
+                metadata["version"] = updated["version"]
+                metadata["file_count"] = len(updated["files"])
+                event["metadata"] = metadata
+                await audit_store.append(**event, session=session)
+            return updated
 
 
 def _is_project_owner(project: dict[str, Any], principal: Principal) -> bool:
@@ -336,14 +358,24 @@ async def create_patch_proposal(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=payload.title, files=files, proposal_id=proposal_id,
+            audit_store=getattr(request.app.state, "audit_event_store", None),
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.patch_proposal.create",
+                "target_type": "nexus_patch_proposal",
+                "target_id": proposal_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {
+                    "project_id": project_id, "file_count": len(files),
+                    "version": 0, "mode": payload.mode,
+                },
+            },
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is temporarily unavailable."}) from exc
-    await _audit_proposal(
-        request, principal, organization_id, created["proposal_id"],
-        "nexus.patch_proposal.create", "success",
-        project_id=project_id, file_count=len(files), version=0, mode=payload.mode,
-    )
     return {
         "proposal_id": created["proposal_id"],
         "title": created["title"],
@@ -442,17 +474,27 @@ async def _decide_patch_proposal(
             proposal_id=proposal_id, expected_version=payload.expected_version,
             decision=decision, actor_issuer=principal.issuer,
             actor_subject=principal.subject,
+            audit_store=getattr(request.app.state, "audit_event_store", None),
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.patch_proposal.decision",
+                "target_type": "nexus_patch_proposal",
+                "target_id": proposal_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {
+                    "project_id": project_id,
+                    "file_count": 0,
+                    "decision": decision,
+                },
+            },
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is temporarily unavailable."}) from exc
     if updated is None:
         raise HTTPException(status_code=409, detail={"code": "PATCH_PROPOSAL_VERSION_CONFLICT", "message": "Proposal was already decided or its version changed."})
-    await _audit_proposal(
-        request, principal, organization_id, proposal_id,
-        "nexus.patch_proposal.decision", "success",
-        project_id=project_id, file_count=len(updated["files"]),
-        version=updated["version"], decision=decision,
-    )
     return {
         **_proposal_summary(updated),
         "decision_recorded": True,
