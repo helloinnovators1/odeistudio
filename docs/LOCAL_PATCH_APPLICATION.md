@@ -1,6 +1,6 @@
 # Local Approved Patch Application
 
-**Historical implementation note:** this document describes the original PR #24 one-file apply path. PRs #111 and #116 later added a bounded signed multi-file companion batch service with durable before-image journaling and restart-recovery foundation. Use [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) as the current backend capability reference; the NEXUS chat UI remains narrower than the backend service and production recovery acceptance is still open.
+**Current capability note (2026-12-31):** the detailed sequence below preserves the original PR #24 one-file apply design and is historical where it says exactly one operation. PRs #111 and #116 subsequently added a bounded signed multi-file companion batch service (1–20 operations) with durable before-image journaling, reverse-order compensation, conflict receipts and startup recovery. Use [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) as the authoritative current backend contract. The NEXUS chat UI still exposes a narrower one-file Apply flow; this backend capability does not enable general model-controlled writes or shell execution. Production recovery and target-device acceptance remain open.
 
 ## Scope
 
