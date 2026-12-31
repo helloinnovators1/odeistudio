@@ -1,6 +1,6 @@
 # ODEI Studio — Public Documentation
 
-Welcome to the public documentation for **ODEI Studio**, an African-built AI-native development operating system (AI-DOS). NEXUS is its autonomous, governed agent experience. ODEI Studio is a software-development platform, not a trading platform.
+Welcome to the public documentation for **ODEI Studio**, an African-built AI-native development operating system (AI-DOS). NEXUS is its AI agent experience, designed around explicit permissions, governed actions, and verifiable outcomes. ODEI Studio is a software-development platform, not a trading platform.
 
 ## Documentation map
 
