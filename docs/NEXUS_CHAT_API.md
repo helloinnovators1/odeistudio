@@ -1,6 +1,6 @@
 # NEXUS project chat API
 
-**Implementation snapshot (2026-11-21; historical status):** the main branch includes authenticated project-scoped JSON chat, SSE streaming, durable owner-scoped conversations, bounded read-only inspection of explicitly attached excerpts, persisted patch proposals, project-owner decisions, signed apply-capability issuance and a one-file local companion apply path. This dated snapshot is not a fresh 2026-12-31 end-to-end acceptance. Production ODID configuration, MongoDB deployment controls, model credentials, Windows target-device acceptance and staging E2E remain open. The basic chat route remains tool-free; the separate inspection route exposes only the attached-excerpt allowlist. See [the 2026-12-31 documentation audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the current review boundary.
+**Implementation snapshot (2026-11-21; historical status):** the main branch includes authenticated project-scoped JSON chat, SSE streaming, durable owner-scoped conversations, bounded read-only inspection of explicitly attached excerpts, persisted patch proposals, project-owner decisions, signed apply-capability issuance and the companion's bounded journaled multi-file batch apply service; the NEXUS chat UI still exposes the narrower one-file Apply workflow. This dated snapshot is not a fresh 2026-12-31 end-to-end acceptance. Production ODID configuration, MongoDB deployment controls, model credentials, Windows target-device acceptance and staging E2E remain open. The basic chat route remains tool-free; the separate inspection route exposes only the attached-excerpt allowlist. See [the 2026-12-31 documentation audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the current review boundary.
 
 ## 1. Identity and authorization
 
@@ -61,9 +61,9 @@ Only the project owner can approve/reject. Decisions use optimistic version chec
 
 The apply-capability route issues a short-lived Ed25519 capability only for an approved proposal and fresh companion challenge. The capability binds issuer/audience, identity, organization/project, workspace, proposal/version, canonical patch digest, token ID and expiry.
 
-The paired companion independently verifies the signature and all bindings, consumes the one-use challenge, re-reads the live target and checks its base hash. It accepts exactly one file operation per apply request. Windows uses handle-relative FileRenameInformationEx POSIX-semantics replacement; POSIX uses descriptor-relative no-follow operations. The API does not receive a local filesystem path and never performs the local write itself.
+The paired companion independently verifies the signature and all bindings, consumes the one-use challenge, re-reads the live targets and checks every base hash. Its backend accepts bounded signed batches (up to 20 files), persists before-images in a durable journal before the first mutation, performs per-file atomic replacement, attempts reverse-order hash-guarded compensation on failure and recovers pending transactions through the selected native workspace handle. This is not a single atomic filesystem transaction. The NEXUS chat UI currently exposes only the one-file Apply workflow. Windows uses handle-relative FileRenameInformationEx POSIX-semantics replacement; POSIX uses descriptor-relative no-follow operations. The API does not receive a local filesystem path and never performs the local write itself.
 
-Multi-file transactional apply, durable rollback journals and crash recovery are not implemented.
+The bounded multi-file journal/recovery foundation is implemented in the companion backend (PRs #111 and #116). Remaining gates are all-writer mandatory journal/lease enforcement, persisted-manifest validation (draft PR #634), target-Windows crash/power-loss acceptance, staging E2E, and integration of multi-file batches into the NEXUS UI. Do not enable model-controlled write tools until the separate approval-to-dispatch lifecycle passes its own security and recovery gates.
 
 ## 6. Audit and data handling
 
@@ -89,7 +89,7 @@ Coverage includes:
 
 Not implemented:
 - Whole-workspace model tools, semantic indexing and autonomous repository discovery.
-- Multi-file atomic apply, durable rollback, crash recovery and rollback UI.
+- All-or-nothing filesystem atomicity, mandatory journal/lease enforcement for every write path, persisted-manifest validation, target-device recovery acceptance and multi-file NEXUS UI integration.
 - Terminal/shell, isolated command/test execution, package installation or execution artifacts.
 - Agents Window orchestration, CLI, cloud/background agents and MAC/MAD execution.
 - Production deployment, production monitoring and verified production backup/restore.
