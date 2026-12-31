@@ -28,6 +28,7 @@ No PR was merged and no production deployment, production database mutation, pro
 - Marked the legacy `zurios.vercel.app/odeistudio` host route as historical and identified `https://odeistudio.vercel.app/` as the intended standalone ODEI Studio host target; no current live deployment is inferred.
 - Removed a user-specific local-companion installation detail from public workspace documentation and replaced it with a general install/health/pairing requirement.
 - Updated desktop packaging evidence to the latest inspected PR #641 head, which passed API CI, Security Scanning and Desktop Release; artifacts remain unsigned review outputs, not a public release.
+- Verified the public HTML generator in PR #638 reads only `docs/public/`, rejects symlinked/restricted publication paths, clears stale generated output before validation, and produces a public-only HTML tree. The separate private/internal documentation collection is not yet privately hosted or access-controlled; publication isolation is not a substitute for private storage.
 
 ## Executive findings
 
