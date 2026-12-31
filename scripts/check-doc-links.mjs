@@ -54,6 +54,21 @@ function markdownLinkTargets(content) {
   return targets;
 }
 
+function firstSymlinkComponent(root, target) {
+  const relative = path.relative(root, target);
+  let current = root;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) return current;
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return null;
+      throw error;
+    }
+  }
+  return null;
+}
+
 function resolveLocalTarget(root, sourceFile, rawTarget) {
   if (!rawTarget || /^(?:https?:|mailto:|tel:|data:|ftp:|\/\/)/i.test(rawTarget)) return null;
   if (rawTarget.startsWith("#")) return null;
@@ -72,10 +87,18 @@ function resolveLocalTarget(root, sourceFile, rawTarget) {
   if (relative.startsWith("..") || path.isAbsolute(relative)) {
     return { target: rawTarget, reason: "target escapes repository root" };
   }
+  if (firstSymlinkComponent(root, absolute)) {
+    return { target: rawTarget, reason: "target traverses a symbolic link" };
+  }
   if (fs.existsSync(absolute)) {
     if (fs.statSync(absolute).isDirectory()) {
       const candidates = ["README.md", "index.md", "INDEX.md"].map(name => path.join(absolute, name));
-      if (candidates.some(candidate => fs.existsSync(candidate))) return null;
+      for (const candidate of candidates) {
+        if (firstSymlinkComponent(root, candidate)) {
+          return { target: rawTarget, reason: "target traverses a symbolic link" };
+        }
+        if (fs.existsSync(candidate)) return null;
+      }
       return { target: rawTarget, reason: "directory has no README/index document" };
     }
     return null;
