@@ -300,3 +300,11 @@ This is a targeted semantic review of the new public collection, not completion 
 - Vercel team plan is Hobby. Vercel's GitHub bot reported `api-deployments-free-per-day` (more than 100 deployments in the daily allowance) on PR #641/#643 and #638. Do not trigger more deployments or upgrade the plan as part of this programme without an approved quota-safe path. The production frontend remains on current `main`; the API production-target deployment remains on a feature branch and 28 commits behind that branch's current tip, requiring release-policy reconciliation.
 
 The full 136-file baseline text retrieval is complete, and the 14-file public collection has also had a separate content review. Exhaustive semantic/source-to-code reconciliation across the baseline and the full historical mirror set remains open. No private/internal documentation host is provisioned.
+
+
+## Stacked branch integration refresh — 2026-12-31 UTC
+
+- Public documentation PR #638 was synchronized with the current #642 audit base using merge commit `77198c15d96f9fea46299221cd018cb67d5d86c9`. The merge preserves both histories, overlays 51 non-conflicting audit-base file updates, and leaves only the public-library delta in the PR. GitHub reports mergeable; exact-head API CI 9/9, Security Scanning 5/5 and public HTML publication 1/1 passed.
+- MAC worker validation PR #636 was synchronized with provider identity PR #635 using merge commit `310e1519e0a771e53529feb1f2bc2e346a8f0817`. The merge preserves worker-context validation, the provider-ID immutable predicates, the new record-provider regression, and the #635 dependency remediation. GitHub reports mergeable; exact-head API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed.
+- PR #635 head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f` passed API CI 8/8, Security Scanning 5/5 and API Container Build 1/1; Windows and Linux packaging passed, while macOS packaging remained queued.
+- All these PRs remain drafts/open. Mergeability and CI do not authorize a protected-main merge or production deployment.
