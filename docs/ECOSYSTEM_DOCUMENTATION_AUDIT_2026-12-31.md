@@ -270,3 +270,14 @@ The above evidence is limited to the listed commits and workflows. It does not e
 
 The documentation retrieval inventory remains 136 Markdown-family files (134 on the audited main baseline plus two audit-branch additions). Retrieval is complete for that inventory; semantic review and source-to-code reconciliation remain open. The automated local-link validator covers the canonical documentation set (66 files), not every historical upstream mirror. Historical mirror references remain separately indexed and must not be silently treated as live ODEI implementation instructions.
 
+## Vercel deployment alignment observation — 2026-12-31 UTC
+
+Read-only inspection of the two linked Vercel projects found:
+
+- Frontend project `odeistudio` production deployment is `READY` on branch `main`, commit `aceae134b7eb5acfeaa826aab2ecffd886bc4d06` (2026-12-03 UTC). GitHub reports the current `main` branch at the same commit, so the observed frontend production deployment matches the current main ref.
+- API project `odeistudio-api` reports a `READY` deployment with target `production` on branch `feat/nexus-real-local-demo-runtime`, commit `3ec22f913763ba4d65eb1a134f0333e9e4f5ce2e` (2026-12-18 UTC). The branch currently points to `0cfe1dae1f1edd09a7ca532dbd706b28586af93c`, 28 commits ahead of that deployed commit. This is an observed target/recency discrepancy, not proof that the project's configured production branch is wrong; verify intended release policy and deployment aliases before changing it.
+- No frontend preview deployment was found for PR #641's branch, and no API preview deployment was found for PR #643's branch at inspection time. The API project did have a READY preview for PR #641's commit; that is not a frontend preview and does not validate the full hosted IDE.
+- Vercel's production runtime-error summary returned no error clusters for either project in the preceding 24 hours. This does not measure client-side responsiveness, request latency, or availability SLOs.
+
+No Vercel project settings, domains, deployment targets, environment variables, production traffic, or production resources were changed. Preview deployment creation was not attempted because the available evidence did not establish a clear quota-safe path. Reconcile the API production target and establish a quota-safe frontend/API preview verification path before a production cutover.
+
