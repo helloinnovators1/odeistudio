@@ -330,3 +330,8 @@ Inspection of the upstream `packages/path-bridge/src/security.ts` and `server.ts
 - The upstream package inventory at the inspected commit contains no dedicated path-bridge test suite. The README's security claims therefore need independent tests.
 
 **Migration decision:** use the package as a requirements reference only. A target companion must require a native folder picker for new roots, enforce Origin policy server-side, keep read-only mode as the default, require separate approval for mutations, use handle-relative/no-follow operations where supported, and test Windows reparse points, symlink races, token leakage, browser-origin attacks and revocation. Do not expose the upstream bridge unchanged.
+
+
+## Documentation audit boundary — 2026-12-31
+
+All curated upstream source and mirror Markdown files were included in the 134-file repository documentation scan. They remain historical/reference inputs, not target implementation evidence. Preserve the explicit product split: ODEI Studio / NEXUS is the AI-native development operating system; unrelated wallet, exchange, DEX, token, trading, membership and other ecosystem product specifications must not be pulled into the Studio core scope unless a separately scoped integration is approved. Do not port localStorage roles, optional API-key demos or legacy local path-bridge trust assumptions into current Studio authorization.
