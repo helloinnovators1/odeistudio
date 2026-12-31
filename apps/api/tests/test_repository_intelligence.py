@@ -62,6 +62,29 @@ def test_retrieval_chunks_are_bounded_and_report_truncation():
     assert result["chunks"][0]["line_start"] == 1
 
 
+def test_non_source_documents_do_not_create_false_symbol_references():
+    result = analyze_repository([
+        {
+            "path": "src/worker.ts",
+            "content": "export function startWorker() { return true; }\\n",
+        },
+        {
+            "path": "README.md",
+            "content": "The startWorker helper is described in this guide.\\n",
+        },
+        {
+            "path": "package.json",
+            "content": '{"description": "startWorker is the worker entry point"}',
+        },
+    ])
+
+    assert any(
+        symbol["name"] == "startWorker" and symbol["path"] == "src/worker.ts"
+        for symbol in result["symbols"]
+    )
+    assert result["references"] == []
+
+
 class Cursor:
     def __init__(self, rows):
         self.rows = list(rows)
