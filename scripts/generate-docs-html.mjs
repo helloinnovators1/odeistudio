@@ -4,7 +4,7 @@ import path from "node:path";
 const root=path.resolve(process.argv[2]||process.cwd());
 const docs=path.join(root,"docs"),out=path.join(docs,"html");
 const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set([".git","node_modules"]);
-const publicDocs=path.join(docs,"public"),restrictedNames=/^(?:internal|private|confidential|restricted)(?:[-_.]|$)/i;
+const publicDocs=path.join(docs,"public"),restrictedNames=/^\\.?(?:internal|private|confidential|restricted|secret|sensitive|non[-_.]?public)(?:[-_.]|$)/i;
 function walk(dir){
  if(!fs.existsSync(dir))return[];
  const dirStat=fs.lstatSync(dir);
