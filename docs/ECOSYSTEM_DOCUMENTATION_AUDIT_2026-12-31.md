@@ -435,3 +435,26 @@ The next source reconciliation must map every protected API route to authenticat
 ### Remaining mirror review
 
 The remaining upstream mirror files still require individual semantic classification into current Studio requirement, separate-product reference, historical/obsolete note or unsupported proposal. Missing linked source documents and broken paths in the historical mirror are catalogued separately; they should not be silently reconstructed or treated as current repository dependencies.
+
+## Semantic reconciliation batch 4 — dependency-security workflow evidence
+
+**Scope:** .github/workflows/security.yml, apps/web/package.json, apps/web/package-lock.json, and apps/desktop/package.json, cross-checked against the actual push-triggered Security Scanning job logs for PR #643's recorded head.
+
+### Findings
+
+1. The workflow intentionally runs security scanning on both push and pull_request, as well as scheduled and manually dispatched runs. The push and PR events therefore represent distinct evidence and must not be conflated.
+2. The push-triggered Security Scanning run 52885151394 failed its Web dependency audit and Desktop dependency audit jobs. The captured web audit output reports DOMPurify versions <=3.4.18 with two advisories, including high severity. The desktop audit output reports six vulnerabilities (five moderate, one high) through the Electron packaging dependency tree, including tar, semver, app-builder-lib, dmg-builder, and electron-builder-squirrel-windows.
+3. The PR-triggered security scan for the same recorded PR head was reported as five of five jobs passing. This discrepancy is not evidence that the push findings were false or remediated; it requires reproducible install/audit comparison using the same commit, lockfile state, npm version, lifecycle-script policy and audit registry response.
+4. The inspected web manifest declares React, Monaco, Vite, TypeScript, Vitest and Playwright but does not directly declare DOMPurify. The lockfile and full dependency graph must therefore be examined to identify the introducing dependency and determine whether the audit log corresponds to precisely the same lockfile revision.
+5. The desktop manifest includes overrides for minimatch, node-gyp and tar (currently tar: 8.0.5). The audit output still reported vulnerable transitive dependency paths. A successful override declaration is not proof that every resolved package uses the patched version.
+6. The current workflow installs desktop dependencies with npm install --ignore-scripts --no-audit --no-fund and then runs npm audit --audit-level=high. Unlike the web job, the desktop directory did not expose a committed package-lock.json at the inspected PR head. Without a committed lockfile, repeatability and exact dependency provenance are weaker.
+
+### Required remediation and acceptance
+
+- Re-run both dependency audits against the exact same commit SHA in isolated clean environments; preserve full JSON audit output and resolved dependency trees as CI artifacts.
+- Establish and commit a reproducible desktop lockfile if the repository's packaging workflow supports it; align CI installation with npm ci where a lockfile is present.
+- Identify the actual transitive DOMPurify introducer and update the responsible dependency or a narrowly scoped safe override; do not apply blind npm audit fix --force changes.
+- Reconcile Electron packaging dependency ranges and overrides against patched upstream releases; verify Windows, macOS and Linux packaging compatibility before accepting a dependency update.
+- Require both push and pull-request security scans to pass on the same resulting commit. Do not suppress audit findings or weaken severity thresholds.
+
+**Status:** discrepancy identified and documented; dependency remediation is not yet verified. The reported API CI and PR-triggered security passes remain valid for their own workflow executions, but do not supersede the failed push-triggered dependency audits. No production release or security-gate bypass is authorized by this finding.
