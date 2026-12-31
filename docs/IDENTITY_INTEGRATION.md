@@ -108,3 +108,8 @@ These routes use the configured JWT verifier and server-side Mongo membership/pr
 A generic OAuth 2.0 Authorization Code + PKCE S256 helper now exists in `apps/web/src/odid-auth.ts`. It validates discovery issuer equality and S256 support, binds callback origin/path and one-time state, bounds discovery/token response bodies, requests the configured RFC 8707 resource, and does not persist bearer tokens. Its only sessionStorage value is a ten-minute state/verifier transaction needed across the authorization redirect.
 
 This helper is not yet wired into the web application and is not a production ODID integration. The exact issuer, registered public client ID, redirect URI, API resource/audience, scopes, token profile, CORS policy and refresh/revocation behavior remain Identity-owner inputs. The API's RS256/JWKS verifier remains authoritative and must reject any token that does not satisfy the configured access-token profile. See [ODID Browser Authentication](ODID_BROWSER_AUTH.md) for the implementation and integration sequence.
+
+
+## Current integration evidence note — 2026-12-31
+
+The dated implementation observations above are not proof of a live ODID issuer or production identity integration. Draft PR #641/#638 do not configure ODID. The latest repository documentation audit still treats issuer/client/redirect/resource/scope/JWKS/CORS, membership lifecycle, role vocabulary, revocation/MFA and authenticated production browser journeys as external acceptance gates. Keep protected routes fail-closed; never replace server-verified claims with client-side role state.
