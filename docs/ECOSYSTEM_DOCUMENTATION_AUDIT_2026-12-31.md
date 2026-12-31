@@ -348,3 +348,14 @@ The connected Vercel project odeistudio (prj_NWP3i6HFCJb7UKpbyy79lWOPqnUd) is li
 7. **Release:** synchronize stacks, rerun exact-head checks, obtain independent review, merge only under protection, then use staging and explicit release approval. No production promotion or traffic cutover is implied by this report.
 
 No protected-main merge, production deployment, domain/alias change, production database mutation, credential rotation or paid plan change was made by this refresh.
+
+
+## Exact-head CI completion — 2026-12-31 UTC (latest poll)
+
+The three workflow runs created by the latest audit-report commit have now materialized and completed. This supersedes the earlier “queued/in progress” observation for these exact run IDs:
+
+- Push API CI `52894382421`: **9/9 jobs passed** — MongoDB integration, Windows/Ubuntu Python 3.10/3.12, web, docs links, production smoke and desktop security.
+- PR API CI `52894385284`: **9/9 jobs passed** on the audit PR head — same full matrix, including web and docs-link validation.
+- PR Security Scanning `52894385256`: **5/5 jobs passed** — CodeQL, web/desktop/Python dependency audits and secret scanning.
+
+This verifies these exact workflow runs only. It does not imply the PR is merged, complete semantic review of all 136 documents, device-level responsive acceptance, staging load acceptance, or production readiness. PR #642 remains a draft pending the repository's review and merge requirements.
