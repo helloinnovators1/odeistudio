@@ -765,3 +765,7 @@ The artifact store is the clearest remaining boundary gap: `MongoExecutionArtifa
 - `docs/upstream/ODEI_AI_GATEWAY_STUDIO_MODELROUTER_SOURCE.md` (historical demo-key redaction).
 
 **Nested documentation coverage:** all 30 nested Markdown files, all 57 substantive root-level `docs/*.md` files, all 47 mirrored upstream Markdown files and the repository root README have now been semantically reviewed. The 136-file Markdown-family retrieval inventory includes the audit report itself; the report is the audit record, not counted as a separate source document. All 23 curated upstream snapshots are reviewed and indexed. This closes Markdown-family document review for the exact audit-branch tree; source-to-code verification, non-Markdown specifications/assets, external systems and complete runtime acceptance remain separate work.
+
+### Desktop packaging attribution correction
+
+The historical warnings in `CONTINUATION_STATUS_2026-12-02.md` and `DELIVERY_REGISTER_OFFLINE.md` incorrectly attributed a complete Windows/Linux/macOS Desktop Release pass to PR #641. Corrected both: the recorded cross-platform Desktop Release run `52879741022` belongs to predecessor PR #634. PR #641's exact responsive-web head `b947b035bfd60c00a8056f10f45673497a41bb43` passed API CI, Security Scanning and web tests/E2E, but is not a Desktop Release result for that commit. This correction is reflected in `DESKTOP_DISTRIBUTION.md`, root `README.md` and `apps/desktop/README.md` as well.
