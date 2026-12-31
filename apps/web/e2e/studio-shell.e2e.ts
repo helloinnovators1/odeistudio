@@ -321,7 +321,8 @@ test("hosted IDE offers downloads instead of connecting when the local companion
   // The hosted workspace lives at the IDE route; the root route intentionally opens the home launcher.
   await page.goto("/?window=ide");
   await expect(page.locator(".connection-status")).toContainText("Offline (optional)");
-  const downloads = page.getByRole("button", { name: "Check desktop downloads" });
+  // The persistent title-bar Downloads action remains available in every hosted IDE state.
+  const downloads = page.getByRole("button", { name: "Open downloads" });
   await expect(downloads).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect local companion" })).toHaveCount(0);
   await downloads.click();
