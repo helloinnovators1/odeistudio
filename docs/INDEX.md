@@ -13,6 +13,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Desktop distribution and release gates](DESKTOP_DISTRIBUTION.md)
 
 ## Start here
+
+- [Holistic ecosystem documentation audit — 2026-12-31](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) — complete 134-file Markdown-family inventory, stale-reference findings, publication-boundary notes and remediation priorities.
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
