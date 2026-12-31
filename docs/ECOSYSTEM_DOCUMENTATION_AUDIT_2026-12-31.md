@@ -481,3 +481,15 @@ The remaining upstream mirror files still require individual semantic classifica
 These ten documents are classified as **historical/reference-only**. No Studio feature, production dependency, provider integration, product roadmap item or runtime claim is promoted from them. Their source commit and provenance labels are retained. Remaining 37 historical mirror files and remaining canonical documentation still require semantic/source-to-code review.
 
 **Batch 5 completion:** 10 additional mirror documents reviewed; cumulative semantic review count is now at least 40 documents (30 prior canonical/upstream documents plus these 10). This is not an exhaustive 136-document semantic audit.
+
+## Dependency-audit discrepancy root cause and remediation — 2026-12-31 UTC
+
+An exact-head comparison of PR #643's push and pull-request Security Scanning runs identified the cause of the earlier contradictory results.
+
+- Push Security Scanning run `52885151394` checked out the branch head `893f05224cf3c00d187ac11f75958b143d8adc5f` directly. Its Web dependency audit installed from the branch's own `apps/web/package-lock.json`, which still resolved DOMPurify `3.4.17` through Monaco; the job failed with two advisories (one high). Its Desktop audit used `npm install` without a committed desktop lockfile and failed with six vulnerabilities (five moderate, one high).
+- Pull-request Security Scanning run `52885157749` checked out the PR merge ref, which included the #634 base's dependency remediation. Its Web and Desktop audits both reported zero vulnerabilities. This was not a false-positive push result: the branch head and PR merge ref contained different dependency state.
+- PR #634's remediation includes a DOMPurify `^3.5.2` override and lockfile update, Electron packaging overrides for `tar` `^8.2.1` and `semver` `^7.8.6`, and a committed desktop package lockfile.
+- Corrective synchronization was applied directly to PR #643's head branch: the four web/desktop package manifest and lock files were synchronized from the exact #634 remediation head. The missing desktop lockfile was added. Security workflow desktop installation was changed from non-deterministic `npm install` to `npm ci --ignore-scripts --no-audit --no-fund` so the audit evaluates the committed lockfile.
+- Remediation commits on PR #643 branch: desktop lockfile `650ba510f3571e5ce2642cb86b67874a8db0b989`; deterministic desktop audit workflow `8a07ff006d6adff2eb21283ba5c59e56d07ecec0`. The two web package files and desktop manifest were synchronized in preceding commits on the same branch.
+
+**Verification status:** remediation has been committed, but fresh push and pull-request API CI, Security Scanning and container checks for the final PR #643 head are required before calling the discrepancy closed. Do not infer a pass from the earlier merge-ref run. No audit severity threshold was weakened and no production system was changed.
