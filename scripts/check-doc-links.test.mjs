@@ -47,3 +47,27 @@ test("excludes uncurated upstream snapshots but validates archive indexes", t =>
   assert.ok(result.files.includes("docs/upstream/INDEX.md"));
   assert.ok(!result.files.includes("docs/upstream/old-source.md"));
 });
+
+test("rejects local links that traverse file or directory symlinks", t => {
+  const root = fixture(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "odei-doc-links-outside-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(outside, "secret.md"), "# Outside\n");
+  try {
+    fs.symlinkSync(path.join(outside, "secret.md"), path.join(root, "docs", "external.md"));
+    fs.symlinkSync(outside, path.join(root, "docs", "external-dir"), "dir");
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP", "EINVAL"].includes(error?.code)) {
+      t.skip("symlinks are unavailable on this platform");
+      return;
+    }
+    throw error;
+  }
+  fs.writeFileSync(
+    path.join(root, "docs", "guide.md"),
+    "[External file](external.md) [External directory](external-dir/secret.md)\n",
+  );
+  const result = validateCanonicalDocLinks(root);
+  assert.equal(result.broken.length, 2);
+  assert.ok(result.broken.every(item => item.reason === "target traverses a symbolic link"));
+});
