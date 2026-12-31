@@ -263,7 +263,7 @@ test("NEXUS shortcut toggles the panel and mobile focus view", async ({ page }) 
   await expect(page.locator(".workbench")).toHaveClass(/mobile-editor/);
 });
 test("first-window and IDE layouts stay within the viewport across phone, tablet and desktop widths", async ({ page }) => {
-  const widths = [320, 360, 390, 430, 600, 650, 768, 850, 900, 901, 1024, 1180, 1280, 1440, 1920];
+  const widths = [320, 360, 380, 390, 420, 430, 600, 650, 760, 768, 850, 900, 901, 1024, 1050, 1180, 1280, 1440, 1920];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
