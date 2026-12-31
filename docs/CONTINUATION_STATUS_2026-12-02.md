@@ -7,6 +7,8 @@
 **Current PR head inspected:** `83b3325ea69ba7afb19c6f6af1255fe3fbd14624`  
 **Release decision:** OPEN / DRAFT / UNMERGED. Production remains NO-GO.
 
+**Historical snapshot warning (2026-12-31):** this register reflects the 2026-12-02 branch/PR #159 state. Do not treat its exact-head CI, branch or delivery statuses as current. Later PR #641 produced a Windows/Linux/macOS Desktop Release pass on its last fully validated head; its newer short-height responsiveness test head is still under exact-head validation. Use the 2026-12-31 ecosystem audit and current GitHub workflow runs for release decisions.
+
 This report is an evidence-bounded continuation snapshot, not a claim that every product module has been completed. It separates repository implementation, CI evidence, external-device acceptance and work still required.
 
 ## 1. Current verified repository and CI state
