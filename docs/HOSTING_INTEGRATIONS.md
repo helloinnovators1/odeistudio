@@ -1,7 +1,7 @@
 # Hosting and Infrastructure Provider Integrations
 
 ## Scope
-The MAC should centrally manage supported hosting and infrastructure providers other than Vercel. Vercel remains a separate integration boundary per product direction.
+ODEI Studio must remain compatible with Vercel, Namecheap and Bluehost. Vercel is a separate frontend/deployment integration boundary with its own adapter and capability contract; it is not excluded from the ecosystem. Namecheap and Bluehost are separate registrar/DNS/hosting integrations, and their supported operations depend on official APIs, account products and granted permissions. The MAC may expose all three through a unified provider inventory while preserving provider-specific adapters and boundaries.
 
 ## Initial provider candidates
 - Namecheap: domain registrar, DNS and supported hosting/account functions.
