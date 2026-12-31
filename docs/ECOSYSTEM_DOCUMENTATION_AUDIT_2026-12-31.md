@@ -2,7 +2,7 @@
 
 **Repository:** `helloinnovators1/odeistudio`  
 **Audited baseline:** `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
-**Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, all 21 curated upstream source documents and all 47 historical mirror documents, plus the upstream indexes and audit register. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
+**Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, all 25 curated upstream source documents and all 47 historical mirror documents, plus the upstream indexes and audit register. A line-by-line semantic review and source-to-code reconciliation is still in progress; retrieval alone is not treated as exhaustive human validation.  
 **Disposition:** complete path/content retrieval plus targeted cross-document consistency and link audit; exhaustive semantic/code reconciliation remains open. This report does not certify implementation, CI, production deployment, or external provider state.
 
 ## Current engineering evidence (snapshot: 2026-12-31, approximately 01:52 UTC)
@@ -458,3 +458,26 @@ The remaining upstream mirror files still require individual semantic classifica
 - Require both push and pull-request security scans to pass on the same resulting commit. Do not suppress audit findings or weaken severity thresholds.
 
 **Status:** discrepancy identified and documented; dependency remediation is not yet verified. The reported API CI and PR-triggered security passes remain valid for their own workflow executions, but do not supersede the failed push-triggered dependency audits. No production release or security-gate bypass is authorized by this finding.
+
+## Semantic reconciliation batch 5 — upstream AI and ecosystem mirror (10 of 47)
+
+**Scope reviewed:** the six historical AI mirror documents `AI_PRODUCTION_ENVIRONMENT_PROVISIONING.md`, `AI_PRODUCTION_READINESS_EVIDENCE_REPORT.md`, `CURSOR_COM_AND_AGENTS_SURFACE_RESEARCH.md`, `ODEI_AI_AND_STUDIO_VS_CURSOR_RESEARCH.md`, `ODEI_AI_GLOBAL_TOOLS_RESEARCH_AND_IMPLEMENTATION.md`, `ODEI_AI_GPT.md`; and four ecosystem mirror documents `ADDRESS_AUDIT.md`, `BUILD_ORDER_ROADMAP.md`, `COINCORE_MARKET_INTELLIGENCE_SHELL.md`, `ECOSYSTEM_RESCAN.md`.
+
+### Classification and findings
+
+1. All ten files carry historical-source provenance and refer to source commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`. They describe a separate, much broader ODEI Multi-Ecosystem repository and must remain reference-only, not instructions or implementation evidence for this ODEI Studio repository.
+2. The two AI production documents describe provisioning scripts, observability services, provider credentials, gateways and CI readiness gates in the upstream repository. Their PASS score is a dated static/code readiness snapshot from 2026-08-04, not evidence that these services, keys, endpoints or production controls exist in ODEI Studio.
+3. The Cursor research documents explicitly separate ODEI AI intelligence/gateway from ODEI Studio as creator/IDE, and identify cloud-agent fleets as a future capability dependent on AI and infrastructure. This is compatible with the Studio product boundary, but the referenced upstream services and capabilities cannot be attributed to this repo.
+4. The imported ODEI GPT document describes a different AI product surface, its own API and JSON chat store, and explicitly identifies voice/file attachment controls as stubs. It must not be used as evidence that NEXUS has those implementations.
+5. ADDRESS_AUDIT.md lists local product ports and 21 historical product URLs as 200 OK on 2026-07-24. These are historical local-environment observations and do not establish current public DNS, TLS, uptime, provider ownership or deployment health.
+6. BUILD_ORDER_ROADMAP.md is a cross-ecosystem product and financial-rails roadmap. It includes wallet, token, DEX, exchange, DeFi and other product programmes. These are outside ODEI Studio's product scope unless a separately authorized integration contract explicitly applies; they must not redefine Studio as a trading or financial product.
+7. COINCORE_MARKET_INTELLIGENCE_SHELL.md describes CoinCore as a separate product and includes local endpoints and historical live-feed/curated-data claims. No CoinCore implementation, data feed or market-intelligence service is established by this Studio mirror.
+8. ECOSYSTEM_RESCAN.md is a dated July 2026 workspace inventory and labels its own counts and live-code status as a historical snapshot. Its counts and build-order statements must not be copied into current Studio status metrics.
+9. The imported material includes machine-local paths, local ports, dated provider claims and cross-repository links. Broken links to absent upstream source files are archival provenance gaps, not missing Studio source files; do not create empty placeholders or silently port those files.
+10. The audit inventory's curated-upstream count is corrected here to **25** (not 21), matching the explicit 25-path list in the report. The historical mirror count remains 47. The full 136-file retrieval baseline remains distinct from the staged semantic-review count.
+
+### Source-to-code disposition
+
+These ten documents are classified as **historical/reference-only**. No Studio feature, production dependency, provider integration, product roadmap item or runtime claim is promoted from them. Their source commit and provenance labels are retained. Remaining 37 historical mirror files and remaining canonical documentation still require semantic/source-to-code review.
+
+**Batch 5 completion:** 10 additional mirror documents reviewed; cumulative semantic review count is now at least 40 documents (30 prior canonical/upstream documents plus these 10). This is not an exhaustive 136-document semantic audit.
