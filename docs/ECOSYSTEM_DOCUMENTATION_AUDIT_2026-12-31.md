@@ -210,3 +210,8 @@ This is a repository-documentation audit against the audited `main` tree and the
 
 **Audited main SHA:** `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`  
 **Production/release decision:** **NO-GO until the documented gates are evidenced and independently accepted.**
+
+
+## Credential-history caveat
+
+The reusable local-development token strings identified in the historical ModelRouter source note have been replaced with non-secret generation placeholders in the current branch. This edits the current file content; it does **not** remove earlier values from Git history or other branches. The strings looked like fixed local examples and there is no evidence from this documentation scan that they are active credentials. If either value was ever used outside a disposable local environment, revoke/rotate it and review repository secret-scanning alerts. GitHub documents that secret scanning checks repository Git history across branches and recommends immediate rotation when a real credential is exposed: [GitHub Secret Scanning](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning).
