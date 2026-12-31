@@ -75,3 +75,8 @@ Still required: mocked authenticated ODID callback success/failure; org/project 
 ## Product capabilities not yet complete
 
 The full Agents Window/CLI, policy-controlled multi-agent orchestration, durable background agents, broad semantic project indexing, unrestricted multi-file authoring, automatic repair loops, production deployment automation and full ecosystem-wide operational acceptance are not complete. Do not describe NEXUS as fully autonomous or production-ready until their explicit acceptance gates pass.
+
+
+## Current governance evidence note — 2026-12-31
+
+NEXUS remains an evolving set of implemented vertical slices, not a fully autonomous production-accepted coding agent. Draft PR #585 advances trusted call-bound approval transport and remains unmerged with its dependency chain; it is not permission to enable write-capable tools. The release gate remains encrypted/restart-safe continuation, exact issuer/subject/organization/project binding, atomic one-use approval consumption at dispatch, MongoDB crash/concurrency/replay tests, audit evidence, bounded execution and independent review. Production identity, hardened workers, sandbox acceptance and real authenticated staging journeys remain separate requirements.
