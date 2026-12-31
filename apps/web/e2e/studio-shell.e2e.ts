@@ -342,7 +342,7 @@ test("IDE and NEXUS fit short viewport heights without clipping their controls",
       await page.getByRole("navigation", { name: "Workspace views" })
         .getByRole("button", { name: "NEXUS" }).click();
     } else {
-      await page.locator(".titlebar-actions").getByRole("button", { name: /^NEXUS/ }).click();
+      await page.keyboard.press("Control+i");
     }
 
     const panel = page.locator('aside[aria-label="NEXUS AI chat panel"]');
