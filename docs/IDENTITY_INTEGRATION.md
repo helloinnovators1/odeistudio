@@ -66,7 +66,7 @@ The Identity service owner must publish and verify the following versioned contr
 
 
 - The initial project-scoped NEXUS chat route is now implemented at `POST /organizations/{organization_id}/projects/{project_id}/nexus/chat`. It uses the same verified bearer dependency and server-side organization/project membership checks, requires explicit cloud consent, redacts bounded chat/file context, records prompt-free audit metadata and calls the Responses API with `store=false` and no tools. It does not mean ODID is connected: no production issuer/client settings or browser token-acquisition flow are configured.
-- The React workspace composer remains disabled. Do not enable it or ask users to paste tokens into browser storage until ODID publishes the contract above and the browser implements Authorization Code + PKCE, in-memory access-token handling, refresh/revocation and exact registered client settings.
+- The NEXUS panel now contains the provider-neutral Authorization Code + PKCE sign-in/callback flow, keeps access/refresh tokens in React memory, and supports refresh/revocation when advertised. The authenticated cloud composer must remain unavailable unless exact registered ODID issuer/client/redirect/resource/scopes and API verifier/CORS settings are supplied and staging acceptance succeeds. Never ask users to paste tokens or persist bearer tokens in browser storage.
 
 ## Acceptance tests before production ODID enablement and cloud workspace APIs
 
@@ -107,7 +107,7 @@ These routes use the configured JWT verifier and server-side Mongo membership/pr
 
 A generic OAuth 2.0 Authorization Code + PKCE S256 helper now exists in `apps/web/src/odid-auth.ts`. It validates discovery issuer equality and S256 support, binds callback origin/path and one-time state, bounds discovery/token response bodies, requests the configured RFC 8707 resource, and does not persist bearer tokens. Its only sessionStorage value is a ten-minute state/verifier transaction needed across the authorization redirect.
 
-This helper is not yet wired into the web application and is not a production ODID integration. The exact issuer, registered public client ID, redirect URI, API resource/audience, scopes, token profile, CORS policy and refresh/revocation behavior remain Identity-owner inputs. The API's RS256/JWKS verifier remains authoritative and must reject any token that does not satisfy the configured access-token profile. See [ODID Browser Authentication](ODID_BROWSER_AUTH.md) for the implementation and integration sequence.
+This helper is wired into `NexusChatPanel.tsx` for sign-in, callback handling, in-memory token lifecycle, organization discovery and authenticated project/chat requests. It is a client foundation, not proof that a production ODID issuer is connected. The exact issuer, registered public client ID, redirect URI, API resource/audience, scopes, token profile, CORS policy and real staging validation remain Identity-owner inputs. The API's RS256/JWKS verifier remains authoritative and must reject any token that does not satisfy the configured access-token profile. See [ODID Browser Authentication](ODID_BROWSER_AUTH.md) for the implementation and integration sequence.
 
 
 ## Current integration evidence note — 2026-12-31
