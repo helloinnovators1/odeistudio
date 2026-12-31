@@ -82,9 +82,9 @@ The documentation set is broad and preserves useful architectural and historical
 | P2 | Upstream archive | Add visible historical/reference labels and maintain source commit provenance; do not mix other product roadmaps into the Studio module catalog. |
 | P2 | Operations | Keep Vercel, Namecheap, Bluehost, MongoDB, secrets, DNS/TLS, backups, incident response and rollback as provider-specific acceptance gates with evidence fields. |
 
-## Coverage inventory (all 134 Markdown-family paths; content review is staged)
+## Coverage inventory (all 136 Markdown-family paths; full text retrieval complete; semantic review staged)
 
-The inventory below proves path coverage, not that every file's full contents were read. Continue full-content review in bounded batches and record per-file findings before upgrading the audit disposition to complete.
+The inventory proves path coverage and full-text retrieval for all 136 files; it does not establish exhaustive line-by-line semantic review or source-to-code reconciliation. Continue that reconciliation in bounded batches and record per-file findings before upgrading the audit disposition to complete.
 
 ### Root and application guides (3)
 
@@ -289,3 +289,14 @@ The review also found publication-boundary gaps beyond source-directory filterin
 
 This is a targeted semantic review of the new public collection, not completion of the broader line-by-line semantic/source-to-code review across the 136-file baseline inventory. Private/internal documentation remains unhosted and access control remains unprovisioned.
 
+
+
+## Latest verification and deployment-quota refresh — 2026-12-31 UTC
+
+- PR #585 NEXUS approval transport head `0183b20c33a75c38fce6983644790fb50d3833fe`: API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed, including the single-use approval regression.
+- PR #642 audit-report head `b1496743e87c9a3fa4606f1d0511bca5f55c2b5f`: API CI 9/9 and Security Scanning 5/5 passed.
+- PR #638 public-documentation head `74f3262d255355410281f24aadd8fa1f71fcdb2b`: API CI 9/9, Security Scanning 5/5 and public HTML publication 1/1 passed. The branch includes public-link allowlist, missing-target, symlink and docs-root checks. This is a draft branch, not a production publication.
+- PR #635 MAC provider identity head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f`: a new repeated-provider-ID regression was added; exact-head CI and release checks were still running at this refresh.
+- Vercel team plan is Hobby. Vercel's GitHub bot reported `api-deployments-free-per-day` (more than 100 deployments in the daily allowance) on PR #641/#643 and #638. Do not trigger more deployments or upgrade the plan as part of this programme without an approved quota-safe path. The production frontend remains on current `main`; the API production-target deployment remains on a feature branch and 28 commits behind that branch's current tip, requiring release-policy reconciliation.
+
+The full 136-file baseline text retrieval is complete, and the 14-file public collection has also had a separate content review. Exhaustive semantic/source-to-code reconciliation across the baseline and the full historical mirror set remains open. No private/internal documentation host is provisioned.
