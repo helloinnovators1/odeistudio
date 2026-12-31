@@ -88,3 +88,10 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 ## Interactive documentation library
 - [Open the searchable documentation library](index.html) — responsive, categorized documentation cards, real-time title/path search, collapsible icon navigation, direct source access and one-click document printing.
 - [Documentation library guide](LIBRARY_GUIDE.md) — discovery scope, virtual taxonomy, hosting and print behavior.
+
+## Public documentation and publication boundary
+
+- Public-facing source guides live under `docs/public/`; their generated HTML counterparts live under `docs/html/public/` and are produced by the dedicated documentation-publication workflow.
+- The public generator must exclude source paths classified as internal, private, confidential, or restricted, and must fail closed if a restricted path enters its selected publication inputs.
+- This public repository must not contain the private/internal documentation collection, private operational evidence, credentials, or customer data. Keep internal material in access-controlled storage.
+- A generated HTML page is a publication artifact, not proof that the described capability is implemented or production-ready. Each guide must distinguish verified behavior from planned, partial, or gated behavior.
