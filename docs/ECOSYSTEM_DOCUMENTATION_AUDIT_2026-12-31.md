@@ -634,3 +634,27 @@ All ten documents are classified **historical/reference-only**. No legacy Expres
 - Added the confirmed artifact writer defect to issue #170 and retained the source correction as an uncommitted implementation blocker pending a build/test-capable checkout.
 
 **Batch 2 completion:** 10 additional canonical Studio documents reviewed. Cumulative canonical review is now 20 of 84 root `docs/*.md` files; remaining canonical docs and other documentation locations/non-Markdown assets still require review.
+## Canonical documentation reconciliation batch 3 — ODID, MAC/MAD and provider operations (10 documents)
+
+**Scope reviewed:** `IDENTITY_INTEGRATION.md`, `ODID_BROWSER_AUTH.md`, `MAC_REQUIREMENTS.md`, `MAC_ENVIRONMENTS.md`, `MAC_DEMO_DATA.md`, `MAD.md`, `PROVIDER_CAPABILITY_RESEARCH.md`, `PROVIDER_DEPLOYMENT_MATRIX.md`, `PRODUCTION_READINESS.md`, and `HOSTING_INTEGRATIONS.md`.
+
+### Reconciliation findings
+
+1. **ODID is not production-connected:** the API verifier and browser PKCE client are implemented foundations, and the NEXUS panel has sign-in/callback wiring. The real issuer, public client IDs, redirect URIs, resource/audience, scopes, token profile, JWKS, CORS and staging identity provider are not configured/verified. Protected APIs must remain fail-closed; browser-local role/demo state is not authorization.
+2. **MAC environment lifecycle is a backend foundation, not provider deployment:** draft/revision/approval/promotion records, deployment-attempt ledger, leases and worker orchestration are documented. Concrete provider adapters, secret-manager resolution, provider-specific health probes/rollback and a hardened deployed worker remain unconfigured. Promotion changes a database pointer; it does not prove a cloud deployment ran.
+3. **MAC provider compatibility contradiction corrected:** `MAC_REQUIREMENTS.md` and `PROVIDER_CAPABILITY_RESEARCH.md` previously described Vercel as outside the hosting scope without making its compatibility requirement explicit. They now state that Vercel is a supported, separate frontend/deployment adapter, while Namecheap and Bluehost are distinct registrar/DNS/hosting adapters. `ARCHITECTURE.md`, `HOSTING_INTEGRATIONS.md` and `DEPLOYMENT.md` were already reconciled in batch 1. The Vercel adapter must not be folded into the generic non-Vercel adapter, and each operation must be verified against current account permissions/plan. No provider was connected or changed.
+4. **Provider research is capability-limited:** Namecheap's documented API should be treated primarily as registrar/DNS operations; Bluehost access varies by product/account and may rely on cPanel/WHM or other access rather than a universal hosting API. cPanel/WHM is a separate adapter. Do not infer that registrar access deploys the web app, FastAPI, MongoDB or workers.
+5. **Provider matrix and readiness are historical snapshots:** the 2026-11-23 matrix and 2026-11-29 production assessment include old deployment URLs, API configuration and project state. They are not current DNS, deployment, API or ODID evidence. `PRODUCTION_READINESS.md` correctly retains full-product NO-GO and requires exact-release staging, identity, database, worker, secrets, observability, backup/restore and rollback acceptance.
+6. **MAD is partially implemented:** worker metrics and incident APIs/UI slices exist, but telemetry sources, calibrated thresholds, external alert delivery, operator provisioning, production on-call, and comprehensive incident workflows remain incomplete. Do not render static/demo counters as live production metrics.
+7. **MAC demo fixtures are not product-wide demo mode:** the synthetic fixture API/console is implemented and audited, but downstream product modules must filter/label synthetic records before broad exposure. This does not mean demo data is seeded or enabled in production.
+8. **ODID and MAC roles must remain separate:** verified issuer+subject identity and server-owned operator assignments are required. Organization membership roles do not implicitly grant platform operator permissions, and token claims/browser labels do not establish MAC access.
+9. **Production readiness is not equivalent to frontend availability or passing CI:** a static Vercel site cannot provide the API, identity, database, worker fleet, secret manager, object storage, monitoring or rollback. The quota-blocked preview and old production URL references must not be represented as current successful deployment.
+10. **Documentation freshness:** `IDENTITY_INTEGRATION.md`, `ODID_BROWSER_AUTH.md`, `MAC_ENVIRONMENTS.md`, `MAD.md` and provider documents include explicit status/limitations; keep those status distinctions synchronized with exact source/CI and external evidence. A connected provider should be marked connected only after authenticated health verification.
+
+### Changes made in this batch
+
+- Updated `MAC_REQUIREMENTS.md` to include Vercel as a supported separate adapter, not an excluded platform.
+- Updated `PROVIDER_CAPABILITY_RESEARCH.md` with a distinct Vercel compatibility row and corrected adapter boundary.
+- Preserved provider capability limitations and the full-product production NO-GO gate.
+
+**Batch 3 completion:** 10 additional canonical Studio documents reviewed. Cumulative canonical root-document review is now 30 of 84 `docs/*.md` files. The broader 136-file Markdown-family inventory includes other documentation roots and non-root locations; these remain to be reconciled.
