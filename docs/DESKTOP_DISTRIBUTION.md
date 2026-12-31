@@ -77,7 +77,7 @@ The download centre is a public release browser inside Studio; it is not an auth
 
 ## Latest packaging evidence — 2026-12-31
 
-Draft PR #641 produced Windows NSIS and Linux AppImage CI artifacts and verified their SHA-256 manifests. The Windows installer is unsigned; Linux is also not a publicly signed release. The macOS package remains unverified/queued. The CI artifacts expire and are review-only, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
+Draft PR #641 produced Windows NSIS and Linux AppImage CI artifacts and verified their SHA-256 manifests. Windows and macOS logs confirm code signing was disabled/not configured for PR builds; Linux artifacts are likewise review-only and no platform's public signing/notarization is established. The macOS x64 and arm64 DMGs were also built and checksum-verified; all three platform packaging jobs passed in Desktop Release run 52868955816. The CI artifacts expire and are review-only, not permanent Downloads assets. No GitHub Release is published. Exact hashes, artifact IDs and workflow evidence are maintained in the PR description.
 
 ## Known limitations
 
