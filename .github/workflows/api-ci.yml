@@ -16,6 +16,8 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
+      - "docs/**"
+      - "README.md"
       - ".github/workflows/api-ci.yml"
   workflow_dispatch:
 
