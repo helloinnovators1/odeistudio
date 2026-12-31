@@ -1,6 +1,6 @@
 # NEXUS project chat API
 
-**Current status (2026-11-21):** the main branch includes authenticated project-scoped JSON chat, SSE streaming, durable owner-scoped conversations, bounded read-only inspection of explicitly attached excerpts, persisted patch proposals, project-owner decisions, signed apply-capability issuance and a merged one-file local companion apply path. Production ODID configuration, MongoDB deployment controls, model credentials, Windows 10 build 18362 acceptance and staging E2E remain open. The basic chat route remains tool-free; the separate inspection route exposes only the attached-excerpt allowlist.
+**Implementation snapshot (2026-11-21; historical status):** the main branch includes authenticated project-scoped JSON chat, SSE streaming, durable owner-scoped conversations, bounded read-only inspection of explicitly attached excerpts, persisted patch proposals, project-owner decisions, signed apply-capability issuance and a one-file local companion apply path. This dated snapshot is not a fresh 2026-12-31 end-to-end acceptance. Production ODID configuration, MongoDB deployment controls, model credentials, Windows target-device acceptance and staging E2E remain open. The basic chat route remains tool-free; the separate inspection route exposes only the attached-excerpt allowlist. See [the 2026-12-31 documentation audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the current review boundary.
 
 ## 1. Identity and authorization
 
