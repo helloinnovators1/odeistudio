@@ -41,4 +41,16 @@ def test_mongo_client_is_created_without_connecting(monkeypatch) -> None:
     assert isinstance(client, FakeClient)
     assert database_name == "odei_test"
     assert captured["uri"] == "mongodb://localhost:27017/"
-    assert captured["kwargs"]["serverSelectionTimeoutMS"] == 3000
+    assert captured["kwargs"] == {
+        "maxPoolSize": 100,
+        "minPoolSize": 0,
+        "waitQueueTimeoutMS": 5_000,
+        "connectTimeoutMS": 5_000,
+        "serverSelectionTimeoutMS": 3_000,
+        "socketTimeoutMS": 20_000,
+    }
+
+
+def test_mongo_client_rejects_minimum_pool_larger_than_maximum() -> None:
+    with pytest.raises(ValueError, match="MONGODB_MIN_POOL_SIZE"):
+        Settings(mongodb_min_pool_size=11, mongodb_max_pool_size=10)
