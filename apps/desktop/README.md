@@ -1,6 +1,6 @@
 # ODEI Studio Desktop Host
 
-The desktop distribution bundles the ODEI Studio web renderer inside the Electron application. Once installed, the IDE shell opens locally and does not depend on the hosted Zuri OS route to render its interface.
+The desktop distribution bundles the ODEI Studio web renderer inside the Electron application. Once installed, the IDE shell opens locally and does not depend on a remote host to render its bundled interface. ODEI Studio is a separate product; do not describe it as Zuri OS.
 
 ## Build a local desktop package
 
@@ -19,7 +19,7 @@ npm run rebuild
 npm run dist
 ```
 
-Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review.
+Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review. Draft PR #641 has verified Windows NSIS and Linux AppImage build artifacts with SHA-256 checks; macOS remains pending. These artifacts are unsigned CI review artifacts and are not public release assets.
 
 Artifacts are written to `apps/desktop/dist`. Windows produces an x64 NSIS installer, macOS produces separate x64 and arm64 DMGs, and Linux produces an x64 AppImage. The CI release workflow rebuilds the renderer, runs the desktop IPC regression tests, packages all three platforms, and generates a consolidated `SHA256SUMS.txt` file. Tag pushes and manual release runs create a **draft** GitHub Release; a maintainer must review and publish it.
 
@@ -34,7 +34,7 @@ npm run rebuild
 npm start
 ```
 
-An unpackaged development run still loads `https://zurios.vercel.app/odeistudio?window=ide` by default. Set `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` to use the local Vite development server.
+Set `ODEI_DESKTOP_URL=https://odeistudio.vercel.app/?window=ide` to open the standalone ODEI Studio hosted IDE during development, or `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` for the local Vite server. The legacy Zuri-host fallback is being removed in draft [PR #641](https://github.com/helloinnovators1/odeistudio/pull/641); do not use it as the product's canonical URL.
 
 ## Native capabilities
 
