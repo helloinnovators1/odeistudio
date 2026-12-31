@@ -81,7 +81,7 @@ npm run path-bridge
 
 Store the same value as `NEXT_PUBLIC_ODEI_PATH_BRIDGE_TOKEN`, or let the Editor prompt and keep it in `sessionStorage['odei-studio.path-bridge-token']` when `/health` reports `tokenRequired:true`. Extension setting: `odei.pathBridgeToken`.
 
-Phase 2b also adds companion **rename / delete** and Monaco text editing — see [`STUDIO_EDITOR_PHASE_2B.md`](./STUDIO_EDITOR_PHASE_2B.md).
+Phase 2b also adds companion **rename / delete** and Monaco text editing — see [`STUDIO_EDITOR_PHASE_2B.md`](STUDIO_EDITOR_PHASE_2B_SOURCE.md).
 
 ## Windows verify (absolute path without typing)
 
@@ -114,4 +114,4 @@ Phase 2b also adds companion **rename / delete** and Monaco text editing — see
 | `apps/web/public/sw.js` | Offline shell SW |
 | `extensions/odei-studio` | Start bridge / allowlist folder commands |
 
-Related: [`STUDIO_EDITOR_WORKSPACE_VIEW.md`](./STUDIO_EDITOR_WORKSPACE_VIEW.md).
+Related: [`STUDIO_EDITOR_WORKSPACE_VIEW.md`](mirror/docs/studio/STUDIO_EDITOR_WORKSPACE_VIEW.md).
