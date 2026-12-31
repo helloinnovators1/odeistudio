@@ -109,6 +109,29 @@ test("fails closed for symlinks inside the public source tree", (t) => {
   assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
 });
 
+test("rejects a symlinked docs parent before clearing generated output", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const docs = path.join(root, "docs");
+  const target = path.join(root, "docs-target");
+  fs.renameSync(docs, target);
+  try {
+    fs.symlinkSync(target, docs, "dir");
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP", "EINVAL"].includes(error?.code)) {
+      t.skip("directory symlinks are unavailable on this platform");
+      return;
+    }
+    throw error;
+  }
+
+  const stale = path.join(target, "html", "internal", "STALE.html");
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Documentation root must be a real directory/);
+  assert.equal(fs.readFileSync(stale, "utf8"), "stale generated page");
+});
+
 test("rejects a symlink as the public documentation root", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "odei-public-root-link-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
