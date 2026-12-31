@@ -66,6 +66,7 @@ test("public library discovers only generated public pages and links to public s
   assert.ok(library.includes('x.path.startsWith("docs/html/public/")'));
   assert.ok(!library.includes('x.path.startsWith("docs/html/")'));
   assert.ok(library.includes("dompurify@3.5.2"));
+  assert.ok(library.includes("marked@18.4.5/lib/marked.umd.js"));
   assert.ok(library.includes('replace(/^docs\\/html\\/public\\//,"docs/public/")'));
   assert.ok(library.includes("/tree/'+BRANCH+'/docs/public"));
 });
