@@ -19,7 +19,7 @@ These are branch/PR checks, not merged-main or production acceptance:
 
 No PR was merged and no production deployment, production database mutation, provider credential change or traffic cutover was performed in this audit pass. Backend latency SLOs and representative staging load/pool-saturation benchmarks remain unmeasured.
 
-**Repository coordination risk:** the first page of the live GitHub open-PR query returned 100 open PRs, all drafts, spanning #535–#643; additional pages were not enumerated. The table above tracks the principal current gates, not every open branch. The full queue needs dependency-aware reconciliation and duplicate/stale-branch triage; no draft should be counted as delivered or merged.
+**Repository coordination risk:** the complete four-page live GitHub open-PR query returned 356 open PRs spanning #188–#643: 342 drafts and 14 non-drafts. Title-based workstream counts: NEXUS/agents 104, desktop/companion 65, repository intelligence 33, MAC/deployment 31, frontend/IDE 30, documentation 24, MCP/tools 24, MAD/operations 17, CI/security 6 and other 22. The table above tracks the principal current gates, not every open branch. The full queue needs dependency-aware reconciliation and duplicate/stale-branch triage; no draft should be counted as delivered or merged.
 
 ## Cross-document consistency corrections applied in this audit
 
