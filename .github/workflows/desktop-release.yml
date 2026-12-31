@@ -123,6 +123,8 @@ jobs:
           fs.writeFileSync("SHA256SUMS.txt", lines.join("\n") + "\n");
           NODE
           test -s SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v6
         with:
