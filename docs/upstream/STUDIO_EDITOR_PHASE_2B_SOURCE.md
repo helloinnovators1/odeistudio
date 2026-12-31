@@ -22,7 +22,7 @@
 
 ```powershell
 # Companion
-$env:ODEI_PATH_BRIDGE_TOKEN = "local-dev-secret"
+$env:ODEI_PATH_BRIDGE_TOKEN = "[GENERATE_A_RANDOM_LOCAL_DEV_TOKEN]"
 npm run path-bridge
 # or auto-generate once:
 $env:ODEI_PATH_BRIDGE_AUTO_TOKEN = "1"
