@@ -82,7 +82,7 @@ When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` co
 1. Configure and staging-test the real ODID issuer/client/redirect/resource/scope and token lifecycle.
 2. Configure production API issuer/JWKS/audience/client allowlist, CORS, MongoDB replica set and model credentials.
 3. Install and validate the companion on the user's Windows 10 build 18362 environment; scan explicitly selected folders and test a real browser-to-companion apply flow.
-4. Implement durable rollback/recovery and multi-file transactions.
+4. Complete cross-platform fault-injection, crash/restart and target-device acceptance for the existing companion transaction journal; expose governed multi-file apply in the UI only after the durable NEXUS approval-to-dispatch and recovery gates pass.
 5. Implement isolated command/test execution, then agent orchestration, CLI, background/cloud agents and MAC/MAD.
 6. Complete production hosting, observability, backups, incident and deployment/rollback runbooks.
 
