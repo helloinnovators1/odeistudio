@@ -1,5 +1,7 @@
 # ODEI Studio Pull Request and Branch Reconciliation — 2026-12-03
 
+**Historical snapshot warning (2026-12-31):** this reconciliation records the repository state and open PRs as of 2026-12-03. Do not use its branch counts, PR states or CI results as current. The 2026-12-31 audit branch inventories the current documentation set; re-fetch exact PR heads and workflows before release decisions. Current open work includes #641 (latest inspected head passed API CI/Security/Desktop Release), #642 (documentation audit, exact-head checks pending), #634 (journal manifest validation, exact-head checks passed) and #643 (MongoDB pool/readiness work stacked on #634, exact-head revalidation pending). None is merged by this note.
+
 ## Scope and baseline
 
 Repository: `helloinnovators1/odeistudio`  
