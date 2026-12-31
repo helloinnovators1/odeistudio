@@ -69,3 +69,28 @@ test("public library discovers only generated public pages and links to public s
   assert.ok(library.includes('replace(/^docs\\/html\\/public\\//,"docs/public/")'));
   assert.ok(library.includes("/tree/'+BRANCH+'/docs/public"));
 });
+
+test("fails closed for symlinks inside the public source tree", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.symlinkSync(path.join(root, "docs", "internal"),
+    path.join(root, "docs", "public", "linked-internal"), "dir");
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Symbolic links are not allowed in public documentation/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
+});
+
+test("rejects a symlink as the public documentation root", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "odei-public-root-link-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "docs", "internal"), { recursive: true });
+  fs.symlinkSync(path.join(root, "docs", "internal"),
+    path.join(root, "docs", "public"), "dir");
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /must be a real directory/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
+});
