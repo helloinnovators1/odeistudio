@@ -19,7 +19,7 @@ npm run rebuild
 npm run dist
 ```
 
-Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review. Draft PR #641 has verified Windows NSIS, Linux AppImage and macOS x64/arm64 DMG build artifacts with SHA-256 checks. All three platform packaging jobs passed; signing/notarization remains disabled for PR builds. These artifacts are temporary CI review artifacts and are not public release assets.
+Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review. Draft PR #641 has previously produced Windows NSIS, Linux AppImage and macOS x64/arm64 DMG CI artifacts with SHA-256 checks. However, the newest inspected PR head had Desktop Release queued and API CI failing in browser E2E; earlier packaging results are not current-head acceptance. Signing/notarization remains disabled for PR builds. Any CI artifacts are temporary review artifacts and are not public release assets.
 
 Artifacts are written to `apps/desktop/dist`. Windows produces an x64 NSIS installer, macOS produces separate x64 and arm64 DMGs, and Linux produces an x64 AppImage. The CI release workflow rebuilds the renderer, runs the desktop IPC regression tests, packages all three platforms, and generates a consolidated `SHA256SUMS.txt` file. Tag pushes and manual release runs create a **draft** GitHub Release; a maintainer must review and publish it.
 
