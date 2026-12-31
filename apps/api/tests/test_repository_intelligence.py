@@ -83,6 +83,9 @@ def test_non_source_documents_do_not_create_false_symbol_references():
         for symbol in result["symbols"]
     )
     assert result["references"] == []
+    assert {chunk["path"] for chunk in result["chunks"]} == {
+        "src/worker.ts", "README.md", "package.json",
+    }
 
 
 class Cursor:
