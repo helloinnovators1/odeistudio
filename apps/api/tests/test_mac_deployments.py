@@ -291,3 +291,34 @@ async def test_worker_mutations_reject_malformed_attempt_and_worker_identities_b
     for call in invalid_calls:
         with pytest.raises(MacDeploymentError):
             await call()
+
+@pytest.mark.asyncio
+async def test_record_provider_deployment_cannot_replace_recorded_identity():
+    store = MongoMacDeploymentStore(Attempts(), Environments())
+    attempt = await store.create_attempt(
+        environment="staging", version=7, provider="aws",
+        idempotency_key="provider-record-identity-123", actor="oidc-operator",
+    )
+    await store.claim(attempt_id=attempt["_id"], worker_id="worker-1")
+    recorded = await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="provider-deploy-original",
+    )
+    assert recorded["provider_deployment_id"] == "provider-deploy-original"
+
+    with pytest.raises(MacDeploymentConflict, match="provider deployment identity conflicts"):
+        await store.record_provider_deployment(
+            attempt_id=attempt["_id"], worker_id="worker-1",
+            provider_deployment_id="provider-deploy-substituted",
+        )
+
+    unchanged = await store.get(attempt["_id"])
+    assert unchanged["state"] == "running"
+    assert unchanged["provider_deployment_id"] == "provider-deploy-original"
+
+    repeated = await store.record_provider_deployment(
+        attempt_id=attempt["_id"], worker_id="worker-1",
+        provider_deployment_id="provider-deploy-original",
+    )
+    assert repeated["provider_deployment_id"] == "provider-deploy-original"
+
