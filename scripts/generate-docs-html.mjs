@@ -18,11 +18,11 @@ function walk(dir){
  });
 }
 function validatePublicLinks(source,file){
- const expression=/!?\\[[^\\]]+\\]\\((<[^>]+>|[^)\\s]+)(?:\\s+["'][^)]*["'])?\\)/g;
+ const expression=/!?\[[^\]]+\]\((<[^>]+>|[^)\s]+)(?:\s+["'][^)]*["'])?\)/g;
  let match;
  while((match=expression.exec(source))!==null){
   const raw=match[1].replace(/^<|>$/g,"");
-  if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\\/\\/|#)/i.test(raw))continue;
+  if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw))continue;
   let decoded;
   try{decoded=decodeURIComponent(raw);}catch{throw new Error("Invalid local documentation link encoding: "+path.relative(publicDocs,file)+" -> "+raw);}
   const target=decoded.split("#",1)[0].split("?",1)[0];
