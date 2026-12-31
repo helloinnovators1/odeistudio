@@ -1,6 +1,6 @@
 # ODEI Studio Desktop Host
 
-The desktop distribution bundles the ODEI Studio web renderer inside the Electron application. Once installed, the IDE shell opens locally and does not depend on a remote host to render its bundled interface. ODEI Studio is a separate product; do not describe it as Zuri OS.
+The desktop distribution bundles the ODEI Studio web renderer inside the Electron application. Once installed, the IDE shell opens locally and does not depend on the hosted ODEI Studio website to render its interface.
 
 ## Build a local desktop package
 
@@ -34,7 +34,7 @@ npm run rebuild
 npm start
 ```
 
-Set `ODEI_DESKTOP_URL=https://odeistudio.vercel.app/?window=ide` to open the standalone ODEI Studio hosted IDE during development, or `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` for the local Vite server. The legacy Zuri-host fallback is being removed in draft [PR #641](https://github.com/helloinnovators1/odeistudio/pull/641); do not use it as the product's canonical URL.
+An unpackaged development run still loads `https://odeistudio.vercel.app/?window=ide` by default. Set `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` to use the local Vite development server.
 
 ## Native capabilities
 
