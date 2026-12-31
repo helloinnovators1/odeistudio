@@ -29,6 +29,7 @@ No PR was merged and no production deployment, production database mutation, pro
 - Removed a user-specific local-companion installation detail from public workspace documentation and replaced it with a general install/health/pairing requirement.
 - Updated desktop packaging evidence to the latest inspected PR #641 head, which passed API CI, Security Scanning and Desktop Release; artifacts remain unsigned review outputs, not a public release.
 - Verified the public HTML generator in PR #638 reads only `docs/public/`, rejects symlinked/restricted publication paths, clears stale generated output before validation, and produces a public-only HTML tree. The separate private/internal documentation collection is not yet privately hosted or access-controlled; publication isolation is not a substitute for private storage.
+- Found an unversioned `marked` CDN reference in the public documentation renderer. PR #638 now pins `marked@18.4.5` to its UMD bundle in both the generated-page template and public library shell, with regression assertions; generated public HTML must be rebuilt and rechecked on the exact head.
 
 ## Executive findings
 
