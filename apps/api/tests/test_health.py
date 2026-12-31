@@ -3,8 +3,8 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from odei_api.main import app
 import odei_api.main as main_module
+from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 
 client = TestClient(app)
