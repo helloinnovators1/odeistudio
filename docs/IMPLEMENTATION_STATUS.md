@@ -1,6 +1,6 @@
 # Implementation Status
 
-> **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.
+> **Historical repository reconciliation (2026-12-03):** This snapshot is not a current 2026-12-31 status report. Use the [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the latest inventory and open-PR references; reconcile implementation status against current main and exact-head CI before treating any historical claim as current. Draft PRs remain unmerged.
 
 
 ## Current authoritative snapshot — 2026-11-29
