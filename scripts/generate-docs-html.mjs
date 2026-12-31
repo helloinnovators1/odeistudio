@@ -3,6 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 const root=path.resolve(process.argv[2]||process.cwd());
 const docs=path.join(root,"docs"),out=path.join(docs,"html");
+function assertRealDirectory(directory,label){
+ const stat=fs.lstatSync(directory);
+ if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error(label+" must be a real directory: "+path.relative(root,directory));
+}
+assertRealDirectory(root,"Repository root");
+assertRealDirectory(docs,"Documentation root");
 const exts=new Set([".md",".mdx",".rst",".txt"]),skip=new Set([".git","node_modules"]);
 const publicDocs=path.join(docs,"public"),restrictedNames=/^\.?(?:internal|private|confidential|restricted|secret|sensitive|non[-_.]?public)(?:[-_.]|$)/i;
 function walk(dir){
