@@ -50,6 +50,30 @@ test("publishes only docs/public, removes stale output, and rewrites local Markd
   assert.match(Buffer.from(encoded, "base64").toString("utf8"), /\]\(MODEL_PROVIDERS\.html\)/);
 });
 
+test("fails closed when a public document links outside docs/public", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "docs", "public", "README.md"),
+    "# Public docs\\n\\n[Private](../../internal/SECRET.md)\\n");
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Public documentation link escapes docs\\/public/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
+});
+
+test("fails closed when a public document links to a missing public page", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "docs", "public", "README.md"),
+    "# Public docs\\n\\n[Missing](MISSING.md)\\n");
+
+  const result = spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Public documentation link target does not exist/);
+  assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
+});
+
 test("fails closed and leaves no generated pages when a restricted path is inside docs/public", (t) => {
   const root = fixture();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
