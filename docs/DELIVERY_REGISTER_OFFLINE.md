@@ -6,6 +6,8 @@
 **Tracking pull request:** [#159 — Bundle ODEI Studio for offline desktop distribution](https://github.com/helloinnovators1/odeistudio/pull/159)  
 **Release posture:** draft PR; no merge, deployment, or public release.
 
+**Historical snapshot warning (2026-12-31):** this register records the 2026-12-02 PR #159 state. Its macOS-queued result and branch evidence are stale. The last fully validated PR #641 head later passed Windows, Linux and macOS Desktop Release packaging; a newer responsive-height test head is under exact-head validation. No public signed desktop release or target-device acceptance is established. See the 2026-12-31 ecosystem audit for current PR evidence.
+
 This register distinguishes code present in the repository from CI evidence, device acceptance, and work that is not yet implemented. A checked-in specification or a passing unit test is not proof of end-to-end production capability.
 
 ## 1. Deliverables present in the repository
