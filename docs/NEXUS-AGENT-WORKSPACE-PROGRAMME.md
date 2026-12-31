@@ -55,7 +55,7 @@ The UI mode label is never an authorization boundary. The API must enforce mode 
 - [ ] Extend capability policy to integrations and host capabilities; complete unified context picker and provenance preview.
 - [ ] Deliver unified context picker and provenance preview.
 - Standardize tool event schema and streamed execution timeline.
-- Add per-hunk review and durable crash-recoverable multi-file transactions. The companion now accepts signed batches of up to 20 files, preflights all base hashes, applies each file atomically, and attempts reverse-order hash-guarded compensation on failure. This is not a crash-atomic filesystem transaction: a durable journal and restart recovery remain required before claiming full transactional guarantees.
+- Extend per-hunk review and acceptance of the existing durable multi-file recovery foundation. The companion accepts signed batches of up to 20 files, preflights all base hashes, writes a durable before-image journal before mutation, applies each file atomically, attempts reverse-order hash-guarded compensation, and recovers pending transactions at startup. This is recoverable multi-file application, not a single crash-atomic filesystem transaction. Remaining gates are mandatory journal/lease enforcement on every writer, complete fault injection, persisted-manifest validation, target-device restart/power-loss acceptance and multi-file NEXUS UI integration.
 
 ### P2 — durable agent runtime
 - Durable sessions, checkpoints, queue/steer/stop/resume and replay.
