@@ -59,3 +59,13 @@ test("fails closed and leaves no generated pages when a restricted path is insid
   assert.match(result.stderr, /Restricted publication path rejected/);
   assert.deepEqual(fs.readdirSync(path.join(root, "docs", "html")), []);
 });
+
+test("public library discovers only generated public pages and links to public sources", () => {
+  const libraryPath = path.resolve(path.dirname(script), "../docs/index.html");
+  const library = fs.readFileSync(libraryPath, "utf8");
+  assert.ok(library.includes('x.path.startsWith("docs/html/public/")'));
+  assert.ok(!library.includes('x.path.startsWith("docs/html/")'));
+  assert.ok(library.includes("dompurify@3.5.2"));
+  assert.ok(library.includes('replace(/^docs\\/html\\/public\\//,"docs/public/")'));
+  assert.ok(library.includes("/tree/'+BRANCH+'/docs/public"));
+});
