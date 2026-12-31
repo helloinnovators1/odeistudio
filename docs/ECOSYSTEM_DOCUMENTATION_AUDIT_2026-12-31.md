@@ -845,3 +845,14 @@ These are exact-head workflow results for the audit commit. The combined Vercel 
 PR #641 exact responsive-shell head remains `b947b035bfd60c00a8056f10f45673497a41bb43`. Its browser suite covers a width matrix and short-height viewports including 1024×480 and 1440×480; the added assertions check IDE shell, titlebar and NEXUS panel bounds and short-desktop document overflow. Previously recorded exact-head checks: API CI 8/8, Security Scanning 5/5, Vitest 20 files / 141 tests, Playwright 30/30 and ODID auth smoke 1/1. Issue #64 was updated with this narrow evidence and remains open/release-blocking for authenticated conversation/task/patch-review/companion/MAC/MAD journeys, keyboard and screen-reader acceptance, automated accessibility scans, deterministic visual baselines and real-device verification.
 
 The documentation inventory remains bounded as stated above: Markdown-family semantic review is complete for the audited branch tree, and targeted operational configuration/specification review is recorded. This is not a line-by-line audit of all non-Markdown files or all source/tests, and it does not establish external provider, staging, deployment or production readiness. Continue source-to-code reconciliation and non-Markdown artifact review; retain the NEXUS write-capability and project-deletion safety gates.
+
+
+### Follow-up validation of audit refresh commit — 2026-12-31 UTC
+
+The documentation follow-up commit `eab208121ab1ffc64f7a943cd6b36d4e7a6c33bb` has now completed its newly triggered workflows:
+- Push API CI run `52931487638`: **9/9 jobs passed**.
+- Pull-request API CI run `52931494690`: **9/9 jobs passed**.
+- Pull-request Security Scanning run `52931494716`: **5/5 jobs passed**.
+- The commit's combined Vercel status is **success** for the `odeistudio-api` project only. This is not a frontend deployment or production browser acceptance signal.
+
+This follow-up validates the documentation-only commit and its CI/security checks. It does not broaden the review scope: the complete line-by-line audit of all non-Markdown source/configuration/test files remains work to be done, and runtime, authenticated UI, staging and production acceptance remain separately gated.
