@@ -6,7 +6,6 @@ import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
-  isCompanionAvailable,
   disconnectFromCompanion,
   listWorkspaces,
   listWorkspaceFiles,
@@ -56,8 +55,6 @@ export default function App() {
   const [initialMode, setInitialMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
-  const [companionAvailable, setCompanionAvailable] = useState(false);
-  const companionStatusRef = useRef(false);
   const [token, setToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
@@ -273,29 +270,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [chatOpen]);
 
-  useEffect(() => {
-    let active = true;
-    let checking = false;
-    const refreshCompanionStatus = async () => {
-      if (checking || connected) return;
-      checking = true;
-      const available = await isCompanionAvailable();
-      if (active) {
-        if (available !== companionStatusRef.current) {
-          companionStatusRef.current = available;
-          setMessage(available
-            ? "Local companion detected. Click Connect local companion to pair and access explicitly selected folders."
-            : "Local companion is offline. The hosted IDE remains available; local-folder access requires the optional desktop companion.");
-        }
-        setCompanionAvailable(available);
-      }
-      checking = false;
-    };
-    void refreshCompanionStatus();
-    const timer = window.setInterval(() => void refreshCompanionStatus(), 8_000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [connected]);
-
   async function connect() {
     setBusy(true);
     setError("");
@@ -306,7 +280,6 @@ export default function App() {
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : "Connection failed.";
       const unavailable = cause instanceof TypeError || /failed to fetch|networkerror|connection refused/i.test(detail);
-      setCompanionAvailable(false);
       setMessage(unavailable
         ? "Local companion is offline. The hosted IDE remains available; install and launch the optional desktop companion to access local folders."
         : "The local companion could not be connected.");
@@ -750,14 +723,14 @@ export default function App() {
             <p>The hosted IDE works without a desktop companion. Install and launch the optional local companion only when you want to browse folders on this computer.</p>
           </div>
           <div className="connect-actions">
-            {!connected && companionAvailable && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Checking…" : "Connect local companion"}</button>}
-            {!connected && !companionAvailable && <button className="primary-button" disabled={busy} onClick={() => setDownloadsOpen(true)}>Check desktop downloads</button>}
+            {!connected && <button className="primary-button" disabled={busy} onClick={() => void connect()}>{busy ? "Checking…" : "Check local companion"}</button>}
+            {!connected && <button type="button" className="secondary-button" onClick={() => setDownloadsOpen(true)}>Desktop downloads</button>}
             {connected && <><label htmlFor="pairing-code">One-time pairing code</label><input id="pairing-code" type="password" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Code from companion console" /><button className="primary-button" disabled={busy} onClick={() => void pair()}>Pair device</button></>}
           </div>
         </section>
       )}
 
-      <div className="connection-status" role="status" aria-live="polite"><span>Local companion: {connected ? "Connected" : companionAvailable ? "Online" : "Offline (optional)"}</span>{busy ? " · Working…" : ` · ${message}`}{error && <span className="inline-error">{error}</span>}</div>
+      <div className="connection-status" role="status" aria-live="polite"><span>Local companion: {connected ? "Connected" : "Not connected (optional)"}</span>{busy ? " · Working…" : ` · ${message}`}{error && <span className="inline-error">{error}</span>}</div>
 
       <div className={`workbench ${chatOpen ? `chat-${chatSide}` : "chat-closed"} mobile-${mobileView}`}>
         <nav className="activity-rail" aria-label="Activity bar">
