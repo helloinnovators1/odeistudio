@@ -11,7 +11,7 @@
 - Tabs: multiple read-only files can be opened, activated and closed.
 - Bottom panel: output/status messages, an honest no-LSP Problems surface and a disabled terminal explanation.
 - Patch preview: an explicit editor action opens a proposed-content dialog and requests a live, SHA-256-checked unified diff from the local companion. Preview itself does not write; a separate project-owner-approved one-file apply path is available through the signed companion capability.
-- NEXUS panel: authenticated project-scoped chat with explicit cloud consent, SSE responses, durable owner-scoped history, attached-excerpt read-only tools, task planning, persisted patch proposals and owner decisions. A separately approved one-file proposal can be applied through the paired companion with a signed capability and fresh challenge. Whole-workspace tool access, rollback and execution are not available.
+- NEXUS panel: authenticated project-scoped chat with explicit cloud consent, SSE responses, durable owner-scoped history, attached-excerpt read-only tools, task planning, persisted patch proposals and owner decisions. A separately approved one-file proposal can be applied through the paired companion with a signed capability and fresh challenge. Whole-workspace tool access, general rollback and an interactive terminal are not available in this workspace UI. A separate approved-profile cloud execution flow exists for owner-approved tasks with distinct upload/execution consent; it is not a general model-controlled terminal or arbitrary workspace-write capability.
 
 ## NEXUS chat panel position
 
