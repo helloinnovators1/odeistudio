@@ -394,3 +394,29 @@ test("desktop IDE shell fits short viewport heights without document overflow", 
       .toBeLessThanOrEqual(dimensions.viewportHeight);
   }
 });
+
+
+test("downloads dialog traps keyboard focus and restores its opener", async ({ page }) => {
+  await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  await page.goto("/?window=ide");
+  const opener = page.getByRole("button", { name: "Open downloads" });
+  await opener.click();
+
+  const dialog = page.getByRole("dialog", { name: "ODEI Studio downloads" });
+  const close = dialog.getByRole("button", { name: "Close downloads" });
+  const allReleases = dialog.getByRole("link", { name: "All releases" });
+  await expect(dialog).toBeVisible();
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(allReleases).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
