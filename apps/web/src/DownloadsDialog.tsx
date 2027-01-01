@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./downloads-dialog.css";
 
 interface ReleaseAsset {
@@ -55,9 +55,49 @@ export function isInstallerAsset(name: string): boolean {
 }
 
 export default function DownloadsDialog({ onClose }: Props) {
+  const dialogRef = useRef<HTMLElement | null>(null);
   const [releases, setReleases] = useState<StudioRelease[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const closeButton = dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close downloads"]');
+    closeButton?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true");
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
+  }, [onClose]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,7 +124,7 @@ export default function DownloadsDialog({ onClose }: Props) {
 
   return (
     <div className="studio-dialog-backdrop downloads-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="studio-feature-dialog downloads-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-downloads-title">
+      <section ref={dialogRef} tabIndex={-1} className="studio-feature-dialog downloads-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-downloads-title">
         <div className="studio-dialog-heading">
           <div><strong id="studio-downloads-title">ODEI Studio downloads</strong><small>Official desktop installers and release verification files</small></div>
           <button type="button" aria-label="Close downloads" onClick={onClose}>×</button>
