@@ -97,15 +97,71 @@ def _python_analysis(path: str, content: str) -> tuple[list[dict], list[tuple[st
     return symbols[:_MAX_SYMBOLS_PER_FILE], loaded[:_MAX_REFERENCES_PER_FILE], imports[:_MAX_IMPORTS_PER_FILE]
 
 
+def _javascript_code_mask(content: str) -> str:
+    """Mask comments and quoted text while preserving offsets and line numbers."""
+    masked = list(content)
+    state = "code"
+    quote = ""
+    escaped = False
+    index = 0
+    while index < len(content):
+        char = content[index]
+        following = content[index + 1] if index + 1 < len(content) else ""
+        if state == "code":
+            if char == "/" and following == "/":
+                masked[index] = masked[index + 1] = " "
+                state = "line_comment"
+                index += 2
+                continue
+            if char == "/" and following == "*":
+                masked[index] = masked[index + 1] = " "
+                state = "block_comment"
+                index += 2
+                continue
+            if char in {"'", '"', "`"}:
+                quote = char
+                masked[index] = " "
+                state = "quoted"
+                escaped = False
+        elif state == "line_comment":
+            if char == "\n":
+                state = "code"
+            else:
+                masked[index] = " "
+        elif state == "block_comment":
+            if char == "*" and following == "/":
+                masked[index] = masked[index + 1] = " "
+                state = "code"
+                index += 2
+                continue
+            if char != "\n":
+                masked[index] = " "
+        else:
+            if char == "\n":
+                # Keep line positions stable even in multiline strings/templates.
+                masked[index] = "\n"
+            else:
+                masked[index] = " "
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                state = "code"
+        index += 1
+    return "".join(masked)
+
+
 def _javascript_analysis(content: str) -> tuple[list[dict], list[str]]:
+    code = _javascript_code_mask(content)
     symbols: list[dict] = []
     for kind, pattern in _JS_DEFINITIONS:
-        for match in pattern.finditer(content):
+        for match in pattern.finditer(code):
             symbols.append({
                 "name": match.group(1),
                 "qualified_name": match.group(1),
                 "kind": kind,
-                "line": content.count("\n", 0, match.start()) + 1,
+                "line": code.count("\n", 0, match.start()) + 1,
             })
             if len(symbols) >= _MAX_SYMBOLS_PER_FILE:
                 break
