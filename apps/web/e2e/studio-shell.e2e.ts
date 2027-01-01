@@ -313,18 +313,30 @@ test("touch controls and compact home composer remain usable on narrow phones", 
   }
 });
 
-test("hosted IDE offers downloads instead of connecting when the local companion is offline", async ({ page }) => {
-  await page.route("http://127.0.0.1:8765/health", (route) => route.abort());
+test("hosted IDE checks the optional local companion only after explicit user action", async ({ page }) => {
+  let healthChecks = 0;
+  await page.route("http://127.0.0.1:8765/health", (route) => {
+    healthChecks += 1;
+    return route.abort();
+  });
   await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
   // The hosted workspace lives at the IDE route; the root route intentionally opens the home launcher.
   await page.goto("/?window=ide");
-  await expect(page.locator(".connection-status")).toContainText("Offline (optional)");
+  await expect(page.locator(".connection-status")).toContainText("Not connected (optional)");
+  // Merely opening the hosted IDE must not probe the user's loopback network.
+  await page.waitForTimeout(250);
+  expect(healthChecks).toBe(0);
+
+  await page.getByRole("button", { name: "Check local companion" }).click();
+  await expect(page.locator(".connection-status")).toContainText("Local companion is offline");
+  await expect(page.locator(".connection-status")).toContainText("desktop companion was not detected");
+  expect(healthChecks).toBe(1);
+
   // The persistent title-bar Downloads action remains available in every hosted IDE state.
   const downloads = page.getByRole("button", { name: "Open downloads" });
   await expect(downloads).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect local companion" })).toHaveCount(0);
   await downloads.click();
   await expect(page.getByRole("dialog", { name: "ODEI Studio downloads" })).toContainText(
     "No public installer release has been published yet.",
