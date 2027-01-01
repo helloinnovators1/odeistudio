@@ -265,9 +265,10 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         if suffix == ".py":
             candidates = analysis["loaded"]
         elif suffix in {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}:
+            masked_lines = _javascript_code_mask(content).splitlines()
             candidates = (
                 (match.group(0), line_number)
-                for line_number, line in enumerate(lines, start=1)
+                for line_number, line in enumerate(masked_lines, start=1)
                 for match in _IDENTIFIER.finditer(line)
             )
         else:
