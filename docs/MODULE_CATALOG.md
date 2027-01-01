@@ -86,3 +86,10 @@ The 2026-11-30 inventory above remains a historical module-count baseline. The f
 **Documentation audit:** PR #642 head `c713bcaf2f697b6ef85611533cf1f7e12b84a441` semantically classifies all 47 historical mirror Markdown files and has begun canonical source-to-code review. Its latest exact-head CI was pending/not fully materialized at last poll. Do not mark documentation audit complete until the 136-file retrieval inventory, canonical/non-Markdown source reconciliation and contradictions are resolved.
 
 Do not infer that any open PR is merged or that CI success means production readiness. Preserve the existing 30-module logical inventory until a full current-source reconciliation justifies changing it.
+
+
+## Model training and fine-tuning status
+
+The current 30-module catalog does not establish a complete ODEI-native model-training module. NEXUS inference/provider integrations and repository embedding/retrieval foundations are distinct from training. The AI Contribution and Privacy Center is a product/security specification; it explicitly does not prove that contribution ingestion or a training pipeline is implemented.
+
+Treat native dataset management, training/fine-tuning orchestration, checkpoint lineage, evaluation, model registry/promotion, serving and unlearning as **not verified / not delivered** until each has implementation, automated tests and operational acceptance evidence. Do not count model-provider inference or embedding generation as model training. If native model training is approved as a product capability, add it as a separately scoped module with privacy, consent, tenant isolation, compute-cost, safety-evaluation and rollback gates rather than inflating the existing module completion counts.
