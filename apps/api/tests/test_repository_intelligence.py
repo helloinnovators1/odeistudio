@@ -56,19 +56,19 @@ def test_javascript_comments_and_strings_do_not_create_symbols_or_references():
     result = analyze_repository([
         {
             "path": "src/worker.ts",
-            "content": "export function startWorker() { return true; }\\n",
+            "content": "export function startWorker() { return true; }\n",
         },
         {
             "path": "src/main.ts",
             "content": (
-                "// startWorker() is only mentioned here\\n"
-                "const documentation = 'startWorker is a string, not a call';\\n"
-                "/* startWorker(); */\\n"
+                "// startWorker() is only mentioned here\n"
+                "const documentation = 'startWorker is a string, not a call';\n"
+                "/* startWorker(); */\n"
             ),
         },
         {
             "path": "src/notes.ts",
-            "content": "// export function fakeWorker() {}\\n",
+            "content": "// export function fakeWorker() {}\n",
         },
     ])
 
