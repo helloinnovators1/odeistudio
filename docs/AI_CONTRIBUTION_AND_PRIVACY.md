@@ -2,6 +2,20 @@
 
 **Status:** Product/security specification; implementation is not yet verified.
 
+
+## Model training capability boundary
+
+**Implementation status: no complete ODEI-native model-training lifecycle is verified in the repository evidence reviewed for this audit.** Existing NEXUS provider calls and model inference, provider/model selection, embedding generation and semantic retrieval are not model training or fine-tuning.
+
+The following must remain separately tracked as unverified/not delivered until code, tests and operational evidence demonstrate otherwise:
+- governed dataset ingestion, provenance, consent, curation, deduplication and versioning;
+- training/fine-tuning job orchestration, compute/runtime adapters, quotas and cancellation;
+- checkpoint/artifact storage, lineage and reproducibility;
+- evaluation datasets, safety/privacy benchmarks, regression gates and model promotion;
+- trained-model registry, deployment/serving, monitoring, rollback and deletion/unlearning controls.
+
+The three contribution settings below are a product/security specification, not an implemented training-data pipeline. They do not authorize provider training, and their presence must not be used to claim that ODEI currently trains models. Any future training implementation must enforce the consent, tenant-isolation, withdrawal, retention and audit boundaries in this document before collecting or exporting training data.
+
 ## Product decision: contribution defaults
 
 ODEI Studio will expose three independent contribution controls. The requested product default for each control is **ON**:
