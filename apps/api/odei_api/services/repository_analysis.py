@@ -259,7 +259,6 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
     references_by_file: dict[str, list[dict[str, Any]]] = {}
     for path, analysis in analyses.items():
         content = analysis["content"]
-        lines = content.splitlines()
         refs: list[dict[str, Any]] = []
         suffix = PurePosixPath(path).suffix.casefold()
         if suffix == ".py":
