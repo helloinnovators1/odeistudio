@@ -324,6 +324,8 @@ test("hosted IDE checks the optional local companion only after explicit user ac
   );
   // The hosted workspace lives at the IDE route; the root route intentionally opens the home launcher.
   await page.goto("/?window=ide");
+  await expect(page.locator(".welcome-strip")).toBeVisible();
+  await expect(page.locator(".connection-status")).toBeVisible();
   await expect(page.locator(".connection-status")).toContainText("Not connected (optional)");
   // Merely opening the hosted IDE must not probe the user's loopback network.
   await page.waitForTimeout(250);
