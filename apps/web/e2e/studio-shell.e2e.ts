@@ -420,3 +420,45 @@ test("downloads dialog traps keyboard focus and restores its opener", async ({ p
   await expect(opener).toBeFocused();
 });
 
+
+test("home and IDE expose names for visible controls and alternatives for images", async ({ page }) => {
+  for (const route of ["/", "/?window=ide"]) {
+    await page.goto(route);
+    const audit = await page.evaluate(() => {
+      const visible = (element: Element) => {
+        const node = element as HTMLElement;
+        return node.getClientRects().length > 0 && !node.closest('[aria-hidden="true"]');
+      };
+      const controls = Array.from(document.querySelectorAll(
+        'button, input:not([type="hidden"]), select, textarea, [role="button"], [role="checkbox"], [role="combobox"]',
+      )).filter(visible);
+      const unnamed = controls.filter((element) => {
+        const node = element as HTMLElement;
+        const labelledBy = node.getAttribute("aria-labelledby")
+          ?.split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+          .filter(Boolean)
+          .join(" ");
+        const nativeLabels = "labels" in node
+          ? Array.from((node as HTMLInputElement).labels ?? []).map((label) => label.textContent?.trim() ?? "").join(" ")
+          : "";
+        return !(
+          node.getAttribute("aria-label")?.trim() ||
+          labelledBy ||
+          nativeLabels ||
+          node.innerText?.trim() ||
+          (node as HTMLInputElement).value?.trim() ||
+          node.getAttribute("title")?.trim()
+        );
+      }).map((element) => element.outerHTML.slice(0, 180));
+      const imagesWithoutAlt = Array.from(document.querySelectorAll("img:not([alt])"))
+        .filter(visible)
+        .map((image) => image.outerHTML.slice(0, 180));
+      const hasMainLandmark = Boolean(document.querySelector("main, [role='main']"));
+      return { unnamed, imagesWithoutAlt, hasMainLandmark };
+    });
+    expect(audit.unnamed, `unnamed visible controls on ${route}`).toEqual([]);
+    expect(audit.imagesWithoutAlt, `images without alt attributes on ${route}`).toEqual([]);
+    expect(audit.hasMainLandmark, `missing main landmark on ${route}`).toBe(true);
+  }
+});
