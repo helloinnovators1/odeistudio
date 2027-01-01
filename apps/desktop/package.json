@@ -11,7 +11,9 @@
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder",
     "postinstall": "node scripts/patch-node-gyp.cjs",
-    "patch:node-gyp": "node scripts/patch-node-gyp.cjs"
+    "patch:node-gyp": "node scripts/patch-node-gyp.cjs",
+    "test:node-gyp": "node --test tests/patch-node-gyp.test.cjs",
+    "test:desktop": "npm run test:security && npm run test:node-gyp"
   },
   "dependencies": {
     "node-pty": "1.1.0"
