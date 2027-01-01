@@ -993,3 +993,18 @@ Answer to the model-training question remains **No verified end-to-end ODEI-nati
 This batch reconciles the product catalogue, roadmap, upstream AI/model references and privacy specification. It does not run a model-training job, provision GPU infrastructure, verify provider contracts or prove that contribution controls exist in runtime. The full code/configuration and upstream mirror audit remains ongoing.
 
 **Batch 6 completion:** 14 additional canonical/upstream product and model documents reviewed. Across six batches, at least 80 canonical/upstream documents have been semantically reviewed/reconciled, alongside 12 CI/deployment configuration files. The 136-file Markdown-family inventory is still a scope baseline; exhaustive line-by-line reconciliation of every Markdown file, all 143 Python and 47 TypeScript files, every test and every non-Markdown asset remains open.
+
+
+## Exact-head verification and scope clarification — 2027-01-01 UTC
+
+The current audit branch head is `68a43cf526348b348e986d93ddf9d676dbe15afa`.
+
+- API CI PR run [53134989956](https://github.com/helloinnovators1/odeistudio/actions/runs/53134989956) completed successfully: **9/9 jobs passed**, including both Windows Python matrix jobs, MongoDB integration, web, desktop security, documentation links and production-smoke script validation.
+- Security Scanning PR run [53134990036](https://github.com/helloinnovators1/odeistudio/actions/runs/53134990036) completed successfully: **5/5 jobs passed**, including Python, web and desktop dependency audits, CodeQL and secret scanning.
+- The following current candidate heads were also refreshed: #641 `fa8d10b31f1f5022dd4aecd77d2957d76d57a2bc` API CI/Security passed; #643 `8a07ff006d6adff2eb21283ba5c59e56d07ecec0` API CI/Security/Container Build passed; #645 `db42b8870a5a4296fd37358f32e2b2a900d546f4` API CI/Security/Container Build passed; #646 `7235cafbc668c5ec17394b80897928bea7a50736` API CI/Security/Container Build passed; #200 `2c215a13662ddb65bf475c8cd1a65f19685859f1` API CI/Security/Container Build/Desktop Release passed; and #585 `0183b20c33a75c38fce6983644790fb50d3833fe` API CI/Security/Container Build passed. These are branch-level checks only; all listed PRs remain open/draft/unmerged.
+
+### Audit-depth terminology
+
+For clarity, the 135-source-document result refers to full Markdown-family retrieval plus a staged, high-level semantic consistency pass across every source document. The six bounded batches (at least 80 canonical/upstream documents) are the deeper documented source-to-code/product-contract reconciliation work, with 12 operational configuration files reviewed separately. Neither count means a line-by-line review of every paragraph, every non-Markdown source/test, every dependency/action, or live external-system acceptance. Those deeper tasks remain open and must be tracked separately rather than described as complete.
+
+The repository inventory currently records 143 Python and 47 TypeScript files, in addition to tests and non-Markdown configuration/assets. Full implementation-to-code tracing, authenticated frontend journeys, responsive visual baselines, real-device acceptance, staging performance and production readiness remain open. No production deployment, database mutation, DNS/secret change, spend or protected-main merge was performed.
