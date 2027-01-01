@@ -30,7 +30,7 @@
 .ide-reference .ide-menubar{height:34px;flex-basis:34px;background:#f6f7f8;color:#656d76;border-bottom:1px solid #d8dade;gap:12px;padding:0 14px}
 .ide-reference .ide-menu-items button{color:#616972;font-size:12px}
 .ide-reference .access-pill{border:0;color:#65717c}
-.ide-reference .welcome-strip,.ide-reference .connection-status{display:none}
+/* Hosted IDE keeps companion status and optional connection actions visible. */
 .ide-reference .workbench,.ide-reference .workbench.chat-right{grid-template-columns:46px 250px minmax(0,1fr) 440px;background:#fff}
 .ide-reference .activity-rail{display:flex;grid-column:1;grid-row:1}
 .ide-reference .explorer-pane{grid-column:2;grid-row:1;border-right:1px solid #d6d9dd;background:#f5f6f7;color:#4e555d}
