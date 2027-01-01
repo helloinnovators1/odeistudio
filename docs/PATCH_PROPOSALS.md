@@ -59,4 +59,4 @@ PR #24 adds the loopback companion's challenge endpoint and apply endpoint. The 
 
 This paragraph describes the original PR #24 one-file path only. It is superseded by the current multi-file backend described above and in `PATCH_APPROVAL_CAPABILITIES.md`. The NEXUS UI remains narrower than the backend service.
 
-**Still outstanding:** durable rollback and recovery journals, crash-recovery, multi-file transactional application, and real user-machine validation on Windows 10 build 18362. Do not treat this in-review code as deployed or production-ready.
+**Historical status note (superseded):** the outstanding-items sentence above was accurate for the original one-file implementation snapshot, but PRs #111/#116 subsequently added the bounded signed multi-file companion journal, compensation and startup-recovery foundation. Current remaining gates are the safeguards listed in [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) and the current limits section above: mandatory journal/lease enforcement on every writer, complete fault-injection and conflict/recovery acceptance, target-device verification, managed key configuration and production ODID staging.
