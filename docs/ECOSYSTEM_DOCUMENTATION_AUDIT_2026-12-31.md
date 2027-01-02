@@ -1200,3 +1200,10 @@ This section records subsequent authenticated browser and accessibility acceptan
 - These browser tests use isolated/mock identity and API fixtures. They do not establish real ODID staging, full axe/screen-reader conformance, deterministic cross-browser screenshot baselines or target-device acceptance.
 - Issue #64 remains open and release-blocking for the remaining authenticated patch-review/apply, companion pairing/recovery, MAC/MAD, accessibility and visual-baseline journeys.
 - The durable NEXUS approval-to-execution gate remains incomplete. Task approval is an owner decision only; no write-capable model tools are enabled. Production remains **NO-GO**.
+
+
+## Continuation addendum — 2027-01-02 (authenticated patch review accepted)
+
+PR #657 exact head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463) **8/8** and Security Scanning [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742) **5/5**. General Playwright passed **34/34** and the authenticated browser suite **4/4**. The new journey covers project-scoped proposal listing/detail, diff review, owner approval/rejection with expected-version checks, and asserts that approval does not request an apply capability or contact the companion.
+
+This is isolated mocked browser acceptance only. It does not validate local file application, companion pairing/recovery, real ODID staging, MAC/MAD workflows, full axe/screen-reader conformance, deterministic visual baselines or target-device behavior. Issue #64 remains open. NEXUS write-capable model tools remain disabled pending the durable approval-to-dispatch and recovery security gate. Production remains **NO-GO**.
