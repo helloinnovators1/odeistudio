@@ -82,3 +82,11 @@ The full Agents Window/CLI, policy-controlled multi-agent orchestration, durable
 ## Current governance evidence note — 2026-12-31
 
 NEXUS remains an evolving set of implemented vertical slices, not a fully autonomous production-accepted coding agent. Draft PR #585 advances trusted call-bound approval transport and remains unmerged with its dependency chain; it is not permission to enable write-capable tools. The release gate remains encrypted/restart-safe continuation, exact issuer/subject/organization/project binding, atomic one-use approval consumption at dispatch, MongoDB crash/concurrency/replay tests, audit evidence, bounded execution and independent review. Production identity, hardened workers, sandbox acceptance and real authenticated staging journeys remain separate requirements.
+
+## Authenticated browser acceptance update — 2027-01-02
+
+- PR #654: isolated ODID PKCE conversation lifecycle journey passes, including stream rendering, history reload and delete (API CI 8/8; Security Scanning 5/5).
+- PR #656: isolated authenticated task-plan/owner-approval journey passes (API CI 8/8; Security Scanning 5/5). It verifies tenant/project scope and consent and explicitly proves approval does not dispatch execution.
+- PR #652: accessible-name audit now correctly tokenizes multi-ID `aria-labelledby` values; exact-head API CI 8/8, Security Scanning 5/5, Playwright 34/34 and authenticated ODID 1/1 pass.
+
+All three are draft/branch-level validation, not real ODID staging or production acceptance. The wider issue #64 matrix remains open. Approval-to-execution recovery is not complete; write-capable model tools remain disabled. Production remains NO-GO.
