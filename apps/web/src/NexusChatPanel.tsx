@@ -1491,6 +1491,7 @@ export default function NexusChatPanel({
       const assistantId = "stream-" + newMessageId();
       const responseMode: TranscriptMessage["mode"] = mode === "debug" ? "debug" : "ask";
       let assistantStarted = false;
+      let assistantContent = "";
       const response = await sendNexusChatStream({
         apiBaseUrl: config.apiBaseUrl,
         organizationId,
@@ -1504,16 +1505,28 @@ export default function NexusChatPanel({
         modelId: selectedModelId || undefined,
         signal: controller.signal,
       }, (delta) => {
+        assistantContent += delta;
         setMessages((current) => {
           if (!assistantStarted) {
             assistantStarted = true;
-            return [...current, { id: assistantId, role: "assistant" as const, content: delta, mode: responseMode }].slice(-20);
+            return [...current, { id: assistantId, role: "assistant" as const, content: assistantContent, mode: responseMode }].slice(-20);
           }
           return current.map((message) => message.id === assistantId
-            ? { ...message, content: message.content + delta }
+            ? { ...message, content: assistantContent }
             : message);
         });
       });
+      if (assistantContent) {
+        setMessages((current) => {
+          const existing = current.some((message) => message.id === assistantId);
+          const assistantMessage: TranscriptMessage = {
+            id: assistantId, role: "assistant", content: assistantContent, mode: responseMode,
+          };
+          return existing
+            ? current.map((message) => message.id === assistantId ? assistantMessage : message)
+            : [...current, assistantMessage].slice(-20);
+        });
+      }
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
