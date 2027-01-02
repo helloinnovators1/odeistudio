@@ -1224,7 +1224,7 @@ PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI [532
 
 This is test-fixture and CI evidence only. It does not establish physical companion installation, real loopback permission behavior across browser versions, real local filesystem access, crash/restart recovery on devices, or any write-capable tool authorization. PR #658 is draft and stacked on PR #641; neither merge nor deployment is implied. Issue #64 remains open. NEXUS write-capable model tools remain disabled pending the durable approval-to-dispatch and recovery gate. Production remains **NO-GO**.
 
-The earlier configuration-audit limitation remains unchanged: the two generated npm lockfiles were inventoried but not line-by-line reviewed; package-manager CI and dependency audits are the appropriate machine validation, not a substitute for a documented complete dependency-graph review.
+The earlier configuration-audit limitation is superseded by the generated-lockfile structural reconciliation below: both lockfiles have now been parsed and checked for root manifest consistency, registry resolution and integrity metadata. This is not a manual semantic review of every transitive package or a runtime supply-chain attestation.
 
 ## Generated npm lockfile structural reconciliation — 2027-01-02
 
