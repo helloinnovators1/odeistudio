@@ -14,6 +14,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   }> = [];
   let conversationCreated = false;
   let conversationDeleted = false;
+  let streamRequested = false;
 
   await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
     status: 200,
@@ -198,6 +199,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   });
 
   await page.route(`${api}/api/v1/organizations/org-conversation-e2e/projects/project-conversation-e2e/nexus/chat/stream`, async (route) => {
+    streamRequested = true;
     expect(route.request().headers().authorization).toBe("Bearer conversation-e2e-access-token");
     expect(route.request().headers()["content-type"]).toContain("application/json");
     expect(route.request().headers().accept).toBe("text/event-stream");
@@ -264,6 +266,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   const composer = page.getByRole("textbox", { name: "NEXUS message" });
   await composer.fill("Explain the project architecture");
   await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => streamRequested, { message: "NEXUS chat/stream request was not issued" }).toBe(true);
 
   await expect(page.locator(".nexus-message-assistant")).toContainText("The project is organized into a web client, API and governed worker.");
   await expect(page.locator("#nexus-conversation-id")).toContainText("Explain the project architecture");
