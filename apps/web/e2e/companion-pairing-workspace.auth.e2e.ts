@@ -70,7 +70,7 @@ test("hosted IDE pairs only after explicit companion check and scopes workspace 
   await page.getByRole("button", { name: "Pair device" }).click();
 
   await expect(page.locator(".connection-status")).toContainText("Paired. Select a folder that you explicitly chose in the companion.");
-  const workspace = page.getByLabel("WORKSPACE");
+  const workspace = page.locator("#workspace-select");
   await expect(workspace).toContainText("Selected project");
   await workspace.selectOption("workspace-allowed");
   await expect(page.getByRole("tree", { name: "Workspace files" })).toContainText("README.md");
@@ -115,8 +115,8 @@ test("invalid companion permission contracts fail closed before exposing a works
   await page.getByLabel("One-time pairing code").fill("ODEI-PAIR-123");
   await page.getByRole("button", { name: "Pair device" }).click();
 
-  await expect(page.getByText("Companion returned an invalid pairing permission contract.")).toBeVisible();
-  await expect(page.getByLabel("WORKSPACE")).toHaveCount(0);
+  await expect(page.getByRole("status").getByText("Companion returned an invalid pairing permission contract.")).toBeVisible();
+  await expect(page.locator("#workspace-select")).toHaveCount(0);
   expect(workspaceRequests).toBe(0);
 });
 
@@ -153,7 +153,7 @@ test("failed workspace discovery revokes the just-issued companion session", asy
   await page.getByLabel("One-time pairing code").fill("ODEI-PAIR-123");
   await page.getByRole("button", { name: "Pair device" }).click();
 
-  await expect(page.getByText("Workspace discovery temporarily unavailable")).toBeVisible();
-  await expect(page.getByLabel("WORKSPACE")).toHaveCount(0);
+  await expect(page.getByRole("status").getByText("Workspace discovery temporarily unavailable")).toBeVisible();
+  await expect(page.locator("#workspace-select")).toHaveCount(0);
   expect(revokeRequests).toBe(1);
 });
