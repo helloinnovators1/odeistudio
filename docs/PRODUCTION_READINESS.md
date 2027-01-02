@@ -167,3 +167,8 @@ These are CI and mocked-browser results only. They do not satisfy real ODID stag
 ## Backend responsiveness evidence — 2027-01-02
 
 PR #643 exact head `8a07ff006d6adff2eb21283ba5c59e56d07ecec0` passes API CI 8/8, Security Scanning 5/5 and API Container Build 1/1. It bounds MongoDB pool waits and the complete readiness probe and verifies that process liveness remains responsive during a stalled readiness check. This does not establish production capacity or latency SLOs. Staging Atlas topology, representative concurrency, pool saturation, p95/p99 latency, failover and recovery remain release gates.
+
+
+## Companion pairing acceptance boundary — 2027-01-02
+
+PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI 8/8 and Security Scanning 5/5, including 143 Vitest tests, 32 general Playwright tests and 4 authenticated ODID browser journeys. The browser suite uses mocked loopback traffic and verifies permission-first connection, pairing, scoped workspace discovery, read-only workspace selection and revocation after a discovery failure. It is not evidence of physical companion installation, real-device/browser permission compatibility, filesystem write durability, or production readiness. Issue #64 remains open; the durable NEXUS approval-to-execution gate remains incomplete; write-capable tools remain disabled; production remains **NO-GO**.
