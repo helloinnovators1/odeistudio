@@ -477,7 +477,7 @@ test("home and IDE expose names for visible controls and alternatives for images
   }
 });
 
-test("IDE activity rail supports a keyboard-only view and NEXUS workflow", async ({ page }) => {
+test("IDE activity rail supports a keyboard-only view and opens NEXUS", async ({ page }) => {
   await page.goto("/?window=ide");
   const rail = page.getByRole("navigation", { name: "Activity bar" });
   const search = rail.getByRole("button", { name: "Search workspace files" });
@@ -495,11 +495,10 @@ test("IDE activity rail supports a keyboard-only view and NEXUS workflow", async
   await page.keyboard.press("Space");
   await expect(page.locator('.ide-explorer-toolbar button[aria-label="Source Control view"]')).toHaveAttribute("aria-pressed", "true");
 
+  await page.keyboard.press("Control+i");
+  await expect(nexus).toBeHidden();
   await agents.focus();
   await page.keyboard.press("Enter");
-  await expect(nexus).toBeHidden();
-
-  await agents.focus();
-  await page.keyboard.press("Space");
   await expect(nexus).toBeVisible();
+  await expect(agents).toHaveAttribute("aria-pressed", "true");
 });
