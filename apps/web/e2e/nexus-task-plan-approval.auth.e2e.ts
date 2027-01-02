@@ -113,6 +113,7 @@ test("authenticated NEXUS task plan can be created and owner-approved without ex
 
   await page.route(`${api}/api/v1/organizations/org-conversation-e2e/projects/project-conversation-e2e/executions**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer conversation-e2e-access-token");
+    if (route.request().method() === "POST") executionDispatches += 1;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
