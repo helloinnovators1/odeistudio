@@ -157,3 +157,32 @@ test("failed workspace discovery revokes the just-issued companion session", asy
   await expect(page.locator("#workspace-select")).toHaveCount(0);
   expect(revokeRequests).toBe(1);
 });
+
+
+test("explicitly denied Local Network Access prevents every companion loopback request", async ({ page }) => {
+  const requests: string[] = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: {
+        query: async () => ({
+          state: "denied",
+          onchange: null,
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent() { return true; },
+        }),
+      },
+    });
+  });
+  await page.route(`${companion}/**`, async (route) => {
+    requests.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "ok" }) });
+  });
+
+  await page.goto("/?window=ide");
+  await page.getByRole("button", { name: "Check local companion" }).click();
+
+  await expect(page.getByRole("status").getByText(/Loopback access is blocked/)).toBeVisible();
+  expect(requests).toEqual([]);
+});
