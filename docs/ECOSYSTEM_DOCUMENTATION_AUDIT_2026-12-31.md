@@ -1067,3 +1067,15 @@ These are branch-level CI results. PRs remain unmerged. #641 still requires auth
 ### Audit completion boundary
 
 The full tracked Markdown path inventory and full-text retrieval/semantic review described above remain the completed documentation-only slice. Source-to-code reconciliation across all implementation files, non-Markdown assets/specifications, generated outputs, external provider documentation and live staging behavior remain open. The 134/136 counts must not be represented as an audit of every repository file. Continue to preserve the distinction between historical upstream reference material and current ODEI Studio implementation evidence.
+
+## Engineering programme continuation — 2027-01-02 UTC
+
+### Exact-head refresh after the preceding inventory reconciliation
+
+- PR #649, parallel-job group terminal aggregation, head `bd405bc5373e5e4fa6e1b40e90989954c38fa762`: API CI `53243959071`, API Container Build `53243959069`, and Security Scanning `53243959067` all completed successfully. Push API CI `53243953660` and Push Security Scanning `53243953681` also succeeded. The change cascades terminal prerequisite failure/cancellation to queued descendants and adds a tenant/project-scoped group summary endpoint. It remains a draft stacked on #568; no multi-agent execution safety gate is relaxed.
+- PR #650 adds a keyboard-only activity-rail browser journey, stacked on #641. Its first PR API CI run `53248110015` failed only in the newly added test: the test assumed the Agents activity-rail command toggles NEXUS closed, while the command opens the panel idempotently. The test was corrected on head `d1050cd6dc3d035cc8af64291bec556ac0caf602` to close via the existing Ctrl+I shortcut and reopen through keyboard activation. Exact-head API CI `53248859213` and Security Scanning `53248859225` were queued/in progress at the time of this update; they are not recorded as passing here. The earlier failing run's other API matrix jobs (MongoDB integration, Python Linux/Windows 3.10/3.12, production smoke and desktop security) passed; Web browser E2E had 32/33 tests pass before the test correction.
+- PR #641's responsive browser suite remains green at its recorded exact head `60beff4b9605431646df83484ee644a6fe69dece`, including 19 viewport widths and mobile/short-height coverage. This does not substitute for fresh visual baselines, authenticated end-to-end acceptance, accessibility tooling or physical-device testing.
+
+### Current audit boundary
+
+This continuation records only verified branch/CI evidence. The tracked Markdown inventory and staged semantic review do not amount to exhaustive line-by-line review of every source file, test, dependency/action, binary asset, generated output, provider contract or live deployment. Continue source-to-code traceability and reconcile current mainline additions before claiming holistic completion. No protected-main merge, production deployment, database mutation, credential change or security-gate bypass was performed.
