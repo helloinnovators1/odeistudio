@@ -1038,3 +1038,32 @@ This section supersedes only the dated PR #641 status references above; earlier 
 - The audit-branch README now records the current #641 exact head and distinguishes its API/Web/Security checks from desktop packaging evidence. The identity integration text now consistently states that the PKCE client is implemented and wired in the NEXUS panel, while real ODID issuer/client/resource/scope configuration, verifier/CORS setup and staging acceptance remain blocked.
 - Draft PR #648 adds a bounded intermediate retrieval-chunk allocation to repository analysis. It retains only the global output budget plus one overflow chunk and adds a large-single-file regression. Exact-head API CI run `53242393599` and Security Scanning run `53242393608` were pending/queued at this report update. The change does not bound total input-content memory or close broader indexing acceptance.
 - The Markdown-family retrieval and staged semantic review counts above remain scoped to the audited baseline and audit branch. Source-to-code reconciliation, non-Markdown files/assets, external provider verification, complete runtime testing and production acceptance remain open.
+
+
+## Follow-up evidence and inventory reconciliation — 2027-01-02
+
+### Exact repository inventory
+
+A fresh recursive Git tree enumeration completed without truncation at main commit `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`:
+- 362 tracked files in total.
+- 134 tracked Markdown documents (`.md`); no `.mdx`, `.rst`, `.txt`, `.adoc`, PDF or Word documents were present in this tree.
+- 72 Markdown documents under `docs/upstream/` and 62 Markdown documents elsewhere (including the root and application READMEs).
+
+The audit branch at `fd1f1211121d0ac78194498ee73207df3d7eff3b` contains 367 tracked files and 136 Markdown documents, including its two audit-branch additions. This reconciles the 134-file main baseline with the 136-file audit-branch review count; the counts refer to different Git trees, not a missing-document discrepancy. The recursive tree response was not truncated. This is a path/extension inventory, not proof that every line, binary asset, generated file or runtime behavior has been semantically reviewed.
+
+### New exact-head validation evidence
+
+| PR | Exact head | Validation observed |
+|---|---|---|
+| #641 hosted IDE / companion-optional web behavior | `60beff4b9605431646df83484ee644a6fe69dece` | API CI `53241312090` passed; Security Scanning `53241312182` passed. |
+| #642 documentation audit | `fd1f1211121d0ac78194498ee73207df3d7eff3b` | API CI `53242565727` passed; Security Scanning `53242565799` passed. |
+| #623 activity rail accessibility state | `59ed848a430d71bae6d00178361d2394a1ce06ef` | API CI `53242966777` passed; Security Scanning `53242966693` passed. |
+| #648 bounded intermediate repository-index chunks | `d392843fe40838e7470e5271353a607e4a4c75e2` | API CI `53242836335` passed; Security Scanning `53242836328` passed; API Container Build `53242836302` passed. |
+| #585 trusted call-bound approval transport | `0183b20c33a75c38fce6983644790fb50d3833fe` | API CI `52886072518`, Security Scanning `52886072554` and API Container Build `52886072491` completed successfully. |
+| #568 MongoDB-authoritative parallel-worker leases | `01710e00c457d84b468ea93e13e061c764e7803a` | API CI `52586592691`, Security Scanning `52586592573` and API Container Build `52586592583` completed successfully; MongoDB 7.0 replica-set integration recorded 24/24 passing tests. |
+
+These are branch-level CI results. PRs remain unmerged. #641 still requires authenticated ODID staging, broader journey coverage, keyboard/screen-reader and axe review, visual baselines and physical-device acceptance. #648 bounds intermediate chunk allocation but does not provide AST/symbol indexing or bound every source-analysis memory cost. #585 is approval transport only; durable issuance, encrypted continuation, atomic one-use dispatch consumption and restart-safe recovery remain open. #568 closes the server-clock/stale-owner lease test slice, not independent worktrees, parent/child aggregation or full multi-agent acceptance.
+
+### Audit completion boundary
+
+The full tracked Markdown path inventory and full-text retrieval/semantic review described above remain the completed documentation-only slice. Source-to-code reconciliation across all implementation files, non-Markdown assets/specifications, generated outputs, external provider documentation and live staging behavior remain open. The 134/136 counts must not be represented as an audit of every repository file. Continue to preserve the distinction between historical upstream reference material and current ODEI Studio implementation evidence.
