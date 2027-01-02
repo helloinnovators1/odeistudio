@@ -15,6 +15,10 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   let conversationCreated = false;
   let conversationDeleted = false;
   let streamRequested = false;
+  let streamRequestAuthorization = "";
+  let streamRequestAccept = "";
+  let streamRequestContentType = "";
+  let streamRequestPayload: Record<string, unknown> | null = null;
 
   await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
     status: 200,
@@ -200,16 +204,12 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
 
   await page.route(`${api}/api/v1/organizations/org-conversation-e2e/projects/project-conversation-e2e/nexus/chat/stream`, async (route) => {
     streamRequested = true;
-    expect(route.request().headers().authorization).toBe("Bearer conversation-e2e-access-token");
-    expect(route.request().headers()["content-type"]).toContain("application/json");
-    expect(route.request().headers().accept).toBe("text/event-stream");
-    const body = JSON.parse(route.request().postData() ?? "{}");
-    expect(body).toMatchObject({
-      conversation_id: "conversation-e2e",
-      cloud_model_consent: true,
-      mode: "ask",
-      messages: [{ role: "user", content: "Explain the project architecture" }],
-    });
+    const request = route.request();
+    const headers = request.headers();
+    streamRequestAuthorization = headers.authorization ?? "";
+    streamRequestAccept = headers.accept ?? "";
+    streamRequestContentType = headers["content-type"] ?? "";
+    streamRequestPayload = JSON.parse(request.postData() ?? "{}");
     savedMessages = [
       {
         message_id: "message-user-e2e",
@@ -268,6 +268,15 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => streamRequested, { message: "NEXUS chat/stream request was not issued" }).toBe(true);
 
+  expect(streamRequestAuthorization).toBe("Bearer conversation-e2e-access-token");
+  expect(streamRequestAccept).toBe("text/event-stream");
+  expect(streamRequestContentType).toContain("application/json");
+  expect(streamRequestPayload).toMatchObject({
+    conversation_id: "conversation-e2e",
+    cloud_model_consent: true,
+    mode: "ask",
+    messages: [{ role: "user", content: "Explain the project architecture" }],
+  });
   await expect(page.locator(".nexus-message-assistant")).toContainText("The project is organized into a web client, API and governed worker.");
   await expect(page.locator("#nexus-conversation-id")).toContainText("Explain the project architecture");
   expect(conversationCreated).toBe(true);
