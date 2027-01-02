@@ -2,6 +2,8 @@
 
 > **Historical repository baseline (2026-12-03):** See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the latest mainline baseline, outstanding PR dependencies and next implementation order.
 
+> **Current continuation pointer (2027-01-02):** The [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02) contains the latest branch-level evidence for responsive frontend work, NEXUS parallel jobs, standalone hosting smoke checks, documentation review and the authenticated conversation test. Historical checklists and PR counts below must not be read as live status. Draft PRs remain unmerged; production remains NO-GO.
+
 
 This roadmap is dependency ordered. Status is based on merged source and test evidence; a design document, open PR or passing CI alone does not equal completion or production readiness.
 
