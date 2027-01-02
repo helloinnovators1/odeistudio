@@ -40,8 +40,9 @@ Never place provider secrets, model credentials or raw tokens in job payloads or
 4. Start at least one `odei-parallel-worker` process. Use a distinct worker ID for each concurrent process.
 5. Confirm fresh worker heartbeat records in `execution_worker_heartbeats`; the MAD aggregate worker metrics include both worker classes.
 6. Submit a staging execution using the normal NEXUS flow, including explicit workspace-upload and execution consent and owner task approval.
-7. Create a parallel job group referencing that execution run. The API rejects references outside the caller's organization/project or created by another requester.
-8. Verify job state transitions, checkpoint hashes, execution-run terminal state and audit events. Do not inspect raw checkpoint or artifact contents through operational dashboards.
+7. Create a parallel job group referencing those execution runs. The API rejects references outside the caller's organization/project or created by another requester.
+8. Read the tenant/project-scoped group summary at `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/job-groups/{group_id}`. It derives the parent outcome and child counts from the current job records; the summary is a read-time view, not a separate execution authority.
+9. Verify job state transitions, group outcome, checkpoint hashes, execution-run terminal state and audit events. Do not inspect raw checkpoint or artifact contents through operational dashboards.
 
 ## Lifecycle and recovery
 
@@ -51,6 +52,7 @@ Never place provider secrets, model credentials or raw tokens in job payloads or
 - A parallel-group cancellation marks queued, dependency-blocked and leased jobs for cancellation. Pending jobs are made claimable so the worker can forward cancellation to their associated execution runs; active jobs are stopped through the existing execution-run lifecycle and execution worker. Task/run state is updated through the existing transactional execution store.
 - Transient execution-state storage errors schedule bounded exponential retries. Retries stop at the configured job attempt limit. Expired leases are reclaimed; cancellation requests are honored instead of re-queuing a cancelled job.
 - A process shutdown releases a claimed job for retry; it must not be interpreted as a user cancellation.
+- When a job fails or is cancelled, queued/blocked descendants that depend on it are transactionally cancelled and emit their own terminal events; they must not remain blocked indefinitely.
 - A lost lease is terminal for that worker attempt. Never attempt to finalize or overwrite a job after another worker has reclaimed it.
 
 ## Triage

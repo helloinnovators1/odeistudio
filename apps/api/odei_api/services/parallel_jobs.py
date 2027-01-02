@@ -209,6 +209,46 @@ class MongoParallelJobStore:
             row.pop("initial_status", None)
         return [self._from_doc(row) for row in documents]
 
+    async def _cascade_terminal_dependency_failure(
+        self, *, organization_id: str, project_id: str, group_id: str,
+        failed_job_ids: set[str], occurred_at: datetime, session: Any,
+    ) -> None:
+        """Cancel all queued/blocked descendants and persist one event per transition."""
+        pending = set(failed_job_ids)
+        while pending:
+            candidates = await self._jobs.find({
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "group_id": group_id,
+                "status": {"$in": ["queued", "blocked"]},
+            }, session=session).to_list(length=_MAX_JOBS_PER_GROUP)
+            descendants = [
+                child for child in candidates
+                if any(dep in pending for dep in child.get("depends_on", []))
+            ]
+            next_pending: set[str] = set()
+            for child in descendants:
+                cancelled = await self._jobs.find_one_and_update(
+                    {"_id": child["_id"], "version": child["version"],
+                     "status": {"$in": ["queued", "blocked"]}},
+                    [{"$set": {"status": "cancelled", "cancel_requested": True,
+                               "updated_at": "$NOW",
+                               "version": {"$add": ["$version", 1]}}}],
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if cancelled is None:
+                    continue
+                next_pending.add(child["job_id"])
+                await self._events.insert_one({
+                    "organization_id": organization_id,
+                    "job_id": child["job_id"],
+                    "version": cancelled["version"],
+                    "event": "job.cancelled",
+                    "reason": "dependency_terminal",
+                    "occurred_at": occurred_at,
+                }, session=session)
+            pending = next_pending
+
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> ParallelJob | None:
         worker_id = _identifier(worker_id, "worker_id")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
@@ -254,6 +294,15 @@ class MongoParallelJobStore:
                         "event": "job.cancelled" if cancelled else "job.retry_scheduled" if retry else "job.failed",
                         "occurred_at": now,
                     }, session=session)
+                    if next_status in {"failed", "cancelled"}:
+                        await self._cascade_terminal_dependency_failure(
+                            organization_id=row["organization_id"],
+                            project_id=row["project_id"],
+                            group_id=row["group_id"],
+                            failed_job_ids={row["job_id"]},
+                            occurred_at=now,
+                            session=session,
+                        )
         candidates = await self._jobs.find({
             "status": "queued", "$expr": {"$lte": ["$available_at", "$$NOW"]},
         }).sort("created_at", 1).limit(100).to_list(length=100)
@@ -505,7 +554,63 @@ class MongoParallelJobStore:
                         {"$set": {"status": "cancelled", "cancel_requested": True,
                                   "updated_at": now}, "$inc": {"version": 1}}, session=session,
                     )
+            else:
+                # A failed/cancelled prerequisite makes every queued or blocked
+                # descendant permanently unrunnable. Cascade in this transaction
+                # so no dependency-blocked child is stranded indefinitely.
+                await self._cascade_terminal_dependency_failure(
+                    organization_id=organization_id,
+                    project_id=row["project_id"],
+                    group_id=row["group_id"],
+                    failed_job_ids={job_id},
+                    occurred_at=now,
+                    session=session,
+                )
         return self._from_doc(row)
+
+    async def get_group(
+        self, *, organization_id: str, project_id: str, group_id: str,
+    ) -> dict[str, Any] | None:
+        group = await self._groups.find_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "group_id": group_id,
+        })
+        if group is None:
+            return None
+        jobs = await self._jobs.find({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "group_id": group_id,
+        }).to_list(length=_MAX_JOBS_PER_GROUP)
+        counts = {status: 0 for status in ("staging", "blocked", "queued", "leased", "completed", "failed", "cancelled")}
+        for job in jobs:
+            status = job.get("status")
+            if status in counts:
+                counts[status] += 1
+        active_count = counts["staging"] + counts["blocked"] + counts["queued"] + counts["leased"]
+        if active_count:
+            status = "running" if counts["leased"] or counts["completed"] else "queued"
+        elif counts["completed"] == len(jobs):
+            status = "completed"
+        elif counts["cancelled"] == len(jobs):
+            status = "cancelled"
+        elif counts["failed"] == len(jobs):
+            status = "failed"
+        else:
+            status = "partially_completed"
+        return {
+            "group_id": group_id,
+            "status": status,
+            "job_count": len(jobs),
+            "completed_count": counts["completed"],
+            "failed_count": counts["failed"],
+            "cancelled_count": counts["cancelled"],
+            "queued_count": counts["queued"],
+            "blocked_count": counts["blocked"],
+            "leased_count": counts["leased"],
+            "active_count": active_count,
+        }
 
     async def cancel_group(self, *, organization_id: str, project_id: str, group_id: str) -> int:
         now = datetime.now(timezone.utc)
