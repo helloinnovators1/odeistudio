@@ -67,12 +67,13 @@ def test_javascript_comments_and_strings_do_not_create_import_edges():
                 "import { startWorker } from './worker.ts';\n"
                 "const lazy = import('./lazy.ts');\n"
                 "const legacy = require('./legacy.cjs');\n"
+                "import './side-effect.js';\n"
             ),
         },
     ])
 
     assert {item["module"] for item in result["imports"] if item["path"] == "src/main.ts"} == {
-        "./worker.ts", "./lazy.ts", "./legacy.cjs",
+        "./worker.ts", "./lazy.ts", "./legacy.cjs", "./side-effect.js",
     }
 
 
