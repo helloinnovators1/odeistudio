@@ -13,11 +13,7 @@ _JS_DEFINITIONS = (
     ("class", re.compile(r"\b(?:export\s+)?class\s+([A-Za-z_$][\w$]*)")),
     ("variable", re.compile(r"\b(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)")),
 )
-_JS_IMPORTS = (
-    re.compile(r"\bfrom\s*['\"]([^'\"]+)['\"]"),
-    re.compile(r"\bimport\s*\(['\"]([^'\"]+)['\"]\)"),
-    re.compile(r"\brequire\s*\(['\"]([^'\"]+)['\"]\)"),
-)
+_JS_IMPORT_SITES = re.compile(r"\bfrom\b|\bimport\b|\brequire\b")
 _MAX_SYMBOLS_PER_FILE = 2_000
 _MAX_REFERENCES_PER_FILE = 5_000
 _MAX_IMPORTS_PER_FILE = 500
@@ -152,6 +148,45 @@ def _javascript_code_mask(content: str) -> str:
     return "".join(masked)
 
 
+def _javascript_imports(content: str, code: str) -> list[str]:
+    """Extract module specifiers only from code tokens, never comments or string prose."""
+    imports: list[str] = []
+    for match in _JS_IMPORT_SITES.finditer(code):
+        index = match.end()
+        while index < len(content) and content[index].isspace():
+            index += 1
+        token = match.group(0)
+        if token == "require" or (
+            token == "import" and (index >= len(content) or content[index] != "'")
+            and (index >= len(content) or content[index] != '"')
+        ):
+            if index >= len(content) or content[index] != "(":
+                # Static side-effect imports use: import "./module.js".
+                if token != "import" or index >= len(content) or content[index] not in {"'", '"'}:
+                    continue
+            else:
+                index += 1
+                while index < len(content) and content[index].isspace():
+                    index += 1
+        if index >= len(content) or content[index] not in {"'", '"'}:
+            continue
+        quote = content[index]
+        index += 1
+        start = index
+        escaped = False
+        while index < len(content):
+            char = content[index]
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                imports.append(content[start:index])
+                break
+            index += 1
+    return list(dict.fromkeys(imports))[:_MAX_IMPORTS_PER_FILE]
+
+
 def _javascript_analysis(content: str) -> tuple[list[dict], list[str]]:
     code = _javascript_code_mask(content)
     symbols: list[dict] = []
@@ -167,10 +202,7 @@ def _javascript_analysis(content: str) -> tuple[list[dict], list[str]]:
                 break
         if len(symbols) >= _MAX_SYMBOLS_PER_FILE:
             break
-    imports: list[str] = []
-    for pattern in _JS_IMPORTS:
-        imports.extend(match.group(1) for match in pattern.finditer(content))
-    return symbols, list(dict.fromkeys(imports))[:_MAX_IMPORTS_PER_FILE]
+    return symbols, _javascript_imports(content, code)
 
 
 def _chunks(content: str) -> tuple[dict[str, Any], ...]:

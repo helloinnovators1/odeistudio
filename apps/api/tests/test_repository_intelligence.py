@@ -52,6 +52,31 @@ def test_javascript_symbols_imports_and_cross_file_references_are_extracted():
     )
 
 
+def test_javascript_comments_and_strings_do_not_create_import_edges():
+    result = analyze_repository([
+        {
+            "path": "src/worker.ts",
+            "content": "export function startWorker() { return true; }\n",
+        },
+        {
+            "path": "src/main.ts",
+            "content": (
+                "// import './comment-line.js'\n"
+                "/* require('./comment-block.js'); */\n"
+                "const note = \"from './string-prose.js' require('./string-require.js')\";\n"
+                "import { startWorker } from './worker.ts';\n"
+                "const lazy = import('./lazy.ts');\n"
+                "const legacy = require('./legacy.cjs');\n"
+                "import './side-effect.js';\n"
+            ),
+        },
+    ])
+
+    assert {item["module"] for item in result["imports"] if item["path"] == "src/main.ts"} == {
+        "./worker.ts", "./lazy.ts", "./legacy.cjs", "./side-effect.js",
+    }
+
+
 def test_javascript_comments_and_strings_do_not_create_symbols_or_references():
     result = analyze_repository([
         {
