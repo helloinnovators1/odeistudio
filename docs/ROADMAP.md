@@ -322,3 +322,10 @@ The Markdown-family semantic review and retrieval are recorded as complete for t
 - PR #657: authenticated patch proposal review journey now tests diff inspection, owner approve/reject with expected-version checks and no local apply/companion calls. Its browser job has passed (general Playwright 34/34 and authenticated journeys 4/4); exact-head API CI and Security Scanning still have Windows Python 3.10 and CodeQL work in progress at this snapshot.
 
 These are draft branch-level CI results. The wider issue #64 remains open for companion pairing/recovery, actual apply, MAC/MAD, full axe/screen-reader, visual baselines and device/staging acceptance. The NEXUS durable approval-to-execution security gate remains open; no write-capable model tools are enabled.
+
+
+## Superseding acceptance update — 2027-01-02
+
+This section supersedes the earlier pending status for PR #657 above. Exact head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI **8/8** (run [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463)) and Security Scanning **5/5** (run [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742)). General Playwright passed **34/34** and authenticated browser journeys **4/4**, including patch proposal diff review, approve/reject and proof that approval does not apply files or call the companion.
+
+This remains a draft branch result. Issue #64 remains open for actual apply, companion pairing/recovery, MAC/MAD, full axe/screen-reader, visual baselines and real-device/staging acceptance. Write-capable NEXUS tools remain disabled.
