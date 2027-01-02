@@ -2,6 +2,8 @@
 
 > **Historical repository reconciliation (2026-12-03):** The module counts and evidence below are a dated snapshot, not a current 2026-12-31 status. Reconcile each module against current mainline code and exact-head checks; open PRs and passing checks are not counted as merged or production accepted. See the [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the current audit pointer.
 
+> **2027-01-02 continuation:** Newer branch-level CI and open acceptance gaps are recorded in the audit's [January 2 addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02). The module counts below remain a historical snapshot until each module is reconciled against the current merged baseline; draft PRs are not counted as delivered.
+
 
 **Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
