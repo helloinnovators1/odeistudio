@@ -295,6 +295,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   console.log("NEXUS conversation browser diagnostics", {
     streamRequestPayload,
     alerts: await page.getByRole("alert").allTextContents(),
+    errors: await page.locator(".nexus-error").allTextContents(),
     transcript: await page.locator(".nexus-transcript").innerText(),
   });
   await expect(page.locator(".nexus-message-assistant")).toContainText("The project is organized into a web client, API and governed worker.");
