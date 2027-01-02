@@ -13,7 +13,7 @@ _JS_DEFINITIONS = (
     ("class", re.compile(r"\b(?:export\s+)?class\s+([A-Za-z_$][\w$]*)")),
     ("variable", re.compile(r"\b(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)")),
 )
-_JS_IMPORT_SITES = re.compile(r"\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*")
+_JS_IMPORT_SITES = re.compile(r"\bfrom\b|\bimport\b|\brequire\b")
 _MAX_SYMBOLS_PER_FILE = 2_000
 _MAX_REFERENCES_PER_FILE = 5_000
 _MAX_IMPORTS_PER_FILE = 500
@@ -155,6 +155,12 @@ def _javascript_imports(content: str, code: str) -> list[str]:
         index = match.end()
         while index < len(content) and content[index].isspace():
             index += 1
+        if match.group(0) in {"import", "require"}:
+            if index >= len(content) or content[index] != "(":
+                continue
+            index += 1
+            while index < len(content) and content[index].isspace():
+                index += 1
         if index >= len(content) or content[index] not in {"'", '"'}:
             continue
         quote = content[index]
