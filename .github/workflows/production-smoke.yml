@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: Public ODEI host base URL
+        description: Public ODEI Studio host base URL
         required: false
-        default: https://zurios.vercel.app
+        type: string
   schedule:
     - cron: "17 */6 * * *"
 
@@ -19,13 +19,20 @@ concurrency:
 
 jobs:
   smoke:
-    name: Public frontend and routing acceptance
+    name: Public ODEI Studio frontend and routing acceptance
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ODEI_STUDIO_PUBLIC_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BASE_URL: ${{ inputs.base_url || 'https://zurios.vercel.app' }}
+      BASE_URL: ${{ inputs.base_url || vars.ODEI_STUDIO_PUBLIC_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Verify deployed application and routing
+      - name: Verify ODEI host configuration
+        run: |
+          if [[ -z "$BASE_URL" ]]; then
+            echo "::error::Set the ODEI_STUDIO_PUBLIC_URL Actions variable or provide base_url when dispatching this workflow."
+            exit 1
+          fi
+      - name: Verify deployed ODEI Studio application and routing
         run: bash scripts/smoke-production.sh
