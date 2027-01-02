@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const viewports = [
   { name: "mobile-320", width: 320, height: 800 },
@@ -9,29 +9,52 @@ const viewports = [
   { name: "desktop-1440", width: 1440, height: 1000 },
 ];
 
-test("visible interactive controls have programmatic accessible names", async ({ page }) => {
-  await page.goto("/");
-  const unnamed = await page.locator(
-    'button:visible, input:visible:not([type="hidden"]):not([type="file"]), textarea:visible, select:visible, [role="button"]:visible, [role="tab"]:visible, [role="menuitem"]:visible',
-  ).evaluateAll((elements) => elements.filter((node) => {
+const interactiveSelector = 'button:visible, input:visible:not([type="hidden"]):not([type="file"]), textarea:visible, select:visible, [role="button"]:visible, [role="tab"]:visible, [role="menuitem"]:visible';
+
+async function findUnnamedVisibleControls(page: Page) {
+  return page.locator(interactiveSelector).evaluateAll((elements) => elements.filter((node) => {
     const element = node as HTMLElement & { labels?: NodeListOf<HTMLLabelElement> | null };
     const labelledBy = element.getAttribute("aria-labelledby");
     const referencedLabel = labelledBy
-      ? labelledBy.split(/\s+/).some((id) => Boolean(document.getElementById(id)?.textContent?.trim()))
+      ? labelledBy.split(/\\s+/).some((id) => Boolean(document.getElementById(id)?.textContent?.trim()))
       : false;
     const explicitLabel = element.getAttribute("aria-label")?.trim();
     const nativeLabels = element.labels && Array.from(element.labels).some((label) => label.textContent?.trim());
     const content = element.innerText?.trim();
     const title = element.getAttribute("title")?.trim();
-    const placeholder = element.getAttribute("placeholder")?.trim();
-    return !(explicitLabel || referencedLabel || nativeLabels || content || title || placeholder);
+    // Placeholder text is a hint/description, not a programmatic form-control label.
+    return !(explicitLabel || referencedLabel || nativeLabels || content || title);
   }).map((element) => ({
     tag: element.tagName,
     role: element.getAttribute("role"),
     type: element.getAttribute("type"),
     id: element.id,
   })));
+}
+
+test("visible interactive controls have programmatic accessible names", async ({ page }) => {
+  await page.goto("/");
+  const unnamed = await findUnnamedVisibleControls(page);
   expect(unnamed, JSON.stringify(unnamed)).toEqual([]);
+});
+
+test("placeholder-only form controls are not accepted as accessible labels", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const input = document.createElement("input");
+    input.id = "placeholder-only-accessibility-probe";
+    input.placeholder = "Search files";
+    document.body.append(input);
+  });
+
+  const unnamed = await findUnnamedVisibleControls(page);
+  expect(unnamed).toContainEqual({ tag: "INPUT", role: null, type: null, id: "placeholder-only-accessibility-probe" });
+
+  await page.locator("#placeholder-only-accessibility-probe").evaluate((element) => {
+    element.setAttribute("aria-label", "Search files");
+  });
+  const labelled = await findUnnamedVisibleControls(page);
+  expect(labelled).not.toContainEqual({ tag: "INPUT", role: null, type: null, id: "placeholder-only-accessibility-probe" });
 });
 
 test("dialogs expose an accessible name and modal state when opened", async ({ page }) => {
