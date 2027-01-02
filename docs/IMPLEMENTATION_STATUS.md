@@ -2,6 +2,8 @@
 
 > **Historical repository reconciliation (2026-12-03):** This snapshot is not a current 2026-12-31 status report. Use the [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the latest inventory and open-PR references; reconcile implementation status against current main and exact-head CI before treating any historical claim as current. Draft PRs remain unmerged.
 
+> **2027-01-02 continuation:** Newer branch-level CI and open acceptance gaps are recorded in the audit's [January 2 addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02). The historical module counts and checklists below are not a live completion report.
+
 
 ## Historical authoritative snapshot — 2026-11-29
 
