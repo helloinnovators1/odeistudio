@@ -21,8 +21,8 @@ fetch_type() {
 
 root_html="$(curl --fail --silent --show-error "$BASE_URL/")" || fail "ODEI Studio root is unavailable at $BASE_URL"
 grep -Eq '<title>ODEI Studio( Window)?</title>' <<<"$root_html" || fail "root route does not serve ODEI Studio"
-js_path="$(sed -n 's/.*src="([^"]*\.js)".*/\1/p' <<<"$root_html" | head -n 1)"
-css_path="$(sed -n 's/.*href="([^"]*\.css)".*/\1/p' <<<"$root_html" | head -n 1)"
+js_path="$(grep -oE 'src="[^"]+\.js"' <<<"$root_html" | head -n 1 | sed -E 's/^src="([^"]+)"$/\1/')"
+css_path="$(grep -oE 'href="[^"]+\.css"' <<<"$root_html" | head -n 1 | sed -E 's/^href="([^"]+)"$/\1/')"
 [[ -n "$js_path" ]] || fail "HTML does not reference a JavaScript module"
 [[ -n "$css_path" ]] || fail "HTML does not reference a stylesheet"
 pass "ODEI Studio root HTML and asset references are present"
