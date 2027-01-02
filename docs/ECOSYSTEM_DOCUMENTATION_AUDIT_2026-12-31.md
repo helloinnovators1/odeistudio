@@ -1108,3 +1108,32 @@ Re-read the current audit-branch versions of `IMPLEMENTATION_STATUS.md`, `ROADMA
 - Vercel, Namecheap and Bluehost are separate provider adapters/capability targets; compatibility requirements do not prove provisioning or production readiness.
 
 This batch was a contract-level document reconciliation, not a line-by-line source-code audit of all 143 Python and 53 TypeScript/TSX files. The source implementation, tests, external provider state, accessibility/device acceptance, staging and production gates remain open. No product capability status was upgraded based solely on documentation or CI.
+
+
+## Recursive tree and documentation consistency refresh — 2027-01-02 (branch ancestry correction)
+
+A fresh, non-truncated GitHub recursive tree comparison was run against current main baseline `aceae134b7eb5acfeaa826aab2ecffd886bc4d06` and this audit branch head `e5c14232262bbf8b2cfcd4ed37c7c984e22cf1cd`. This corrects the earlier inventory counts in this report and reconciles branch ancestry:
+
+| Inventory | Main baseline | Audit branch head |
+|---|---:|---:|
+| Tracked files | 387 | 392 |
+| Markdown files | 134 | 136 |
+| `docs/upstream/` Markdown files | 72 | 73 |
+| Other Markdown files | 62 | 63 |
+
+The audit branch contains exactly five paths not present in that main baseline, with no removed paths: `apps/desktop/package-lock.json`, this audit report, `docs/upstream/ARCHIVE_REFERENCE_GAPS_2026-12-31.md`, `scripts/check-doc-links.mjs`, and `scripts/check-doc-links.test.mjs`. Both recursive trees reported `truncated=false`. The earlier 362-file main / 367-file audit-branch counts are superseded and must not be repeated as current inventory.
+
+### Cross-document findings from the current review batch
+
+- **Historical module counts:** `IMPLEMENTATION_STATUS.md` and `MODULE_CATALOG.md` retain the dated 2026-11-29 counts (23 partial, 3 planned). Their warnings correctly say these are historical; neither is a current merged-mainline completion ledger. Keep the warning prominent until a fully reconciled current status snapshot is produced.
+- **Roadmap:** `ROADMAP.md` separates its 2026-11-29 historic status from the 2026-12-31 continuation snapshot. Its old phase checkboxes and module totals must not be used as a completion certificate.
+- **Identity and local companion:** `IDENTITY_INTEGRATION.md`, `API_AND_EVENTS.md` and `SECURITY.md` consistently say production ODID issuer/membership/revocation/audit acceptance is incomplete and companion identity binding is not a production authorization boundary. Do not present PKCE/JWKS foundations as production identity readiness.
+- **NEXUS capabilities:** `IDE_WORKSPACE.md`, `NEXUS_CHAT_OPERATIONALIZATION.md`, `NEXUS_CHAT_API.md` and `EXECUTION_ENGINE.md` distinguish read-only/approved workflows from complete orchestration. Whole-codebase indexing, complete delegation, durable approval/recovery and staging crash/race acceptance remain open. PR #649 separately changes parallel dependency-failure handling and its runbook; that runbook update is not part of this branch's current tree and must be reconciled when the stacked change is integrated.
+- **Companion writes:** `LOCAL_PATCH_APPLICATION.md` and `PATCH_PROPOSALS.md` explicitly distinguish the bounded signed multi-file backend journal from the narrower one-file NEXUS UI. No general model-controlled writes or shell permission is implied.
+- **Model training/privacy:** `AI_CONTRIBUTION_AND_PRIVACY.md` is a specification, not verified collection/ingestion/training runtime. Provider inference and embeddings are not ODEI model training.
+- **Provider/production status:** `DEPLOYMENT_ARTIFACTS.md`, `PRODUCTION_READINESS.md` and `PROVIDER_DEPLOYMENT_MATRIX.md` consistently label old Zuri subpath/hosting observations as historical and keep Vercel, Namecheap and Bluehost as distinct capability-gated adapters. No live availability or production provider readiness is inferred.
+- **Upstream archive:** curated source and mirror docs remain historical reference material. The 152 unresolved relative-link occurrences across 41 historical source/mirror documents are intentionally recorded in `ARCHIVE_REFERENCE_GAPS_2026-12-31.md`; canonical Studio docs/runbooks pass the local-link check. Do not fabricate missing upstream source files or port unrelated wallet/exchange/chain/trading specifications into Studio core.
+
+### Scope boundary
+
+This refresh corrects repository-tree arithmetic and documents cross-file status conflicts. It does not claim a line-by-line audit of all 256 non-Markdown files, generated bundles, every test, external provider account, staging environment or physical device. The documentation set must continue to be checked against source changes as the parallel PR stack advances. Production remains NO-GO until the separate production-readiness gates pass.
