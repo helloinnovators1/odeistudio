@@ -2,6 +2,8 @@
 
 **Status:** Implemented vertical slices spanning authenticated chat, bounded inspection, durable tasks, reviewed patch proposals, isolated execution and a paired local companion. NEXUS is not yet a fully autonomous, production-accepted software engineering agent. Capabilities below distinguish implemented repository behavior from gated or unavailable workflows.
 
+**2027-01-02 acceptance update:** The authenticated conversation browser slice (create, streamed response, history reload and delete) passes in draft PR #654 on exact head `5b466bdfc9ca839d298af927a946b3f1955a9381` (API CI 8/8; Security 5/5). This is not merged-main or production acceptance. Durable approval-to-dispatch/restart recovery remains incomplete; write-capable tools remain disabled. Full issue #64 browser/accessibility/device acceptance remains open. See the [current audit addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02).
+
 ## Mission and trust boundaries
 
 NEXUS is ODEI Studio's project-scoped engineering control plane. It receives developer intent, binds it to an authenticated organization/project, gathers only authorized context, plans work, requests approval where required, and exposes controlled proposal, execution and review workflows.
