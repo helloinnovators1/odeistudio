@@ -2,10 +2,13 @@
 
 ## Current safety status — 2027-01-02
 
-Task creation, owner approval and cancellation are durable project-scoped planning operations; **task approval is not execution authorization**. The authenticated conversation browser journey in PR #654 now passes its isolated create/stream/history/delete flow, but that does not validate task-plan approval, patch application or autonomous execution.
+Task creation, owner approval and cancellation are durable project-scoped planning operations; **task approval is not execution authorization**.
+
+- PR #654's authenticated conversation browser journey passes its isolated create/stream/history/delete flow.
+- PR #656 adds the authenticated task-plan/owner-approval browser journey. On head `da457efb15e9bb1354421242c89a000bb044bfdc`, API CI passed 8/8 and Security Scanning passed 5/5. The journey verifies PKCE sign-in, organization/project scope, explicit cloud-model consent, plan rendering and owner approval with `expected_version: 1`; it explicitly asserts that approval does not dispatch execution.
+- PR #656's browser acceptance uses mocked identity and API services. It is branch-only evidence, not real ODID staging or production acceptance.
 
 Write-capable NEXUS tool dispatch remains disabled pending durable approval issuance, organization/project/conversation/issuer/subject binding, encrypted continuation, atomic one-use approval consumption at dispatch, restart-safe recovery and MongoDB crash/concurrency evidence. The approved-profile execution vertical slice remains separately governed; it is not a general model-controlled terminal loop. See the [January 2 ecosystem audit addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02).
-
 
 ## Purpose
 
@@ -33,7 +36,7 @@ Every request authenticates the identity, verifies active organization membershi
 
 ## Approval is not execution
 
-The current approve endpoint changes the task state to `approved` and records an audit event. It does not execute the task. NEXUS can separately create persisted patch proposals, collect project-owner approval/rejection and apply one approved file through the signed local companion path. Task approval does not automatically approve a patch proposal, and patch approval does not authorize terminal execution. The Studio must never present an approved task as completed.
+The current approve endpoint changes the task state to `approved` and records an audit event. It does not execute the task. The #656 authenticated browser journey exercises this boundary and asserts that approval causes zero execution-dispatch requests. NEXUS can separately create persisted patch proposals, collect project-owner approval/rejection and apply one approved file through the signed local companion path. Task approval does not automatically approve a patch proposal, and patch approval does not authorize terminal execution. The Studio must never present an approved task as completed.
 
 ## Remaining execution gates
 
