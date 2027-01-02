@@ -162,3 +162,8 @@ The full repository documentation inventory (134 Markdown-family files) was insp
 Draft PR #654's mocked authenticated conversation journey passes exact-head API CI 8/8 and Security Scanning 5/5. Draft PR #656's mocked authenticated task-plan/owner-approval journey also passes API CI 8/8 and Security Scanning 5/5; it explicitly verifies that owner approval does not dispatch execution. Draft PR #652's accessible-name multi-ID parser correction passes API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1.
 
 These are CI and mocked-browser results only. They do not satisfy real ODID staging, patch review/apply, companion recovery, MAC/MAD operational, full axe/screen-reader, deterministic visual-baseline or real-device gates. The durable approval-to-execution lifecycle remains incomplete, so write-capable NEXUS tools remain disabled. Production remains **NO-GO**; no live deployment, production DB, credential, DNS or traffic change is implied.
+
+
+## Backend responsiveness evidence — 2027-01-02
+
+PR #643 exact head `8a07ff006d6adff2eb21283ba5c59e56d07ecec0` passes API CI 8/8, Security Scanning 5/5 and API Container Build 1/1. It bounds MongoDB pool waits and the complete readiness probe and verifies that process liveness remains responsive during a stalled readiness check. This does not establish production capacity or latency SLOs. Staging Atlas topology, representative concurrency, pool saturation, p95/p99 latency, failover and recovery remain release gates.
