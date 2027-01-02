@@ -1099,7 +1099,7 @@ The audit branch head `311cb7ac17753eb3381a7e6e473613b9761a8e66` passed API CI P
 
 ### Source-to-code reconciliation batch — current canonical contracts
 
-Re-read the current audit-branch versions of `IMPLEMENTATION_STATUS.md`, `ROADMAP.md`, `MODULE_CATALOG.md`, `NEXUS.md`, `IDENTITY_INTEGRATION.md`, `DEPLOYMENT.md` and `AI_CONTRIBUTION_AND_PRIVACY.md` (1,412 lines total). The contracts consistently preserve the following boundaries:
+Re-read the current audit-branch versions of `IMPLEMENTATION_STATUS.md`, `ROADMAP.md`, `MODULE_CATALOG.md`, `NEXUS.md`, `IDENTITY_INTEGRATION.md`, `DEPLOYMENT.md` and `AI_CONTRIBUTION_AND_PRIVACY.md` (1,452 lines total). The contracts consistently preserve the following boundaries:
 - The module count/status tables and November snapshots are historical; the 30-module catalogue is not a live completion ledger. Update module status only against merged source and acceptance evidence.
 - NEXUS chat, planning, task approval, patch approval, local apply and approved-profile execution are separate capabilities. Plan/patch approval is not an implicit file write or deployment.
 - The browser PKCE client and protected API verifier foundations do not prove production ODID issuer, membership lifecycle, verifier/CORS or staging acceptance.
