@@ -51,7 +51,24 @@ export async function isCompanionAvailable(fetcher: typeof fetch = fetch): Promi
   }
 }
 
-export async function connectToCompanion():Promise<void>{let permissionCheck:Promise<PermissionStatus|null>=Promise.resolve(null);if("permissions"in navigator&&navigator.permissions?.query){try{const query=navigator.permissions.query as unknown as (d:{name:string})=>Promise<PermissionStatus>;permissionCheck=query({name:"loopback-network"}).catch(()=>null);}catch{/* Permission descriptor is not supported in this browser. */}}const healthCheck=call<{status:string}>("/health").then(health=>({health,error:null as unknown}),error=>({health:null,error}));const permission=await permissionCheck;if(permission?.state==="denied")throw new Error("Loopback access is blocked. Allow Local Network Access for this ODEI Studio site in Chrome site settings.");const result=await healthCheck;if(result.error)throw result.error;if(result.health?.status!=="ok")throw new Error("Local companion is not healthy.");}
+export async function connectToCompanion(): Promise<void> {
+  let permission: PermissionStatus | null = null;
+  if ("permissions" in navigator && navigator.permissions?.query) {
+    try {
+      const query = navigator.permissions.query as unknown as (
+        descriptor: { name: string },
+      ) => Promise<PermissionStatus>;
+      permission = await query({ name: "loopback-network" }).catch(() => null);
+    } catch {
+      // Permission descriptor is not supported in this browser.
+    }
+  }
+  if (permission?.state === "denied") {
+    throw new Error("Loopback access is blocked. Allow Local Network Access for this ODEI Studio site in Chrome site settings.");
+  }
+  const health = await call<{ status: string }>("/health");
+  if (health?.status !== "ok") throw new Error("Local companion is not healthy.");
+}
 export async function pairWithCompanion(code:string):Promise<Pair>{
   const result=await call<Pair>("/v1/pair",{method:"POST",body:{code}});
   if(!result||typeof result.access_token!=="string"||!result.access_token||
