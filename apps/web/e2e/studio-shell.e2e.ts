@@ -346,7 +346,8 @@ test("IDE activity rail announces the active Explorer, Search, Source Control an
   await expect(explorer).toHaveAttribute("aria-pressed", "true");
   await expect(search).toHaveAttribute("aria-pressed", "false");
   await expect(sourceControl).toHaveAttribute("aria-pressed", "false");
-  // NEXUS is an independent panel and is open by default in the IDE window.\n  await expect(agents).toHaveAttribute("aria-pressed", "true");
+  // NEXUS is an independent panel and is open by default in the IDE window.
+  await expect(agents).toHaveAttribute("aria-pressed", "true");
 
   await search.click();
   await expect(search).toHaveAttribute("aria-pressed", "true");
