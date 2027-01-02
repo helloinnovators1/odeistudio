@@ -494,8 +494,8 @@ class MongoParallelJobStore:
                     await self._jobs.update_many(
                         {"organization_id": organization_id, "project_id": row["project_id"],
                          "group_id": row["group_id"], "status": "blocked", "depends_on": job_id},
-                        [{"$set": {"status": "queued", "available_at": "$NOW",
-                                   "updated_at": "$NOW", "version": {"$add": ["$version", 1]}}}],
+                        [{"$set": {"status": "queued", "available_at": "$$NOW",
+                                   "updated_at": "$$NOW", "version": {"$add": ["$version", 1]}}}],
                         session=session,
                     )
                 else:
@@ -527,7 +527,7 @@ class MongoParallelJobStore:
                             {"_id": child["_id"], "version": child["version"],
                              "status": {"$in": ["queued", "blocked"]}},
                             [{"$set": {"status": "cancelled", "cancel_requested": True,
-                                       "updated_at": "$NOW",
+                                       "updated_at": "$$NOW",
                                        "version": {"$add": ["$version", 1]}}}],
                             return_document=ReturnDocument.AFTER, session=session,
                         )
