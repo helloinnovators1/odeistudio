@@ -1079,3 +1079,32 @@ The full tracked Markdown path inventory and full-text retrieval/semantic review
 ### Current audit boundary
 
 This continuation records only verified branch/CI evidence. The tracked Markdown inventory and staged semantic review do not amount to exhaustive line-by-line review of every source file, test, dependency/action, binary asset, generated output, provider contract or live deployment. Continue source-to-code traceability and reconcile current mainline additions before claiming holistic completion. No protected-main merge, production deployment, database mutation, credential change or security-gate bypass was performed.
+
+
+## Engineering programme continuation — 2027-01-02 (latest exact-head evidence)
+
+### PR #651 — production smoke identity and dependency remediation
+
+PR #651 head `149b1d0e793d82a9e5a411b463ca0cf5bf318b62` has now completed exact-head validation:
+- API CI PR run [53263966365](https://github.com/helloinnovators1/odeistudio/actions/runs/53263966365): **8/8 jobs passed**, including MongoDB transaction integration, Web build/browser E2E, desktop IPC security, production-smoke script, and Linux/Windows Python 3.10/3.12.
+- Security Scanning PR run [53263966383](https://github.com/helloinnovators1/odeistudio/actions/runs/53263966383): **5/5 jobs passed**, including web and desktop dependency audits, Python dependency audit, CodeQL and secret scanning.
+- Desktop Release PR run [53263966351](https://github.com/helloinnovators1/odeistudio/actions/runs/53263966351): Windows, Linux and macOS package jobs all passed, including renderer inclusion, native PTY rebuild and artifact upload. The release-publish job was skipped; these are CI artifacts, not a public signed release.
+- Push-triggered API CI [53263962685](https://github.com/helloinnovators1/odeistudio/actions/runs/53263962685) and Security Scanning [53263962624](https://github.com/helloinnovators1/odeistudio/actions/runs/53263962624) also passed.
+
+The dependency corrections pin web DOMPurify to 3.5.2 and raise the desktop transitive tar/semver floors; the node-gyp compatibility patch now recognizes the modern native tar-v8 stream layout while remaining fail-closed for unknown layouts. PR #651 remains a draft and unmerged. Its smoke workflow still requires the canonical ODEI Studio public URL to be configured and verified before scheduled production checks can run. No production DNS, hosting, traffic, database, credential or paid-service changes were made.
+
+### PR #642 — audit document exact-head refresh
+
+The audit branch head `311cb7ac17753eb3381a7e6e473613b9761a8e66` passed API CI PR run [53248916592](https://github.com/helloinnovators1/odeistudio/actions/runs/53248916592) and Security Scanning PR run [53248916579](https://github.com/helloinnovators1/odeistudio/actions/runs/53248916579). These checks validate the documentation branch's CI/security state; they do not extend the semantic review to every non-Markdown source file or external runtime.
+
+### Source-to-code reconciliation batch — current canonical contracts
+
+Re-read the current audit-branch versions of `IMPLEMENTATION_STATUS.md`, `ROADMAP.md`, `MODULE_CATALOG.md`, `NEXUS.md`, `IDENTITY_INTEGRATION.md`, `DEPLOYMENT.md` and `AI_CONTRIBUTION_AND_PRIVACY.md` (1,412 lines total). The contracts consistently preserve the following boundaries:
+- The module count/status tables and November snapshots are historical; the 30-module catalogue is not a live completion ledger. Update module status only against merged source and acceptance evidence.
+- NEXUS chat, planning, task approval, patch approval, local apply and approved-profile execution are separate capabilities. Plan/patch approval is not an implicit file write or deployment.
+- The browser PKCE client and protected API verifier foundations do not prove production ODID issuer, membership lifecycle, verifier/CORS or staging acceptance.
+- The companion's bounded multi-file journal/recovery foundation is distinct from the one-file NEXUS UI workflow and is not an all-or-nothing filesystem transaction or model-controlled write permission.
+- The privacy/contribution document is a specification; no complete ODEI-native model-training lifecycle or verified contribution-ingestion pipeline is established. Provider inference/embeddings are not training.
+- Vercel, Namecheap and Bluehost are separate provider adapters/capability targets; compatibility requirements do not prove provisioning or production readiness.
+
+This batch was a contract-level document reconciliation, not a line-by-line source-code audit of all 143 Python and 53 TypeScript/TSX files. The source implementation, tests, external provider state, accessibility/device acceptance, staging and production gates remain open. No product capability status was upgraded based solely on documentation or CI.
