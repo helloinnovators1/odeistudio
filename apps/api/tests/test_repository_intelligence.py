@@ -142,7 +142,7 @@ def test_non_source_documents_do_not_create_false_symbol_references():
 
 
 def test_large_single_file_keeps_only_bounded_retrieval_chunks():
-    content = "\\n".join(f"line_{index:04d}_" + ("x" * 80) for index in range(2_000))
+    content = "\n".join(f"line_{index:04d}_" + ("x" * 80) for index in range(2_000))
     result = analyze_repository(
         [{"path": "large.py", "content": content}],
         max_chunks=2,
