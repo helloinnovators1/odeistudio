@@ -205,19 +205,23 @@ def _javascript_analysis(content: str) -> tuple[list[dict], list[str]]:
     return symbols, _javascript_imports(content, code)
 
 
-def _chunks(content: str) -> tuple[dict[str, Any], ...]:
-    lines = content.splitlines()
+def _chunks(content: str, *, max_chunks: int) -> tuple[dict[str, Any], ...]:
+    """Build no more than max_chunks; callers request one overflow chunk to detect truncation."""
+    if max_chunks <= 0:
+        return ()
     chunks: list[dict[str, Any]] = []
     current: list[str] = []
     current_chars = 0
     start_line = 1
-    for line_number, line in enumerate(lines, start=1):
+    for line_number, line in enumerate(content.splitlines(), start=1):
         if current and current_chars + len(line) + 1 > _MAX_CHUNK_CHARS:
             chunks.append({
                 "chunk_index": len(chunks),
                 "line_start": start_line,
-                "text": "\n".join(current),
+                "text": "\\n".join(current),
             })
+            if len(chunks) >= max_chunks:
+                return tuple(chunks)
             current = []
             current_chars = 0
             start_line = line_number
@@ -225,11 +229,11 @@ def _chunks(content: str) -> tuple[dict[str, Any], ...]:
             line = line[:_MAX_CHUNK_CHARS]
         current.append(line)
         current_chars += len(line) + 1
-    if current:
+    if current and len(chunks) < max_chunks:
         chunks.append({
             "chunk_index": len(chunks),
             "line_start": start_line,
-            "text": "\n".join(current),
+            "text": "\\n".join(current),
         })
     return tuple(chunks)
 
@@ -275,7 +279,6 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
             "symbols": symbols,
             "loaded": loaded,
             "imports": bounded_imports,
-            "chunks": _chunks(content),
             "content": content,
         }
 
@@ -324,12 +327,16 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         references_by_file[path] = refs
 
     chunks: list[dict[str, Any]] = []
+    chunk_limit_reached = False
     for path in sorted(analyses):
-        for chunk in analyses[path]["chunks"]:
-            if len(chunks) >= max_chunks:
-                break
-            chunks.append({"path": path, **chunk})
-        if len(chunks) >= max_chunks:
+        remaining = max_chunks - len(chunks)
+        # Retain at most one overflow chunk to determine whether the global
+        # output limit was reached; never materialize every chunk in a large file.
+        file_chunks = _chunks(analyses[path]["content"], max_chunks=remaining + 1)
+        if len(file_chunks) > remaining:
+            chunk_limit_reached = True
+        chunks.extend({"path": path, **chunk} for chunk in file_chunks[:remaining])
+        if chunk_limit_reached:
             break
 
     return {
@@ -345,8 +352,6 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
             for module in analyses[path]["imports"]
         ],
         "chunks": chunks,
-        "chunk_limit_reached": sum(
-            len(analysis["chunks"]) for analysis in analyses.values()
-        ) > len(chunks),
+        "chunk_limit_reached": chunk_limit_reached,
         "analysis_truncated": analysis_truncated,
     }
