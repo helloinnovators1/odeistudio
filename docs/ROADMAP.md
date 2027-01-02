@@ -312,3 +312,13 @@ The latest documentation audit branch work after the 01:52 UTC snapshot:
 - The newest audit branch head is `9f974469cf3941b4801290b4266e87221c9c1adb`. Fresh exact-head workflow results for this newest commit have not yet been returned; do not carry the preceding green results forward as if they validate it.
 
 The Markdown-family semantic review and retrieval are recorded as complete for the 135 source documents / 136 total files, but exhaustive line-by-line review and source-to-code reconciliation remain open. Non-Markdown specs/assets, authenticated browser acceptance, staging performance, provider provisioning and production readiness remain separate unfinished gates. No production deployment, DNS change, credential rotation, provider provisioning or protected-main merge was performed.
+
+
+## Authenticated NEXUS and frontend acceptance continuation — 2027-01-02
+
+- PR #654: authenticated conversation create/stream/render/history/delete browser journey passes exact-head API CI 8/8 and Security Scanning 5/5.
+- PR #656: authenticated task-plan/owner-approval journey passes exact-head API CI 8/8 and Security Scanning 5/5; owner approval is verified not to dispatch execution.
+- PR #652: accessibility helper multi-ID `aria-labelledby` parser corrected; exact-head API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1 pass.
+- PR #657: authenticated patch proposal review journey now tests diff inspection, owner approve/reject with expected-version checks and no local apply/companion calls. Its browser job has passed (general Playwright 34/34 and authenticated journeys 4/4); exact-head API CI and Security Scanning still have Windows Python 3.10 and CodeQL work in progress at this snapshot.
+
+These are draft branch-level CI results. The wider issue #64 remains open for companion pairing/recovery, actual apply, MAC/MAD, full axe/screen-reader, visual baselines and device/staging acceptance. The NEXUS durable approval-to-execution security gate remains open; no write-capable model tools are enabled.
