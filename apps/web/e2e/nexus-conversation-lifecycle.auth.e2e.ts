@@ -228,10 +228,17 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
       status: 200,
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" },
       body: [
-        'event: delta\ndata: {"delta":"The project is organized into a web client, " }\n\n',
-        'event: delta\ndata: {"delta":"API and governed worker."}\n\n',
-        'event: done\ndata: {"model":"e2e-model","conversation_id":"conversation-e2e","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n',
-      ].join(""),
+        "event: delta",
+        'data: {"delta":"The project is organized into a web client, "}',
+        "",
+        "event: delta",
+        'data: {"delta":"API and governed worker."}',
+        "",
+        "event: done",
+        'data: {"model":"e2e-model","conversation_id":"conversation-e2e","conversation_persisted":true,"read_only":true,"tools_executed":0}',
+        "",
+        "",
+      ].join("\n"),
     });
   });
 
