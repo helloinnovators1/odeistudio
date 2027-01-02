@@ -1225,3 +1225,16 @@ PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI [532
 This is test-fixture and CI evidence only. It does not establish physical companion installation, real loopback permission behavior across browser versions, real local filesystem access, crash/restart recovery on devices, or any write-capable tool authorization. PR #658 is draft and stacked on PR #641; neither merge nor deployment is implied. Issue #64 remains open. NEXUS write-capable model tools remain disabled pending the durable approval-to-dispatch and recovery gate. Production remains **NO-GO**.
 
 The earlier configuration-audit limitation remains unchanged: the two generated npm lockfiles were inventoried but not line-by-line reviewed; package-manager CI and dependency audits are the appropriate machine validation, not a substitute for a documented complete dependency-graph review.
+
+## Generated npm lockfile structural reconciliation — 2027-01-02
+
+The two previously inventoried lockfiles have now received a complete parsed structural review at the audit branch head:
+
+- `apps/web/package-lock.json`: npm lockfile v3, 106 installed package entries.
+- `apps/desktop/package-lock.json`: npm lockfile v3, 266 installed package entries.
+- For both projects, every root `dependencies` and `devDependencies` entry exactly matches its package manifest: no missing, extra or version-specifier-mismatched root entries.
+- Every registry.npmjs.org-resolved package entry has an integrity field; no package entry uses a non-registry resolved URL.
+- Web override: DOMPurify `^3.5.2`. Desktop overrides: minimatch `^11.0.9`, node-gyp `^13.1.0`, tar `^8.2.1`, semver `^7.8.6`.
+- Install-script-bearing package entries were identified for explicit supply-chain review: web `fsevents@2.3.3`; desktop `electron-winstaller@5.4.0` and `node-pty@1.1.0`.
+
+This closes the prior inventory-only gap for lockfile structure and manifest consistency. It is not a manual semantic review of every transitive package's source code, a fresh npm audit, a reproducible clean install, or a runtime supply-chain attestation. Continue relying on exact-head dependency-audit CI and investigate any future lockfile changes or new install-script-bearing packages individually.
