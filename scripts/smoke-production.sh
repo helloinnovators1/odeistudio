@@ -13,7 +13,7 @@ pass() { echo "PASS: $*"; }
 [[ "$APP_PATH" == /* ]] || fail "APP_PATH must be an absolute URL path"
 APP_PATH="/$(sed 's#^/*##; s#/*$##' <<<"$APP_PATH")"
 [[ "$APP_PATH" == "/" ]] || APP_PATH="${APP_PATH%/}"
-APP_ROOT_URL="$BASE_URL${APP_PATH}"
+APP_ROOT_URL="$BASE_URL${APP_PATH%/}"
 ROUTE_PREFIX="$APP_PATH"
 
 request_url() {
@@ -52,8 +52,8 @@ app_html="$(curl --fail --silent --show-error "$APP_ROOT_URL/")" || fail "ODEI S
 grep -Eq '<title>ODEI Studio( Window)?</title>' <<<"$app_html" || fail "application root does not serve ODEI Studio"
 pass "ODEI Studio root and product identity are present"
 
-js_path="$(sed -n 's/.*src="[\']\?\([^"\']*\.js\)[\']\?".*/\1/p' <<<"$app_html" | head -n 1)"
-css_path="$(sed -n 's/.*href="[\']\?\([^"\']*\.css\)[\']\?".*/\1/p' <<<"$app_html" | head -n 1)"
+js_path="$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' <<<"$app_html" | head -n 1)"
+css_path="$(sed -n 's/.*href="\([^"]*\.css\)".*/\1/p' <<<"$app_html" | head -n 1)"
 [[ -n "$js_path" ]] || fail "HTML does not reference a JavaScript module"
 [[ -n "$css_path" ]] || fail "HTML does not reference a stylesheet"
 js_url="$(resolve_asset_url "$js_path")"
