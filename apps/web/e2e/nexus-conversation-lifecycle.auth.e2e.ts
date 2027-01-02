@@ -18,6 +18,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   let streamFulfilled = false;
   let streamResponseStatus = 0;
   let streamResponseContentType = "";
+  let streamResponseBody = "";
   let streamRequestAuthorization = "";
   let streamRequestAccept = "";
   let streamRequestContentType = "";
@@ -250,10 +251,11 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
     streamFulfilled = true;
   });
 
-  page.on("response", (response) => {
+  page.on("response", async (response) => {
     if (response.url().endsWith("/nexus/chat/stream")) {
       streamResponseStatus = response.status();
       streamResponseContentType = response.headers()["content-type"] ?? "";
+      streamResponseBody = await response.text();
     }
   });
   await page.goto("/");
@@ -294,6 +296,8 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   });
   console.log("NEXUS conversation browser diagnostics", {
     streamRequestPayload,
+    streamResponseBody,
+    errorsAfterDelay: await page.locator(".nexus-error").allTextContents(),
     alerts: await page.getByRole("alert").allTextContents(),
     errors: await page.locator(".nexus-error").allTextContents(),
     transcript: await page.locator(".nexus-transcript").innerText(),
