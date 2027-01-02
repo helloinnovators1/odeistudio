@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  connectToCompanion,
   applyApprovedWorkspacePatch,
   isCompanionAvailable,
   createWorkspaceApplyChallenge,
@@ -301,5 +302,38 @@ describe("optional local companion detection", () => {
   it("reports offline for an unhealthy companion response", async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "starting" }), { status: 200 }));
     await expect(isCompanionAvailable(fetcher)).resolves.toBe(false);
+  });
+});
+
+
+describe("connectToCompanion", () => {
+  it("does not probe loopback when the browser explicitly denies local-network access", async () => {
+    const query = vi.fn().mockResolvedValue({ state: "denied" });
+    vi.stubGlobal("navigator", { permissions: { query } });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(connectToCompanion()).rejects.toThrow(
+      "Loopback access is blocked. Allow Local Network Access",
+    );
+
+    expect(query).toHaveBeenCalledWith({ name: "loopback-network" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("checks companion health when the browser has not denied local-network access", async () => {
+    const query = vi.fn().mockResolvedValue({ state: "granted" });
+    vi.stubGlobal("navigator", { permissions: { query } });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ status: "ok" }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(connectToCompanion()).resolves.toBeUndefined();
+
+    expect(query).toHaveBeenCalledWith({ name: "loopback-network" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[0][0] as Request).url).toContain("/health");
   });
 });
