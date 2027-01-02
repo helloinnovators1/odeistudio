@@ -107,3 +107,14 @@ Treat native dataset management, training/fine-tuning orchestration, checkpoint 
 | Documentation audit | PR #642 latest head `3cd3411aeab6fc2ca7f1e097a09b3ecdcdd40731` includes 4 canonical reconciliation batches and a 12-file CI/deployment config review. Previous audit-branch API CI at `571fa0f57fa3f950130229a1254f3d26543104e9` passed 9/9. Latest head API CI is pending; latest Security Scanning was queued at last poll. | Do not claim latest-head validation or complete audit until its checks finish and remaining docs/source/non-Markdown files are reviewed. |
 
 The audit branch also added weekly Dependabot coverage for apps/desktop and synchronized the web/desktop package manifests and lockfiles from the validated PR #641 dependency baseline. This is a branch-level change; no production deployment or protected-main merge occurred.
+
+
+## Current acceptance evidence — 2027-01-02
+
+The NEXUS and frontend module statuses below must be read with the following latest branch-level evidence:
+- Authenticated conversation lifecycle: PR #654 passes API CI 8/8 and Security Scanning 5/5.
+- Authenticated task planning/owner approval: PR #656 passes API CI 8/8 and Security Scanning 5/5; test asserts approval does not dispatch execution.
+- Accessible-name parser regression: PR #652 passes API CI 8/8, Security Scanning 5/5, Playwright 34/34 and authenticated ODID 1/1.
+- Patch proposal review: PR #657 browser job passes general Playwright 34/34 and authenticated journeys 4/4; API CI and Security Scanning are not yet complete at this snapshot.
+
+These are draft/branch results, not merged-main, staging or production acceptance. Keep issue #64 open until patch apply, companion recovery, MAC/MAD, axe/screen-reader, visual-baseline and real-device journeys pass. Keep write-capable NEXUS tools disabled until durable approval consumption and restart recovery pass.
