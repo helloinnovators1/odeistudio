@@ -724,3 +724,8 @@ This dated addendum supplements the historical implementation snapshots above; i
 - PR #657 patch proposal review journey: general Playwright 34/34 and authenticated browser journeys 4/4 passed. Exact-head API CI remains incomplete while Windows Python 3.10 is running; Security Scanning remains incomplete while CodeQL is running.
 
 Frontend responsive shell work remains branch-verified across 19 viewport widths plus mobile panel and short-height cases in PR #641; hosted companion is optional. Full accessibility, real ODID staging, patch application, companion crash/recovery, MAC/MAD operations, device validation and visual baselines remain incomplete. Durable NEXUS approval-to-execution recovery remains a security gate; write-capable tools are disabled. Production remains NO-GO.
+
+
+## Superseding PR #657 validation — 2027-01-02
+
+The earlier pending snapshot above is superseded. PR #657 head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI 8/8 (run [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463)) and Security Scanning 5/5 (run [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742)); general Playwright 34/34 and authenticated journeys 4/4 passed. This closes only the mocked patch review/approve/reject browser slice, not local apply, companion recovery or the broader issue #64 acceptance.
