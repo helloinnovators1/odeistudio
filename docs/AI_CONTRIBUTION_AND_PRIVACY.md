@@ -2,6 +2,20 @@
 
 **Status:** Product/security specification; implementation is not yet verified.
 
+
+## Model training capability boundary
+
+**Implementation status: no complete ODEI-native model-training lifecycle is verified in the repository evidence reviewed for this audit.** Existing NEXUS provider calls and model inference, provider/model selection, embedding generation and semantic retrieval are not model training or fine-tuning.
+
+The following must remain separately tracked as unverified/not delivered until code, tests and operational evidence demonstrate otherwise:
+- governed dataset ingestion, provenance, consent, curation, deduplication and versioning;
+- training/fine-tuning job orchestration, compute/runtime adapters, quotas and cancellation;
+- checkpoint/artifact storage, lineage and reproducibility;
+- evaluation datasets, safety/privacy benchmarks, regression gates and model promotion;
+- trained-model registry, deployment/serving, monitoring, rollback and deletion/unlearning controls.
+
+The three contribution settings below are a product/security specification, not an implemented training-data pipeline. They do not authorize provider training, and their presence must not be used to claim that ODEI currently trains models. Any future training implementation must enforce the consent, tenant-isolation, withdrawal, retention and audit boundaries in this document before collecting or exporting training data.
+
 ## Product decision: contribution defaults
 
 ODEI Studio will expose three independent contribution controls. The requested product default for each control is **ON**:
@@ -68,3 +82,8 @@ Be explicit that withdrawal cannot necessarily reverse model training already co
 - Privacy/security review approves the exact data inventory, lawful basis/consent model, retention schedule, notice wording, and launch jurisdictions.
 
 **Delivery note:** This document records the product decision and required behavior. It does not mean the UI, preference store, ingestion enforcement, training pipeline, or provider controls have already been implemented.
+
+
+## Implementation evidence note — 2026-12-31
+
+This remains a product/security specification, not verified runtime behavior. The contribution defaults described above must not be treated as permission to collect or transmit user data until the controls, first-use disclosure, per-project exclusion, organization override, retention/deletion and audit paths are implemented and independently tested. The 134-file documentation audit did not find evidence that this specification is fully wired into the product.

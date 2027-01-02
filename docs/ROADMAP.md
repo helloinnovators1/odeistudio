@@ -1,11 +1,34 @@
 # ODEI Studio Implementation Roadmap
 
-> **Current repository state (2026-12-03):** See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the latest mainline baseline, outstanding PR dependencies and next implementation order.
+> **Historical repository baseline (2026-12-03):** See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the latest mainline baseline, outstanding PR dependencies and next implementation order.
+
+> **Current continuation pointer (2027-01-02):** The [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02) contains the latest branch-level evidence for responsive frontend work, NEXUS parallel jobs, standalone hosting smoke checks, documentation review and the authenticated conversation test. Historical checklists and PR counts below must not be read as live status. Draft PRs remain unmerged; production remains NO-GO.
 
 
 This roadmap is dependency ordered. Status is based on merged source and test evidence; a design document, open PR or passing CI alone does not equal completion or production readiness.
 
 ## Authoritative status — 2026-11-29
+
+**Historical baseline warning:** the following 2026-11-29 status is retained for audit history. See the 2026-12-31 continuation snapshot above for current PR evidence.
+
+## Current continuation snapshot — 2026-12-31
+
+The 2026-11-29 status block and historical phase checkboxes below are a dated baseline, not a current completion certificate. Current exact-head workstreams:
+
+**Repository queue warning:** the complete four-page 2026-12-31 GitHub open-PR query returned 356 open PRs (#188–#643): 342 drafts and 14 non-drafts. They span NEXUS, companion recovery, MCP, repository indexing, MAC/MAD, frontend/desktop, documentation and partner/finance work. Passing checks on one branch does not make its stacked dependencies mergeable; reconcile the live [open PR list](https://github.com/helloinnovators1/odeistudio/pulls) before any merge.
+
+- PR #633 consolidates Settings dialog keyboard focus containment, Escape handling and opener restoration; API CI, Security Scanning and Desktop Release passed.
+- PR #634 carries companion persisted-manifest validation and dependency remediation; exact-head API CI, Security Scanning, API Container Build and Desktop Release passed. It remains open.
+- PR #641 contains hosted companion offline UX, responsive-width coverage, removal of conflicting legacy mobile grid rules and short-viewport-height E2E tests. Current #634-based head `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` passes API CI 8/8 and Security Scanning 5/5; the short-height E2E matrix passes. Desktop packaging/security baseline is covered by #634's passing Desktop Release; PR #641 itself changes only web workspace behavior.
+- PR #642 retrieved all 136 Markdown-family document contents and corrects cross-document contradictions; current audit-report head `b1496743e87c9a3fa4606f1d0511bca5f55c2b5f` passed API CI 9/9 and Security Scanning 5/5. Exhaustive semantic/source-to-code review remains open.
+- PR #638 publishes only docs/public, rejects restricted paths/symlinks and out-of-allowlist or missing local document links, validates the repository/docs root before clearing output, and pins DOMPurify 3.5.2 and Marked 18.4.5. It is synchronized with #642 at merge head `77198c15d96f9fea46299221cd018cb67d5d86c9`; API CI 9/9, Security Scanning 5/5 and public HTML publication 1/1 passed, and GitHub reports mergeable. The PR remains a draft; private/internal documentation is not privately hosted.
+- PR #643 adds MongoDB pool limits and bounded readiness/network budgets; API CI, API Container Build and Security Scanning passed on the PR #634 base. Representative staging latency and pool-saturation benchmarks remain unmeasured.
+- PR #636 is synchronized with #635 at merge head `310e1519e0a771e53529feb1f2bc2e346a8f0817`; it preserves worker identity validation and provider deployment-ID immutability, and passed API CI 8/8, Security Scanning 5/5 and API Container Build 1/1. GitHub reports mergeable against #635. PR #635's Windows/Linux packaging passed; macOS packaging remains queued.
+- PR #585 adds call-bound approval transport and a single-use approval regression; current head `0183b20c33a75c38fce6983644790fb50d3833fe` passed API CI 8/8, Security Scanning 5/5 and API Container Build 1/1. The full durable approval issuance/dispatch/recovery lifecycle remains incomplete and write tools remain disabled.
+- PR #635 adds a MAC regression against replacing an already recorded provider deployment identity; API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed on head `379f9e7a6e09c96a42e5b2d44b1ec79a3ba4024f`; Desktop Release Windows, Linux and macOS packaging all passed, with release-asset publishing skipped for the PR.
+- Vercel's Hobby team hit the `api-deployments-free-per-day` limit (>100 deployments/day). The frontend #641 preview and API #643 preview were not available; the API preview for #641 does not validate the frontend. No quota upgrade or manual preview deployment was attempted. The API production-target deployment is on a feature branch 28 commits behind that branch's tip and needs release-policy reconciliation before cutover.
+
+No PR in this snapshot is treated as merged solely because checks pass. No production deployment, database mutation, secret rotation or traffic cutover is authorized by this status note.
 
 **Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
 **Status snapshot:** 2026-11-29. **Audit-start baseline:** `41aeefeb6b3b27a197464e824da366f0e2e6a74c`.
@@ -84,7 +107,7 @@ See [Implementation Status](IMPLEMENTATION_STATUS.md), [Module Catalog](MODULE_C
 - [x] Add tenant-scoped project create/list and owner-managed membership add/remove routes; require active organization membership for creator and target; use unique indexes and transactional audit writes. Ownership transfer, org administration and invitations remain open.
 - [x] Add atomic planned-task persistence with ordered created → context_gathering → planning → awaiting_approval events in one MongoDB transaction; integrated project-scoped create/read/events/approve/cancel routes enforce membership/project/task access. Full role policy, project administration and production ODID integration remain open.
 - [x] Add pure, bounded multi-file patch proposal validation and a local companion endpoint that re-reads live workspace files, checks SHA-256 base hashes and returns preview-only diffs (no persistence or writes).
-- [ ] Add proposal persistence, IDE diff/review, explicit approval, atomic handle-relative patch application, concurrency checks and rollback.
+- [x] Persist bounded patch proposals and owner decisions; issue signed one-use companion apply capabilities; companion supports bounded journaled multi-file batches (PRs #24, #111 and #116).
 - [ ] Add isolated command runner with timeout/resource limits and network/filesystem policy.
 - [ ] Add test runner and structured diagnostics.
 - [ ] Deliver an end-to-end coding-agent vertical slice with authorized tools, patch review, execution, tests and resumable task state.
@@ -96,9 +119,9 @@ See [Implementation Status](IMPLEMENTATION_STATUS.md), [Module Catalog](MODULE_C
 
 - [ ] Integrate the upstream React/Next.js/TypeScript/Monaco Agents and Editor experience after settling the canonical service boundary.
 - [ ] Deliver full project explorer, editor, tabs and multi-card/multi-tab persistence.
-- [ ] Add agent chat, task plan and approval UI.
+- [x] Initial NEXUS agent chat, task planning and approval UI foundation exists; complete autonomous lifecycle remains partial.
 - [x] Add active-file preview-only diff dialog in the IDE, backed by the local companion's live hash-checked proposal endpoint.
-- [ ] Add multi-file proposal persistence, explicit reviewer approval/rejection, safe atomic apply/rollback and isolated terminal integration.
+- [ ] Integrate the bounded journaled companion multi-file batch into the NEXUS UI; complete all-or-nothing filesystem atomicity, mandatory journal/lease enforcement, crash-recovery acceptance and isolated interactive terminal.
 - [ ] Add preview and diagnostics.
 - [ ] Add persistent tasks and reconnect/resume behavior.
 
@@ -264,3 +287,45 @@ No phase is complete because its screens exist. Each capability needs working be
 - Corrected the capability response expiry contract to return Unix seconds, matching the browser transport's strict expiry validation.
 - The API now refuses to issue a companion capability for multi-file proposals because the current companion endpoint intentionally accepts exactly one file. No partial multi-file writes are attempted.
 - The panel reports the companion's durability confirmation separately and does not claim automatic rollback. Atomic multi-file transactions, durable rollback/recovery, and full apply audit/receipt remain outstanding. Production ODID/signing-key configuration and Windows-device acceptance are still external gates.
+
+
+## Documentation audit reconciliation — 2026-12-31
+
+The 2026-11-29 roadmap snapshot is historical. The 136-file repository documentation retrieval is recorded in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). The current main baseline used by that scan is `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. Open PRs are not mainline delivery: PR #641 covers optional hosted-companion behavior and desktop packaging; PR #638 adds a public-only docs publication pipeline on top of #642; PR #585 advances NEXUS governed approval transport on its dependency chain. Production release remains NO-GO.
+## Parallel engineering continuation — 2026-12-31 UTC
+
+Reconciled exact-head evidence from the active branches (open PRs remain unmerged and module status remains partial):
+
+- **PR #641 — frontend responsiveness / hosted companion optional:** head `b947b035bfd60c00a8056f10f45673497a41bb43`; push and PR API CI **8/8** and Security Scanning **5/5** passed. Web validation: Vitest **20 files / 141 tests**, Playwright **30/30**, ODID auth smoke **1/1**. Added short-height and narrow viewport coverage. Remaining: authenticated conversation/task/patch/companion/MAC/MAD journeys, axe/screen-reader accessibility, deterministic visual baselines, real-device acceptance and hosted frontend preview. Vercel preview remains blocked by Hobby deployment quota; no quota purchase or deployment attempted.
+- **PR #642 — holistic documentation audit:** head `c713bcaf2f697b6ef85611533cf1f7e12b84a441`. All 47 Markdown files under `docs/upstream/mirror/` have semantic classifications; 10 canonical Studio documents have entered source-to-code reconciliation. Exact-head push API CI was pending at last poll and the PR-event run had not materialized. Do not claim full canonical documentation audit completion or green checks for this head.
+- **PR #643 — MongoDB pool/readiness:** head `8a07ff006d6adff2eb21283ba5c59e56d07ecec0`; PR API CI **8/8**, Security Scanning **5/5**, API Container Build **1/1**, and push Security Scanning passed. Web and desktop dependency audits both report zero vulnerabilities after branch lockfile synchronization. Staging Atlas load, latency, pool-saturation and recovery acceptance remain.
+- **PR #645 — companion journal root identity:** head `db42b8870a5a4296fd37358f32e2b2a900d546f4`; push API CI/Security and PR API CI **8/8**, Security **5/5**, Container Build **1/1** passed. This closes canonical root-hash validation at selected journal boundaries only; multi-file atomicity, fault-injected crash recovery and Windows/POSIX device acceptance remain.
+- The 2026-12-31 hosting-document reconciliation clarifies that Vercel remains a supported but separate frontend/deployment adapter, while Namecheap and Bluehost expose separate registrar/DNS/hosting capabilities. This corrects older documentation that described Vercel as excluded from the MAC compatibility scope. No provider configuration, DNS, credentials or production deployment changed.
+
+**Release decision remains NO-GO.** No protected-main merge, production traffic change, production DB mutation, secret rotation or paid hosting change is represented by these branch-level results.
+
+## Documentation and verification follow-up — 2026-12-31 UTC
+
+The latest documentation audit branch work after the 01:52 UTC snapshot:
+- PR #642's follow-up head `eab208121ab1ffc64f7a943cd6b36d4e7a6c33bb` passed push API CI 9/9, PR API CI 9/9 and Security Scanning 5/5. Its Vercel API check was successful for the `odeistudio-api` project only; this does not verify the frontend host.
+- Further documentation commits reconciled contradictory coverage wording and corrected the root README provider roadmap to include Vercel's dedicated adapter alongside separate Namecheap and Bluehost adapters. The web README now distinguishes the existing companion journal foundation from remaining cross-platform crash/fault-injection/device acceptance and gated UI exposure.
+- The newest audit branch head is `9f974469cf3941b4801290b4266e87221c9c1adb`. Fresh exact-head workflow results for this newest commit have not yet been returned; do not carry the preceding green results forward as if they validate it.
+
+The Markdown-family semantic review and retrieval are recorded as complete for the 135 source documents / 136 total files, but exhaustive line-by-line review and source-to-code reconciliation remain open. Non-Markdown specs/assets, authenticated browser acceptance, staging performance, provider provisioning and production readiness remain separate unfinished gates. No production deployment, DNS change, credential rotation, provider provisioning or protected-main merge was performed.
+
+
+## Authenticated NEXUS and frontend acceptance continuation — 2027-01-02
+
+- PR #654: authenticated conversation create/stream/render/history/delete browser journey passes exact-head API CI 8/8 and Security Scanning 5/5.
+- PR #656: authenticated task-plan/owner-approval journey passes exact-head API CI 8/8 and Security Scanning 5/5; owner approval is verified not to dispatch execution.
+- PR #652: accessibility helper multi-ID `aria-labelledby` parser corrected; exact-head API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1 pass.
+- PR #657: authenticated patch proposal review journey now tests diff inspection, owner approve/reject with expected-version checks and no local apply/companion calls. Its browser job has passed (general Playwright 34/34 and authenticated journeys 4/4); exact-head API CI and Security Scanning still have Windows Python 3.10 and CodeQL work in progress at this snapshot.
+
+These are draft branch-level CI results. The wider issue #64 remains open for companion pairing/recovery, actual apply, MAC/MAD, full axe/screen-reader, visual baselines and device/staging acceptance. The NEXUS durable approval-to-execution security gate remains open; no write-capable model tools are enabled.
+
+
+## Superseding acceptance update — 2027-01-02
+
+This section supersedes the earlier pending status for PR #657 above. Exact head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI **8/8** (run [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463)) and Security Scanning **5/5** (run [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742)). General Playwright passed **34/34** and authenticated browser journeys **4/4**, including patch proposal diff review, approve/reject and proof that approval does not apply files or call the companion.
+
+This remains a draft branch result. Issue #64 remains open for actual apply, companion pairing/recovery, MAC/MAD, full axe/screen-reader, visual baselines and real-device/staging acceptance. Write-capable NEXUS tools remain disabled.

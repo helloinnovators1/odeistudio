@@ -6,7 +6,7 @@ Run `npm install` and `npm run dev` in this directory. The dev server binds to `
 
 The React/TypeScript/Vite client uses Monaco for read-only source inspection. It includes a local companion connection/pairing flow, project explorer, multiple open tabs, a bottom status/output surface and the NEXUS chat panel. Command+I (macOS) or Ctrl+I (Windows/Linux) toggles NEXUS chat. Settings lets the user choose Left or Right; the preference is stored locally in this browser and defaults to Right.
 
-The editor itself remains read-only: no direct Save, rename or delete action is exposed. An approved one-file proposal can be applied through the paired local companion only after project-owner approval, explicit local write opt-in, a fresh companion challenge and a valid short-lived API-signed capability. The companion independently rechecks the live file hash and reports whether directory-metadata durability was confirmed. This is not multi-file apply or rollback.
+The editor itself remains read-only: no direct Save, rename or delete action is exposed. The NEXUS UI currently applies an approved one-file proposal through the paired local companion after project-owner approval, explicit local write opt-in, a fresh companion challenge and a valid short-lived API-signed capability. Separately, the companion backend supports signed batches up to 20 files with durable before-image journaling, per-file atomic replacement, reverse-order hash-guarded compensation and startup recovery. The UI does not yet expose this multi-file backend contract, and the batch is not a single filesystem-wide atomic transaction.
 
 ## NEXUS Chat
 
@@ -62,7 +62,7 @@ When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` co
 | Attached-excerpt NEXUS read-only tools | Implemented; no whole-workspace tools |
 | Persisted patch proposals and owner decisions | Implemented |
 | Signed one-file local companion apply | Implemented; explicit opt-in and matched signing configuration required |
-| Multi-file atomic apply and durable rollback | Not implemented |
+| Multi-file apply | Companion backend supports signed batches up to 20 files with a durable before-image journal, per-file atomic replacement, reverse-order hash-guarded compensation and startup recovery; NEXUS UI still exposes one-file Apply. This is recoverable multi-file application, not a single filesystem-wide atomic transaction. |
 | Terminal, shell, isolated command/test execution | Not implemented |
 | LSP diagnostics and test runner | Not connected |
 | Agents Window, CLI, cloud/background agents | Not implemented |
@@ -82,6 +82,11 @@ When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` co
 1. Configure and staging-test the real ODID issuer/client/redirect/resource/scope and token lifecycle.
 2. Configure production API issuer/JWKS/audience/client allowlist, CORS, MongoDB replica set and model credentials.
 3. Install and validate the companion on the user's Windows 10 build 18362 environment; scan explicitly selected folders and test a real browser-to-companion apply flow.
-4. Implement durable rollback/recovery and multi-file transactions.
+4. Complete cross-platform fault-injection, crash/restart and target-device acceptance for the existing companion transaction journal; expose governed multi-file apply in the UI only after the durable NEXUS approval-to-dispatch and recovery gates pass.
 5. Implement isolated command/test execution, then agent orchestration, CLI, background/cloud agents and MAC/MAD.
 6. Complete production hosting, observability, backups, incident and deployment/rollback runbooks.
+
+
+## Hosted IDE and optional local companion
+
+The hosted ODEI Studio IDE is intended to remain usable when no local companion is installed. The companion is an optional, separate local service required only for explicitly local workspace/file capabilities; it is not installed automatically by opening the hosted website. Mainline companion pairing still requires a running local companion. The improved hosted-mode health detection, offline/install-required messaging and no-remote-fallback behavior are under draft [PR #641](https://github.com/helloinnovators1/odeistudio/pull/641) and must not be treated as merged until that PR lands.

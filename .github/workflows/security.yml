@@ -1,9 +1,11 @@
 name: Security Scanning
 
 on:
-  # Security checks must cover stacked fix/test/docs PRs as well as PRs
-  # targeting main; otherwise dependent feature-branch reviews can bypass them.
+  # Pull requests (including stacked branches) are scanned against their PR base.
+  # Push scans run on main only: scanning a stacked head without its base branch
+  # audits an incomplete dependency graph and produces misleading red runs.
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "23 4 * * 1"

@@ -1,9 +1,11 @@
 # Implementation Status
 
-> **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.
+> **Historical repository reconciliation (2026-12-03):** This snapshot is not a current 2026-12-31 status report. Use the [Holistic Ecosystem Documentation Audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md) for the latest inventory and open-PR references; reconcile implementation status against current main and exact-head CI before treating any historical claim as current. Draft PRs remain unmerged.
+
+> **2027-01-02 continuation:** Newer branch-level CI and open acceptance gaps are recorded in the audit's [January 2 addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02). The historical module counts and checklists below are not a live completion report.
 
 
-## Current authoritative snapshot — 2026-11-29
+## Historical authoritative snapshot — 2026-11-29
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
@@ -706,3 +708,29 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Exact reconciled-head Security Scanning [45047325153](https://github.com/helloinnovators1/odeistudio/actions/runs/45047325153) passed 4/4 jobs, including CodeQL, dependency audits and secret scanning.
 - An earlier Windows test run failed because the simulated same-size write did not deterministically change the observed timestamp. The regression was corrected and the exact reconciled-head matrix passed.
 - This is snapshot consistency hardening only. It does not enable multi-file writes, transaction journaling, crash recovery or rollback. PR #56 remains open and unmerged pending independent review.
+
+
+# Current documentation-audit pointer — 2026-12-31
+
+The dated snapshots above are retained as an audit trail and must not be mistaken for a current exact-head implementation report. The full repository documentation scan fetched and inspected all 134 tracked Markdown-family files on main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; findings and the complete path inventory are in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). Current branch-only work includes draft PR #641 (hosted optional companion/desktop packaging), draft PR #638 (public-only documentation library, stacked on #641), and draft PR #585 (NEXUS governed approval transport, stacked on its approval-denial base). None is merged into main. Production remains NO-GO; do not enable write-capable NEXUS tools or project deletion until their documented security, recovery and external acceptance gates pass.
+
+## Current verified continuation — 2027-01-02
+
+This dated addendum supplements the historical implementation snapshots above; it does not rewrite them or promote draft work to mainline completion.
+
+- PR #654 authenticated conversation journey: API CI 8/8 and Security Scanning 5/5 passed.
+- PR #656 authenticated task-plan/owner-approval journey: API CI 8/8 and Security Scanning 5/5 passed. The journey explicitly proves task approval does not dispatch execution.
+- PR #652 accessibility audit helper correction: API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1 passed.
+- PR #657 patch proposal review journey: general Playwright 34/34 and authenticated browser journeys 4/4 passed. Exact-head API CI remains incomplete while Windows Python 3.10 is running; Security Scanning remains incomplete while CodeQL is running.
+
+Frontend responsive shell work remains branch-verified across 19 viewport widths plus mobile panel and short-height cases in PR #641; hosted companion is optional. Full accessibility, real ODID staging, patch application, companion crash/recovery, MAC/MAD operations, device validation and visual baselines remain incomplete. Durable NEXUS approval-to-execution recovery remains a security gate; write-capable tools are disabled. Production remains NO-GO.
+
+
+## Superseding PR #657 validation — 2027-01-02
+
+The earlier pending snapshot above is superseded. PR #657 head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI 8/8 (run [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463)) and Security Scanning 5/5 (run [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742)); general Playwright 34/34 and authenticated journeys 4/4 passed. This closes only the mocked patch review/approve/reject browser slice, not local apply, companion recovery or the broader issue #64 acceptance.
+
+
+## Companion pairing permission-ordering and browser acceptance — 2027-01-02
+
+PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI **8/8** and Security Scanning **5/5**. Web: Vitest **20/20 files, 143/143 tests**; general Playwright **32/32**; authenticated ODID suite **4/4**. The source fix ensures explicit Local Network Access denial is checked before any loopback health request. Three new mocked browser journeys cover pairing, least-privilege workspace discovery and revocation when discovery fails. This does not establish physical companion/device behavior or local write acceptance. Issue #64 remains open; NEXUS write tools remain disabled and production remains NO-GO.

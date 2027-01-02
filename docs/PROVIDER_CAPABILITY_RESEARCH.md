@@ -6,6 +6,7 @@ Research date: 2026-11-20. This is an initial official-documentation review, not
 
 | Provider | Officially documented surface | MAC integration implication |
 |---|---|---|
+| Vercel | Official platform API and deployment platform; exact project, deployment, environment, domain and log capabilities depend on the connected team, permissions and plan. | Maintain a separate Vercel frontend/deployment adapter for ODEI compatibility. Verify every API operation and plan limit at connection time; do not assume it hosts persistent workers or the database. |
 | Namecheap | Namecheap API supports domain search/registration and account domain operations; DNS methods include nameserver and host-record management. A sandbox environment is provided. | Build a registrar/DNS adapter first. Use sandbox for integration tests. Do not assume its API manages arbitrary hosting workloads. |
 | Bluehost | Bluehost documentation describes account API keys for its AI Gateway. Hosting account developer access may be through cPanel/Plesk or FTP/SFTP depending on the package. | Do not claim a universal Bluehost hosting-control API. For compatible accounts, investigate customer-authorized cPanel UAPI/WHM API access and test the exact hosting plan. Treat Bluehost AI Gateway keys as a separate AI-provider integration. |
 | cPanel / WHM (hosting control panel, not a host) | Official UAPI and WHM API 1 support account and server administration; API tokens and permissions are documented. | Implement a distinct cPanel/WHM adapter where the hosting account enables the relevant API and grants least-privilege tokens. This can support some Bluehost and other cPanel-based hosts, but is not guaranteed on every plan. |
@@ -38,6 +39,6 @@ Research date: 2026-11-20. This is an initial official-documentation review, not
 3. Never equate cPanel access with full Bluehost account/billing access.
 4. Never collect provider account passwords when scoped OAuth/API tokens or delegated access are available.
 5. Validate credentials and discover account capabilities during connection setup.
-6. Keep Vercel outside the general non-Vercel hosting adapter scope, as required by product direction.
+6. Keep Vercel as a separate supported frontend/deployment adapter; do not fold it into the generic non-Vercel hosting adapter.
 7. Before enabling write operations, implement preview/dry-run where possible, explicit confirmation, audit events, least privilege, rate-limit handling and post-write verification.
 8. Do not mark an integration as connected until a real authenticated health check succeeds.

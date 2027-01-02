@@ -1,5 +1,9 @@
 # ODEI Studio Pull Request and Branch Reconciliation — 2026-12-03
 
+**Open queue scale (2026-12-31):** a complete four-page GitHub API enumeration returned 356 open pull requests spanning #188–#643: 342 drafts and 14 non-drafts. This inventory supersedes the earlier first-page-only count. The December 3 PR list below is therefore not a current exhaustive queue. Treat all drafts as unmerged; review the live [open pull request list](https://github.com/helloinnovators1/odeistudio/pulls) and reconcile stacked dependencies before merging.
+
+**Historical snapshot warning (2026-12-31):** this reconciliation records the repository state and open PRs as of 2026-12-03. Do not use its branch counts, PR states or CI results as current. The 2026-12-31 audit branch inventories the current documentation set; re-fetch exact PR heads and workflows before release decisions. Current open work includes #633 (settings dialog focus lifecycle; API CI, Security Scanning and Desktop Release passed on its consolidated head), #634 (journal manifest validation and dependency remediation; exact-head checks passed), #641 (hosted companion/responsive work; current #634-based head `34a4ccd018604fe004d2bc57c36106a6a4cbad1a` passed API CI 8/8 and Security Scanning 5/5, including short-height E2E), #642 (documentation audit head `b1496743e87c9a3fa4606f1d0511bca5f55c2b5f`; API CI 9/9 and Security Scanning 5/5 passed), #638 (public documentation boundary merge head `77198c15d96f9fea46299221cd018cb67d5d86c9`; API CI 9/9, Security Scanning 5/5 and publication 1/1 passed; mergeable against #642), #636 (MAC worker identity stack merge head `310e1519e0a771e53529feb1f2bc2e346a8f0817`; API CI 8/8, Security 5/5 and container build passed; mergeable against #635), and #643 (MongoDB pool/readiness budgets stacked on #634; API CI, API Container Build and Security Scanning passed). None is merged by this note.
+
 ## Scope and baseline
 
 Repository: `helloinnovators1/odeistudio`  

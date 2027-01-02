@@ -6,6 +6,8 @@
 **Tracking pull request:** [#159 — Bundle ODEI Studio for offline desktop distribution](https://github.com/helloinnovators1/odeistudio/pull/159)  
 **Release posture:** draft PR; no merge, deployment, or public release.
 
+**Historical snapshot warning (2026-12-31):** this register records the 2026-12-02 PR #159 state. Its macOS-queued result and branch evidence are stale. Separate predecessor PR #634 produced the recorded Windows/Linux/macOS Desktop Release pass (run `52879741022`). PR #641 is the later hosted-companion/responsive web branch; its exact head `b947b035bfd60c00a8056f10f45673497a41bb43` passed API CI and Security Scanning plus web E2E, but that is not a Desktop Release result for #641. No public signed desktop release or target-device acceptance is established. See the 2026-12-31 ecosystem audit for current PR evidence.
+
 This register distinguishes code present in the repository from CI evidence, device acceptance, and work that is not yet implemented. A checked-in specification or a passing unit test is not proof of end-to-end production capability.
 
 ## 1. Deliverables present in the repository
@@ -199,7 +201,7 @@ Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 
 - Latest inspected branch head: `4dd7f1dfbe438156db8cf10abc6ecea0c975d4e4` (92 commits, 36 changed files).
 - PR #159 remains open, draft and unmerged. GitHub currently reports `mergeable=false`; no merge was attempted.
 - GitHub Actions returned no pull-request workflow runs for this exact head. Exact-head CI is unverified; older successful workflow results must not be carried forward as current-head evidence.
-- Reinspection of `MongoExecutionArtifactStore.put` confirms it still passes `allow_deleting=True`. The critical project-deletion write-barrier defect remains open. The current artifact tests cover retention behavior but do not yet cover active-only artifact creation, rejection while deleting, or GridFS compensation when the metadata transaction fails.
+- Historical artifact-store finding: `MongoExecutionArtifactStore.put` still permits deleting-state writes. The correct remediation is **not** a blanket active-only fence because a pre-existing, live-leased execution run must be able to persist its final output while deletion drains. The current confirmed gap is missing run/tenant/project/task/collecting-state/live-worker-lease binding inside the artifact metadata transaction. See the corrected contract and regression matrix in [EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md) and the 2026-12-31 reassessment in [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md). Project deletion remains disabled.
 - The detailed evidence and safe implementation batch are recorded in [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md).
 - No source-code correction has been committed or claimed tested. The build-first/offline constraint is still binding.
 - No local/offline clone or downloadable installer bundle was created in this session. A direct GitHub network clone attempt failed because the runtime could not resolve `github.com`; GitHub connector access does not itself create a local offline checkout.

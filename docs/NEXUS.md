@@ -2,6 +2,8 @@
 
 **Status:** Implemented vertical slices spanning authenticated chat, bounded inspection, durable tasks, reviewed patch proposals, isolated execution and a paired local companion. NEXUS is not yet a fully autonomous, production-accepted software engineering agent. Capabilities below distinguish implemented repository behavior from gated or unavailable workflows.
 
+**2027-01-02 acceptance update:** The authenticated conversation browser slice (create, streamed response, history reload and delete) passes in draft PR #654 on exact head `5b466bdfc9ca839d298af927a946b3f1955a9381` (API CI 8/8; Security 5/5). This is not merged-main or production acceptance. Durable approval-to-dispatch/restart recovery remains incomplete; write-capable tools remain disabled. Full issue #64 browser/accessibility/device acceptance remains open. See the [current audit addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02).
+
 ## Mission and trust boundaries
 
 NEXUS is ODEI Studio's project-scoped engineering control plane. It receives developer intent, binds it to an authenticated organization/project, gathers only authorized context, plans work, requests approval where required, and exposes controlled proposal, execution and review workflows.
@@ -19,10 +21,10 @@ The browser is not an authorization boundary. Every API operation must verify th
 | Inspection | Bounded model tool loop with list/read/literal search and secret redaction over explicitly attached excerpts. | Not unrestricted whole-repository semantic indexing. The panel currently attaches the active file excerpt rather than a complete multi-file context manager. |
 | Task planning | Durable task records, approval-ready plans, owner-only approval, cancellation and lifecycle events. | Approval records intent; it does not by itself mean work is complete. |
 | Patch proposals | Persisted proposal records, per-file operation/hash/diff metadata and owner approve/reject decisions. | Approval does not write files. |
-| Local apply | One-file apply only, requiring owner approval, explicit local confirmation, fresh one-use companion challenge, short-lived signed capability and live base-hash verification. | No multi-file transaction, journal, automatic rollback or crash recovery. Never imply otherwise. |
+| Local apply | The companion backend supports bounded signed multi-file batches (up to 20 files), preflighted hashes, durable journaled before-images, per-file atomic replacement, reverse-order compensation and restart-recovery foundation. The NEXUS chat UI still exposes the narrower one-file Apply flow. | This is not a single atomic filesystem transaction or a general model write tool. Mandatory journal/lease enforcement across every write path, persisted-manifest validation (PR #634), target-Windows crash recovery acceptance and UI integration remain gates. |
 | Execution | Approved task/profile flow, explicit workspace-upload and code-execution consent, bounded filtered snapshot, durable run/events/leases, sandbox worker, cancellation and artifacts. | Production hostile-code isolation and worker operations require hardened infrastructure and staging/recovery drills. |
 | MAD | Aggregate worker/execution telemetry and incident lifecycle UI/API with scoped server-side authorization. | External telemetry and alert delivery, operational calibration and real operator provisioning remain deployment gates. |
-| MAC | Role/permission foundation exists in main. [PR #74](https://github.com/helloinnovators1/odeistudio/pull/74) is open and ready for independent review; it restores the MAC environment panel in NEXUS and adds versioned environments, transactional audit fail-closed behavior, bounded secret resolution, separate deployment request/approval roles, exact worker factory allowlists and provider idempotency retry coverage. | PR #74 is not merged or deployed. Requires independent security review, concrete production provider/secret-manager adapters, staging migration/rollback, hardened worker acceptance and real operator/ODID provisioning. |
+| MAC | Role/permission foundation and environment lifecycle/worker governance from [PR #74](https://github.com/helloinnovators1/odeistudio/pull/74) are merged into main. | Production provider/secret-manager adapters, staging migration/rollback, hardened worker acceptance and real operator/ODID provisioning remain open. |
 
 ## NEXUS request lifecycle
 
@@ -44,7 +46,7 @@ The browser is not an authorization boundary. Every API operation must verify th
 - Workspace snapshots are filtered and bounded; skipped files must be disclosed before upload.
 - Execution uses a server-approved profile and a durable run/task lifecycle. Network, credentials, process limits, resource limits and runtime isolation must be enforced by the worker deployment, not trusted to model instructions.
 - The local companion is loopback-bound and paired to an explicitly selected workspace. API-signed capabilities are independently verified by the companion.
-- The current patch apply endpoint is intentionally single-file. Multi-file changes must remain disabled until a durable journal, preflight, recoverable commit protocol, idempotent restart recovery and rollback have been implemented and tested on Windows and POSIX.
+- The NEXUS chat UI currently exposes a one-file Apply workflow. The separate companion backend already supports bounded journaled multi-file batches, but this is not an all-or-nothing filesystem transaction or a model-controlled tool permission. Keep autonomous write-capable tools disabled until the approval-to-dispatch lifecycle, mandatory journal/lease enforcement, persisted-manifest validation and Windows/POSIX crash-recovery acceptance pass.
 - Do not run arbitrary host shell commands, install packages, deploy infrastructure or push/merge Git changes unless a separately authorized workflow explicitly permits the action.
 
 ## Audit, persistence and failure semantics
@@ -75,3 +77,16 @@ Still required: mocked authenticated ODID callback success/failure; org/project 
 ## Product capabilities not yet complete
 
 The full Agents Window/CLI, policy-controlled multi-agent orchestration, durable background agents, broad semantic project indexing, unrestricted multi-file authoring, automatic repair loops, production deployment automation and full ecosystem-wide operational acceptance are not complete. Do not describe NEXUS as fully autonomous or production-ready until their explicit acceptance gates pass.
+
+
+## Current governance evidence note — 2026-12-31
+
+NEXUS remains an evolving set of implemented vertical slices, not a fully autonomous production-accepted coding agent. Draft PR #585 advances trusted call-bound approval transport and remains unmerged with its dependency chain; it is not permission to enable write-capable tools. The release gate remains encrypted/restart-safe continuation, exact issuer/subject/organization/project binding, atomic one-use approval consumption at dispatch, MongoDB crash/concurrency/replay tests, audit evidence, bounded execution and independent review. Production identity, hardened workers, sandbox acceptance and real authenticated staging journeys remain separate requirements.
+
+## Authenticated browser acceptance update — 2027-01-02
+
+- PR #654: isolated ODID PKCE conversation lifecycle journey passes, including stream rendering, history reload and delete (API CI 8/8; Security Scanning 5/5).
+- PR #656: isolated authenticated task-plan/owner-approval journey passes (API CI 8/8; Security Scanning 5/5). It verifies tenant/project scope and consent and explicitly proves approval does not dispatch execution.
+- PR #652: accessible-name audit now correctly tokenizes multi-ID `aria-labelledby` values; exact-head API CI 8/8, Security Scanning 5/5, Playwright 34/34 and authenticated ODID 1/1 pass.
+
+All three are draft/branch-level validation, not real ODID staging or production acceptance. The wider issue #64 matrix remains open. Approval-to-execution recovery is not complete; write-capable model tools remain disabled. Production remains NO-GO.

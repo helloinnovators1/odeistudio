@@ -2,7 +2,7 @@
 
 **Assessment date:** 2026-11-23  
 **Code baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
-**Decision:** ODEI frontend deployed on Vercel at `https://zurios.vercel.app/odeistudio`; API, database, workers, identity, secrets, observability and disaster recovery remain unprovisioned or unaccepted.
+**Historical deployment snapshot:** ODEI frontend was previously reported at `https://zurios.vercel.app/odeistudio`; that legacy host rewrite is not current deployment evidence and has not been reverified. **Current product host target:** `https://odeistudio.vercel.app/`. Product requirement: maintain ODEI Studio compatibility with Vercel, Namecheap and Bluehost, with Vercel treated as a separate frontend/deployment integration and Namecheap/Bluehost evaluated for their actual registrar, DNS and hosting capabilities. No current live provider configuration is inferred. API, database, workers, identity, secrets, observability and disaster recovery remain unprovisioned or unaccepted.
 
 This document covers the full hosting chain, not just the database. A registrar, DNS operator, frontend host, API host, worker host, database, object store, secret manager and monitoring vendor are different roles. One company may sell several of them, but each role must be configured and tested independently.
 
@@ -13,7 +13,7 @@ This document covers the full hosting chain, not just the database. A registrar,
 | Source and CI | Source of truth, review, build, tests, scans, artifact provenance | GitHub repository and GitHub Actions | CI/security workflows verified; branch protection is not configured |
 | Domain registrar | Domain ownership, renewal, transfer lock, registrar MFA | Namecheap, Bluehost (correct spelling), Cloudflare Registrar, other ICANN-accredited registrar | Account/domain ownership, renewal and MFA not verified |
 | Authoritative DNS | DNS zones, records, DNSSEC, CAA, health-based changes if supported | Namecheap DNS, Bluehost DNS, Cloudflare DNS, Route 53, other managed DNS | No production zone or records verified |
-| Frontend hosting | Static/edge React web build, preview deployments, custom domain/TLS | Vercel project `odeistudio` serves `https://zurios.vercel.app/odeistudio`; separate Zuri OS root project is preserved | Deployed and HTTP-smoke-verified; production frontend configuration limited to VITE_BASE_PATH |
+| Frontend hosting | Static/edge React web build, preview deployments, custom domain/TLS | Vercel project `odeistudio`; canonical standalone host target `https://odeistudio.vercel.app/`. The legacy `zurios.vercel.app/odeistudio` route is a historical integration only. | Standalone host was previously reported deployed; current live availability, exact commit and API/ODID configuration are not reverified. Production acceptance remains open. |
 | API hosting | Long-running HTTPS FastAPI service, readiness/liveness, graceful shutdown, autoscaling | Render, Fly.io, Railway, DigitalOcean App Platform, AWS ECS/Fargate, Google Cloud Run, Azure Container Apps, or a properly operated VPS | No production API host selected or provisioned |
 | Execution workers | Isolated long-running worker pool for untrusted code; separate from public API | Dedicated hardened VMs, Kubernetes nodes, ECS tasks, or equivalent; gVisor/Kata/microVM isolation | No production worker fleet accepted |
 | MAC deployment worker | Privileged, narrowly scoped deployment control plane worker | Dedicated isolated service with separate identity, queue and provider-specific credentials | Worker foundation exists; production provider adapters and fleet unverified |
@@ -219,3 +219,8 @@ Create one record per actual provider account and environment. Store only non-se
 Production remains **NO-GO** until the required service choices are explicit, every used provider row has real account/resource evidence, the staging environment passes all acceptance tests, secrets/previously disclosed credentials are rotated, branch protection and independent approval are active, and rollback/restore/incident drills have been signed off.
 
 Unused providers should be marked **Not selected / not applicable** with a rationale, not configured “just in case.” A Namecheap or Bluehost account is not a prerequisite if another registrar/DNS/host is selected; provider readiness means the chosen topology is secure and operational, not that every vendor is purchased.
+
+
+## Current evidence reconciliation — 2026-12-31
+
+The 2026-11-23 provider status table is historical, not a live account/resource audit. Provider compatibility is a product requirement, not proof of provisioning. Vercel, Namecheap, Bluehost, DNS/TLS, API/worker hosting, MongoDB, storage, secrets and recovery must each be validated against current owned resources and explicit permissions before production use. Do not change DNS, registrar settings, secrets or production traffic as part of documentation-only remediation. Production remains NO-GO.

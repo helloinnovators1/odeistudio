@@ -7,7 +7,7 @@ The MAC is the overall management and configuration authority of ODEI Studio. It
 1. **Command overview:** platform status, pending approvals, integration health, configuration drift, alerts and recent administrative activity.
 2. **Environment manager:** environment inventory (development, preview/staging, production and custom); variable groups; service/target scoping; validation; versioning; controlled promotion; deployment synchronization; rollback where supported.
 3. **Secrets vault:** encrypted secret storage or external secret-manager integration; key rotation; version metadata; access policies; masked values; secret references; audit events; no plaintext retrieval after write by default.
-4. **Hosting control centre:** provider accounts, projects/sites, deployment targets, build configuration, environment injection, logs, resource status and supported lifecycle operations. Vercel is outside this general hosting scope and remains separate.
+4. **Hosting control centre:** provider accounts, projects/sites, deployment targets, build configuration, environment injection, logs, resource status and supported lifecycle operations. Vercel is a supported, separate frontend/deployment adapter with its own capability contract; Namecheap and Bluehost remain separate registrar/DNS/hosting adapters. Do not fold Vercel into the generic non-Vercel adapter or assume every account plan supports every operation.
 5. **Domains and DNS:** registrar accounts, domain inventory, DNS zones/records, verification, SSL status, expiry monitoring and deployment mapping, subject to provider support.
 6. **Database management:** connection configuration, health checks, migration status, backup/restore orchestration and access policy. Never expose database passwords in UI telemetry or logs.
 7. **AI and model governance:** provider credentials, model catalog, routing policies, budgets, quotas, rate limits, safety policies and evaluation configuration.
@@ -44,7 +44,7 @@ The MAD is the dashboard within the MAC ecosystem for operational and executive 
 - Provider capability differences and unsupported operations are explicit.
 - Production changes have approval and rollback/recovery paths.
 - All privileged operations are tenant-aware, role-checked and auditable.
-- Vercel is not silently included in the general non-Vercel hosting control plane.
+- Vercel compatibility is exposed through its own explicit adapter and is not silently folded into the generic non-Vercel hosting control plane.
 
 
 ## Implemented authorization foundation

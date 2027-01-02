@@ -21,7 +21,7 @@ The repository currently includes:
 
 Current hard boundaries:
 - Inspection is limited to one through five explicitly attached excerpts; no automatic repository index or semantic retrieval is present.
-- Proposal storage can represent multiple files, but companion application is single-file and has no durable multi-file transaction journal/rollback/crash recovery.
+- The companion backend supports signed batches of up to 20 files with preflighted hashes, durable before-image journal, per-file atomic replacement, reverse-order compensation and restart-recovery foundation (PRs #111/#116 merged). The NEXUS chat UI still exposes one-file Apply; all-or-nothing filesystem atomicity, mandatory journal/lease enforcement across every write path, persisted-manifest validation (PR #634 in review), target-Windows crash-recovery acceptance and multi-file UI integration remain open.
 - Task approval and execution are distinct. Execution is a separate approved-profile workflow, not a general model-controlled terminal.
 - Browser Stop/cancel does not guarantee upstream provider cancellation.
 - ODID issuer/client/audience/scopes/JWKS/CORS and production provider infrastructure require real environment configuration and staging acceptance.

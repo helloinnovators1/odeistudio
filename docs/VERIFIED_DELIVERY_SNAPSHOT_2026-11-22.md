@@ -1,5 +1,7 @@
 # Verified Delivery Snapshot — 2026-11-22
 
+**Historical snapshot warning (2026-12-31):** this document records repository state on 2026-11-22. PR #74 and PR #137 referenced below have since merged; current PR/branch/CI status must be obtained from GitHub rather than inferred from this dated snapshot. See the [2026-12-31 ecosystem documentation audit](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md).
+
 This snapshot records the repository state at the current-main MAC/MAD integration review. It is not a production-readiness declaration. Repository code, CI evidence, independent review, merge, external acceptance and production deployment are distinct states.
 
 ## Mainline and open work

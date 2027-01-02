@@ -1,12 +1,14 @@
 # Local Approved Patch Application
 
+**Current capability note (2026-12-31):** the detailed sequence below preserves the original PR #24 one-file apply design and is historical where it says exactly one operation. PRs #111 and #116 subsequently added a bounded signed multi-file companion batch service (1–20 operations) with durable before-image journaling, reverse-order compensation, conflict receipts and startup recovery. Use [Patch Approval Capabilities](PATCH_APPROVAL_CAPABILITIES.md) as the authoritative current backend contract. The NEXUS chat UI still exposes a narrower one-file Apply flow; this backend capability does not enable general model-controlled writes or shell execution. Production recovery and target-device acceptance remain open.
+
 ## Scope
 
 This increment connects project-owner approval to a single-file local write through the paired loopback companion. It is a deliberately narrow first application path, not general repository write access.
 
 The cloud API never receives a local filesystem path. The local companion never trusts a MongoDB approval record or a browser-supplied `approved: true` flag. It requires a signed Ed25519 capability from the configured API issuer, a live companion pairing session, and a fresh one-use challenge issued by that same companion process.
 
-## End-to-end sequence
+## Original one-file end-to-end sequence (historical)
 
 1. The user signs in through ODID and selects an authorized organization and project in NEXUS.
 2. The user connects the local companion, pairs with its one-time code, and selects one explicitly authorized workspace.
@@ -50,13 +52,12 @@ For key rotation, first add the new public key to the companion's pinned map, th
 
 ## Current limits and outstanding safeguards
 
-- **Single-file only.** The current companion apply endpoint requires exactly one file. The chat-generated attached-file proposal flow fits this scope. Multi-file proposals remain reviewable but cannot be applied through this endpoint.
-- **No automatic rollback yet.** A single file is replaced or created atomically on the supported filesystem path, but the product does not yet maintain a durable backup/transaction journal or expose a rollback action. Make a Git commit or other external backup before applying important changes.
-- **No crash-recovery journal.** The one-file replacement itself is atomic; a process interruption around metadata durability still requires filesystem-level recovery procedures. There is no multi-file transaction to recover.
-- **No command/test execution.** The companion still exposes no shell, package installation, build/test execution, deployment or arbitrary process launch.
-- **No production key configuration is present by default.** An unconfigured companion remains read-only.
-- **No user-machine verification has occurred yet.** GitHub CI passed on Windows Server 2025 and Ubuntu for Python 3.10/3.12 on the exact source head; the companion must still be installed and tested on the user's Windows 10 build 18362 environment before claiming that local application works on that machine.
-- **No production deployment or real ODID staging E2E is implied by these source changes.**
+- **UI scope:** NEXUS currently exposes the narrower one-file Apply flow. The companion backend supports bounded signed batches of 1–20 file operations; do not infer that the UI exposes the full backend contract.
+- **Recoverable, not globally atomic:** each file replacement is atomic, while the batch uses a durable SQLite write-ahead journal, bounded before-images, reverse-order hash-guarded compensation, conflict receipts and startup recovery. This is not a single filesystem-wide atomic primitive. Recovery must block workspace access rather than overwrite external edits.
+- **Fault/device acceptance:** CI injects crashes at selected journal and filesystem-flush boundaries on Windows and POSIX runners. Full fault injection across every journal/write/rename/flush boundary and acceptance on the target Windows 10 build 18362 device/filesystem remain required.
+- **No command/test execution:** the companion exposes no shell, package installation, build/test execution, deployment or arbitrary process launch.
+- **No production key configuration is present by default:** an unconfigured companion remains read-only. Configure matched signer/verifier keys only through managed secret/configuration channels.
+- **No production deployment or real ODID staging E2E is implied by repository CI.**
 
 ## Verification
 

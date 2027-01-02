@@ -16,6 +16,8 @@ A run binds an organization, project, approved task, server-registered profile i
 - Run events and audit events commit transactionally with state mutations.
 
 ## Explicit remaining gates
+**Historical storage-only increment note:** the sentence below records what the initial run-store increment did not yet provide. Subsequent sections in this document and [Execution API](EXECUTION_API.md) describe the later authenticated route, snapshot, worker, cancellation, artifact and telemetry integration. Remaining release gates are listed separately below.
+
 This increment does not yet provide HTTP routes, API authorization/approval checks, immutable snapshot ingestion or object storage, worker process/queue deployment, retry exhaustion handling, sandbox cancellation wiring, artifact/log storage, artifact retrieval, output secret redaction, or MAD metrics/alerts. Do not enable user execution until these layers and crash/restart, tenant-isolation, lease-race and cancellation-cleanup tests are complete.
 
 

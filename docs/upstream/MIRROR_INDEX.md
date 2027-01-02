@@ -1,6 +1,6 @@
 # Upstream documentation mirror and curated snapshots
 
-This index covers **68 source documents** from [infoedutechos/ODEI-Multi-Ecosystem](https://github.com/infoedutechos/ODEI-Multi-Ecosystem) at source commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`. **47 documents** are mirrored with original source paths under `docs/upstream/mirror/`; **21 key documents** are preserved as curated, provenance-labelled snapshots directly under `docs/upstream/`.
+This index covers **70 source documents** from [infoedutechos/ODEI-Multi-Ecosystem](https://github.com/infoedutechos/ODEI-Multi-Ecosystem) at source commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`. **47 documents** are mirrored with original source paths under `docs/upstream/mirror/`; **23 key documents** are preserved as curated, provenance-labelled snapshots directly under `docs/upstream/`. The two additional curated snapshots, `ECOSYSTEM_HOSTING_SOURCE.md` and `ECOSYSTEM_HONESTY_SOURCE.md`, are indexed in the upstream documentation entry point.
 
 **Security:** credential-like values and private-key material were redacted in the mirrored snapshots. The upstream Studio API-key gate document is among the redacted mirror files. Do not reuse historical local keys; rotate any still-active values in the source environment.
 
@@ -39,6 +39,8 @@ This index covers **68 source documents** from [infoedutechos/ODEI-Multi-Ecosyst
 - [docs/ecosystem/ODEI_36M_NATIVE_FULL_IMPLEMENTATION.md](mirror/docs/ecosystem/ODEI_36M_NATIVE_FULL_IMPLEMENTATION.md)
 - [docs/ecosystem/ODEI_36M_TPS_SYSTEMS_SPINE.md](mirror/docs/ecosystem/ODEI_36M_TPS_SYSTEMS_SPINE.md)
 - [docs/ecosystem/ODEI_AUTH_UI.md](ODEI_AUTH_UI_SOURCE.md)
+- [apps/multi-ecosystem/HOSTING.md](ECOSYSTEM_HOSTING_SOURCE.md)
+- [apps/multi-ecosystem/HONESTY.md](ECOSYSTEM_HONESTY_SOURCE.md)
 - [docs/ecosystem/ODEI_CHAIN_ENABLEMENT.md](mirror/docs/ecosystem/ODEI_CHAIN_ENABLEMENT.md)
 - [docs/ecosystem/ODEI_CORE_HOLISTIC.md](mirror/docs/ecosystem/ODEI_CORE_HOLISTIC.md)
 - [docs/ecosystem/ODEI_CREDENTIALING_SYSTEM_OCS.md](mirror/docs/ecosystem/ODEI_CREDENTIALING_SYSTEM_OCS.md)
@@ -85,6 +87,10 @@ This index covers **68 source documents** from [infoedutechos/ODEI-Multi-Ecosyst
 - [docs/studio/STUDIO_MODELROUTER_VERIFY.md](STUDIO_MODELROUTER_VERIFY_SOURCE.md)
 - [docs/studio/STUDIO_PWA_ABSOLUTE_PATH_ACCESS.md](STUDIO_PWA_ABSOLUTE_PATH_ACCESS_SOURCE.md)
 - [docs/studio/STUDIO_UPLOADED_IMAGES_INVESTIGATION.md](mirror/docs/studio/STUDIO_UPLOADED_IMAGES_INVESTIGATION.md)
+
+## Link integrity audit — 2026-12-31
+
+An inline Markdown-link scan found 152 unresolved local references across 41 historical source/mirror documents. The gaps are recorded in [ARCHIVE_REFERENCE_GAPS_2026-12-31.md](ARCHIVE_REFERENCE_GAPS_2026-12-31.md). The canonical Studio docs and runbooks passed the same check. Missing historical source files are not silently stubbed or treated as current implementation; retrieve them only from their exact source repository/commit and sanitize before importing.
 
 ## Refresh policy
 

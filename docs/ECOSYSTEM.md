@@ -83,7 +83,7 @@ MAC configuration change → validate → approval if required → apply → ver
 - Integration adapters own provider-specific API behavior.
 - Execution services own isolation, resource limits and process lifecycle.
 - MongoDB stores application metadata and durable records, not plaintext secret material.
-- Vercel is not silently included in the general non-Vercel hosting management scope.
+- Vercel is a supported, separate frontend/deployment adapter with its own API, permission and plan capability checks. It is not folded into the generic hosting adapter. Namecheap and Bluehost are separate registrar/DNS/hosting integrations; capabilities must be verified per connected account and product.
 
 ## 6. Architecture at a glance
 

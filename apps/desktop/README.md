@@ -19,7 +19,7 @@ npm run rebuild
 npm run dist
 ```
 
-Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review.
+Pull requests that change the desktop/web distribution or its release documentation run the cross-platform packaging matrix; CI artifacts are retained for 14 days for review. PR #641 responsive branch head `b947b035bfd60c00a8056f10f45673497a41bb43` passed API CI 8/8 and Security Scanning 5/5 on push and PR, plus web Vitest 141 tests, Playwright 30/30 and ODID auth smoke 1/1. This does not establish a Desktop Release run on the #641 head. Separate predecessor PR #634 evidence includes a complete Windows/Linux/macOS Desktop Release pass; it is not the same commit as #641. Signing/notarization remains disabled for PR builds, and CI artifacts are not public release assets. Any CI artifacts are temporary review artifacts.
 
 Artifacts are written to `apps/desktop/dist`. Windows produces an x64 NSIS installer, macOS produces separate x64 and arm64 DMGs, and Linux produces an x64 AppImage. The CI release workflow rebuilds the renderer, runs the desktop IPC regression tests, packages all three platforms, and generates a consolidated `SHA256SUMS.txt` file. Tag pushes and manual release runs create a **draft** GitHub Release; a maintainer must review and publish it.
 

@@ -36,6 +36,8 @@ NEXUS may select only profile identifiers registered by the server, such as `pyt
 The durable run/lease store is integrated with authenticated execution routes and the standalone worker. It provides transactional run/event/audit/task transitions, tenant-scoped access, worker leases and renewal, expiry reclamation, retry limits, cancellation intent, bounded redacted artifacts and retention. The operational recovery boundary remains subject to staging tests for worker crash/restart, duplicate delivery, cancellation races, partial GridFS writes, orphaned containers and orphaned blobs.
 
 ## Current implementation status
+**Evidence boundary:** the implementation and CI commit references below are dated integration snapshots, not a fresh 2026-12-31 production acceptance. Re-run exact-head API, container, security and worker-recovery checks; staging topology, crash/restart, cancellation races, hardened worker hosting and target-device acceptance remain required.
+
 
 The integrated mainline includes `services/execution_sandbox.py`, a shell-free OCI command builder and runner with digest-pinned profiles, network isolation, non-root execution, read-only root filesystem, capability drop, no-new-privileges, resource limits, bounded output, workspace containment checks, link/special-file rejection and cleanup attempts. Unit/contract tests cover the security arguments, workspace validation and runner result handling.
 

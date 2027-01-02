@@ -1,5 +1,7 @@
 # Desktop Project Ingestion — Safe Local Folder Scanning
 
+**Prototype and release boundary:** this document includes an earlier local companion pairing prototype. It is not proof that a signed ODEI Studio desktop companion is publicly released or installed on a user's device. Hosted workspace operation must not require localhost; local-folder access is optional and must be gated on a successful companion health, pairing and authorization flow.
+
 ## Goal
 
 Let a user authorize ODEI Studio to inspect selected local project folders without manually packaging the folders into ZIP files. Access must be explicit, read-only by default, bounded, revocable and visible to the user.

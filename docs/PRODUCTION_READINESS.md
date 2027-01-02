@@ -1,11 +1,15 @@
 # Production and Deployment Readiness
 
+**Current reassessment pointer (2027-01-02):** the dated 2026-11-29 assessment and deployment URLs below remain historical snapshots, not current live verification. Product identity is ODEI Studio / NEXUS; the intended standalone frontend host is `https://odeistudio.vercel.app/`. The prior `zurios.vercel.app/odeistudio` host route is not the canonical product host. PR #641 responsive/hosted-IDE, #642 documentation-audit, #653 parallel-job and #655 standalone-smoke changes remain draft/unmerged. PR #654's isolated authenticated conversation browser journey passed API CI 8/8 and Security Scanning 5/5, but it is also draft/unmerged and does not verify live ODID, production API, MongoDB, model provider or hosting health. Full-product production remains **NO-GO** until all gates below are rechecked against the exact release commit and real staging/production resources. See the [January 2 audit addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02).
+
 **Assessment date:** 2026-11-29  
 **External deployment evidence last reported:** 2026-11-23 (current live status unverified)
 **Assessed main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
 **Decision:** **NO-GO for full product production use.** The ODEI web shell was reported deployed on Vercel with `/odeistudio` host rewrites in a 2026-11-23 snapshot; the live deployment has not been independently reverified on 2026-11-29. The API, production identity, database, secret management, hardened workers, staging acceptance, and operational recovery have not been demonstrated. A working static frontend URL is not an accepted production platform.
 
 ## Verified repository and provider evidence
+**Evidence age warning:** the bullets below are historical repository/provider observations from the 2026-11-23 to 2026-11-29 review window. They are not a current live provider check. Use the reassessment pointer above for the canonical host target and re-run deployment/API/ODID health checks against the exact release commit before any production decision.
+
 
 - PR [#74](https://github.com/helloinnovators1/odeistudio/pull/74) is merged with MAC/MAD governance and security remediation.
 - PR [#76](https://github.com/helloinnovators1/odeistudio/pull/76) is merged with the provider matrix and evidence-based production readiness gates.
@@ -43,6 +47,8 @@ A gate is complete only when its evidence is attached to the release record and 
 - [ ] Verify `MONGODB_URI` and `MONGODB_DATABASE` injection from the deployment secret manager; never put credentials in source, images, build args or browser variables.
 - [ ] Run migrations/index initialization against a production-like restored copy; capture before/after counts and validation output.
 - [ ] Verify task/audit transaction behavior, unique indexes, connection-pool/timeouts and failure behavior under primary stepdown/network interruption.
+- [ ] Run representative concurrent authenticated API workloads against staging; record p50/p95/p99 latency, request throughput, MongoDB pool occupancy, wait-queue timeouts, server-selection latency, CPU/memory and failure recovery. Exercise pool saturation, primary stepdown, network interruption and worker contention; do not infer capacity from default pool settings.
+- [ ] The draft backend responsiveness work in PR #643 adds configurable pool/network budgets and a bounded readiness probe. Treat its defaults as initial safeguards, not production SLOs; tune only from measured staging results.
 - [ ] Define retention, deletion, export, data residency and tenant offboarding procedures.
 - [ ] Configure automated encrypted backups and point-in-time recovery; restore into an isolated environment and record measured RPO/RTO.
 
@@ -145,3 +151,24 @@ Confirm any additional settings in the exact release commit's `apps/api/odei_api
 - Authenticated MAD metrics: `GET /api/v1/mad/execution-metrics` — requires verified identity and operator permission.
 
 A release is **GO** only when every release-blocking gate above has an evidence link, an owner and an approval. Until then, keep production traffic disabled and use isolated development/staging environments with synthetic data.
+
+
+## Documentation audit refresh — 2026-12-31
+
+The full repository documentation inventory (134 Markdown-family files) was inspected against main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; see [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). This is a documentation consistency pass, not new production evidence. The earlier external Vercel/ODID/database/provider snapshots remain historical until independently rechecked. Production remains **NO-GO**; no static frontend, CI run or temporary installer artifact substitutes for real identity, transaction-capable database, hardened worker, managed secrets, staging, backup/restore, monitoring and rollback acceptance.
+
+## January 2, 2027 — latest browser and governance evidence
+
+Draft PR #654's mocked authenticated conversation journey passes exact-head API CI 8/8 and Security Scanning 5/5. Draft PR #656's mocked authenticated task-plan/owner-approval journey also passes API CI 8/8 and Security Scanning 5/5; it explicitly verifies that owner approval does not dispatch execution. Draft PR #652's accessible-name multi-ID parser correction passes API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1.
+
+These are CI and mocked-browser results only. They do not satisfy real ODID staging, patch review/apply, companion recovery, MAC/MAD operational, full axe/screen-reader, deterministic visual-baseline or real-device gates. The durable approval-to-execution lifecycle remains incomplete, so write-capable NEXUS tools remain disabled. Production remains **NO-GO**; no live deployment, production DB, credential, DNS or traffic change is implied.
+
+
+## Backend responsiveness evidence — 2027-01-02
+
+PR #643 exact head `8a07ff006d6adff2eb21283ba5c59e56d07ecec0` passes API CI 8/8, Security Scanning 5/5 and API Container Build 1/1. It bounds MongoDB pool waits and the complete readiness probe and verifies that process liveness remains responsive during a stalled readiness check. This does not establish production capacity or latency SLOs. Staging Atlas topology, representative concurrency, pool saturation, p95/p99 latency, failover and recovery remain release gates.
+
+
+## Companion pairing acceptance boundary — 2027-01-02
+
+PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI 8/8 and Security Scanning 5/5, including 143 Vitest tests, 32 general Playwright tests and 4 authenticated ODID browser journeys. The browser suite uses mocked loopback traffic and verifies permission-first connection, pairing, scoped workspace discovery, read-only workspace selection and revocation after a discovery failure. It is not evidence of physical companion installation, real-device/browser permission compatibility, filesystem write durability, or production readiness. Issue #64 remains open; the durable NEXUS approval-to-execution gate remains incomplete; write-capable tools remain disabled; production remains **NO-GO**.

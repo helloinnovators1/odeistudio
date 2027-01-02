@@ -1,6 +1,6 @@
 # Imported upstream ecosystem documentation
 
-**Complete source mirror:** [MIRROR_INDEX.md](MIRROR_INDEX.md) — all 68 Markdown/text documents across the upstream Studio, AI, ecosystem and audit directories, preserved with source paths and credential redaction. The curated files below provide the most important entry points.
+**Complete source mirror:** [MIRROR_INDEX.md](MIRROR_INDEX.md) — all 70 Markdown/text documents across the upstream Studio, AI, ecosystem and audit directories, preserved with source paths and credential redaction. The curated files below provide the most important entry points.
 
 These are source snapshots from the user's linked repository, [infoedutechos/ODEI-Multi-Ecosystem](https://github.com/infoedutechos/ODEI-Multi-Ecosystem), inspected at source tree commit `b9878e8dcc34942ec10fa5fddea34028a5456b42`.
 
@@ -43,6 +43,10 @@ These are source snapshots from the user's linked repository, [infoedutechos/ODE
 - [Product MAC catalog](PRODUCT_MAC_CONSOLES_SOURCE.md)
 - [Ecosystem hosting notes](ECOSYSTEM_HOSTING_SOURCE.md)
 - [Ecosystem honesty policy](ECOSYSTEM_HONESTY_SOURCE.md)
+
+## Archive integrity
+
+- [Historical upstream archive reference gaps — 2026-12-31](ARCHIVE_REFERENCE_GAPS_2026-12-31.md) records 152 unresolved local link occurrences across 41 preserved source/mirror documents. These references point to files not included in this repository mirror or machine-local historical paths; do not fabricate placeholder source content.
 
 ## Maintenance
 

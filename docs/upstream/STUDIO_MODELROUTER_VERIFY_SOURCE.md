@@ -7,7 +7,7 @@
 **Status:** **Verified end-to-end** — API + Agents UI artifact viewer  
 **Products:** ODEI AI `:5203` (gateway) · ODEI Studio App `:3002/app` · Studio API `:4000`
 
-Peers: [`HOW_TO_RUN_LOCAL.md`](../ops/HOW_TO_RUN_LOCAL.md) · [`STUDIO_LOCAL_DESK_COMMANDS.md`](STUDIO_LOCAL_DESK_COMMANDS.md) · [`STUDIO_API_KEY_GATE.md`](STUDIO_API_KEY_GATE.md)
+Peers: [`HOW_TO_RUN_LOCAL.md`](INDEX.md) · [`MIRROR_INDEX.md`](MIRROR_INDEX.md) · [`STUDIO_API_KEY_GATE.md`](mirror/docs/studio/STUDIO_API_KEY_GATE.md)
 
 ---
 
@@ -85,11 +85,11 @@ npm run dev:studio-all     # App :3002 + API :4000 + path-bridge :4010
 
 Restart Studio API after changing `.env.local` so `load-env.ts` picks up tokens.
 
-Local dev keys (Phase 1.5 localhost only):
+Local development placeholders only (Phase 1.5 localhost; generate fresh random values and never reuse values from documentation):
 
 ```
-ODEI_STUDIO_API_KEY=odei-studio-local-desk-erms-suite-9
-ODEI_AI_GATEWAY_TOKEN=odei-ai-local-desk-erms-suite-9   # or Command Center–generated token in both files
+ODEI_STUDIO_API_KEY=[GENERATE_A_RANDOM_LOCAL_DEV_VALUE]
+ODEI_AI_GATEWAY_TOKEN=[GENERATE_A_DIFFERENT_RANDOM_LOCAL_DEV_VALUE]   # same generated value in both local processes
 ```
 
 ---
@@ -98,7 +98,7 @@ ODEI_AI_GATEWAY_TOKEN=odei-ai-local-desk-erms-suite-9   # or Command Center–ge
 
 | Symptom | Fix |
 |---------|-----|
-| Many `EADDRINUSE` on second `npm run dev` | Dev already running — use one terminal; [`STUDIO_LOCAL_DESK_COMMANDS.md`](STUDIO_LOCAL_DESK_COMMANDS.md) |
+| Many `EADDRINUSE` on second `npm run dev` | Dev already running — use one terminal; [`MIRROR_INDEX.md`](MIRROR_INDEX.md) |
 | `missing_token` / 401 on `/v1/complete` | Run `setup:ai-env` + `setup:studio-env`; restart `:4000` and `:5203` |
 | `template_fallback` / no AI section | Enable ModelRouter toggle; disable **Offline sim** on `:5226/offline.html` |
 | Verify timeout on AI probe | Ensure `:5203` is up; increase `ODEI_VERIFY_AI_TIMEOUT_MS=60000` |

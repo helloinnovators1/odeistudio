@@ -26,7 +26,7 @@ The browser client has a project-scoped NEXUS chat endpoint and a server-side pr
 - Stable, sanitized error messages; provider response details are never reflected to the user.
 - AbortSignal support for caller-controlled cancellation.
 
-The module does not persist access tokens, discover organizations, implement OIDC login, or select a project in the UI. Those actions remain gated on the approved ODID issuer/discovery contract, public browser client ID, redirect URI, scopes and API audience. A caller must supply the authenticated organization ID and short-lived in-memory access token.
+The `projects.ts` module itself is a reusable project API client; it does not implement OIDC login or organization discovery. The NEXUS panel separately integrates ODID PKCE, organization discovery and project selection. Production use remains gated on the real ODID issuer, public browser client ID, redirect URI, scopes, API audience/JWKS configuration and staging acceptance. Project calls still require an authenticated organization ID and short-lived in-memory access token.
 
 ## Tests
 
@@ -34,7 +34,7 @@ The module does not persist access tokens, discover organizations, implement OID
 
 ## Explicit limitations
 
-This increment is a reusable API client, not an end-to-end sign-in or project-selection experience. It does not change API authorization, add roles, persist credentials, enable chat submission, or claim production readiness. The UI must not enable project-dependent chat until authentication, trusted organization discovery, consent and project selection are connected and verified.
+This file-level increment is a reusable project API client, not the whole sign-in experience. The panel now connects the client to PKCE, organization discovery and project selection, but this does not change server authorization or provision a production ODID tenant. Do not enable production project-dependent chat until issuer configuration, trusted membership, consent, scopes and end-to-end staging behavior are verified.
 
 
 ## Organization discovery endpoint and browser selector — 2026-11-21
