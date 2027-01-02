@@ -334,3 +334,15 @@ The authenticated inspection route computes the base SHA-256 from the submitted 
 ## Current status reconciliation — 2026-12-31
 
 The dated milestone entries above are historical evidence. Current branch-only NEXUS approval work is draft PR #585 and its dependency chain; it is not merged or production-enabled. Do not interpret a draft implementation or unit test as completion of the actual model-tool dispatch loop. No write-capable tools may be enabled until restart-safe encrypted continuation, tenant/issuer/subject binding, atomic one-use approval consumption, replay/concurrency/crash recovery and end-to-end audit tests pass on the exact merged candidate. Authenticated production ODID/API and hostile-code isolation remain external gates.
+
+## Current authenticated browser acceptance — 2027-01-02
+
+The dated sections above are historical implementation notes. The latest isolated browser acceptance is:
+
+- PR #654 validates ODID PKCE sign-in, authorized organization/project selection, conversation creation, streamed assistant rendering, persisted-history reload and deletion. Exact-head API CI passed 8/8 and Security Scanning passed 5/5.
+- PR #656 validates ODID PKCE sign-in, tenant/project scope, explicit cloud-model consent, task-plan rendering and project-owner approval with an expected version. Exact-head API CI passed 8/8 and Security Scanning passed 5/5. The test asserts that task approval does not dispatch execution.
+- PR #652 hardens the accessible-name test helper's `aria-labelledby` multi-ID parsing. Exact-head API CI passed 8/8, Security Scanning passed 5/5, general Playwright passed 34/34 and the dedicated authenticated ODID journey passed 1/1.
+
+These are branch-only tests with mocked identity/API services. They do not prove real ODID staging configuration, provider-backed execution, write-capable tool dispatch, companion crash recovery, complete patch-review/apply, MAC/MAD acceptance, full axe/screen-reader conformance, deterministic visual baselines or physical-device behavior.
+
+**Safety remains unchanged:** task approval is not execution authorization. No write-capable NEXUS model tools may be enabled until encrypted/restart-safe continuation, exact issuer/subject/organization/project/conversation binding, atomic one-use approval consumption at dispatch, MongoDB crash/concurrency/replay tests and auditable recovery evidence pass.
