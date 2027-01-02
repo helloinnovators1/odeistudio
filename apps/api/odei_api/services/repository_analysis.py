@@ -155,12 +155,19 @@ def _javascript_imports(content: str, code: str) -> list[str]:
         index = match.end()
         while index < len(content) and content[index].isspace():
             index += 1
-        if match.group(0) in {"import", "require"}:
+        token = match.group(0)
+        if token == "require" or (
+            token == "import" and (index >= len(content) or content[index] != "'")
+            and (index >= len(content) or content[index] != '"')
+        ):
             if index >= len(content) or content[index] != "(":
-                continue
-            index += 1
-            while index < len(content) and content[index].isspace():
+                # Static side-effect imports use: import "./module.js".
+                if token != "import" or index >= len(content) or content[index] not in {"'", '"'}:
+                    continue
+            else:
                 index += 1
+                while index < len(content) and content[index].isspace():
+                    index += 1
         if index >= len(content) or content[index] not in {"'", '"'}:
             continue
         quote = content[index]
