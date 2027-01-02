@@ -218,7 +218,7 @@ def _chunks(content: str, *, max_chunks: int) -> tuple[dict[str, Any], ...]:
             chunks.append({
                 "chunk_index": len(chunks),
                 "line_start": start_line,
-                "text": "\\n".join(current),
+                "text": "\n".join(current),
             })
             if len(chunks) >= max_chunks:
                 return tuple(chunks)
@@ -233,7 +233,7 @@ def _chunks(content: str, *, max_chunks: int) -> tuple[dict[str, Any], ...]:
         chunks.append({
             "chunk_index": len(chunks),
             "line_start": start_line,
-            "text": "\\n".join(current),
+            "text": "\n".join(current),
         })
     return tuple(chunks)
 
