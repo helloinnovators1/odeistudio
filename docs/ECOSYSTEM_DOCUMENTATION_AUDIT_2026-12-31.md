@@ -1008,3 +1008,23 @@ The current audit branch head is `68a43cf526348b348e986d93ddf9d676dbe15afa`.
 For clarity, the 135-source-document result refers to full Markdown-family retrieval plus a staged, high-level semantic consistency pass across every source document. The six bounded batches (at least 80 canonical/upstream documents) are the deeper documented source-to-code/product-contract reconciliation work, with 12 operational configuration files reviewed separately. Neither count means a line-by-line review of every paragraph, every non-Markdown source/test, every dependency/action, or live external-system acceptance. Those deeper tasks remain open and must be tracked separately rather than described as complete.
 
 The repository inventory currently records 143 Python and 47 TypeScript files, in addition to tests and non-Markdown configuration/assets. Full implementation-to-code tracing, authenticated frontend journeys, responsive visual baselines, real-device acceptance, staging performance and production readiness remain open. No production deployment, database mutation, DNS/secret change, spend or protected-main merge was performed.
+
+
+## Verification refresh — 2027-01-02 UTC
+
+### Current mainline inventory (read-only recursive Git tree)
+
+A fresh recursive tree read of `main` returned **387 tracked tree entries** (tree not truncated), including **134 Markdown-family files**, **143 Python files**, and **53 TypeScript/TSX files**. The tree contains five GitHub Actions workflows. This is a current inventory baseline, not proof that every file's contents have been reviewed. It differs from the 136-file count on the audit branch because the audit branch includes its own report and additional branch-only documents; do not mix branch inventories.
+
+### PR #647 exact-head verification
+
+PR #647 head `770006d7b621fe2c24148009b3299ad536f15599` has fresh pull-request event runs:
+- API CI run [53239869746](https://github.com/helloinnovators1/odeistudio/actions/runs/53239869746): web: success; test (windows-latest, 3.12): success; test (ubuntu-latest, 3.12): success; mongodb-integration: success; production-smoke-script: success; desktop-security: success; test (ubuntu-latest, 3.10): success; test (windows-latest, 3.10): success.
+- Security Scanning run [53239869695](https://github.com/helloinnovators1/odeistudio/actions/runs/53239869695): Web dependency audit: success; Desktop dependency audit: success; CodeQL Python and TypeScript analysis: success; Python dependency audit: success; Secret scanning: success.
+- API Container Build run [53239869760](https://github.com/helloinnovators1/odeistudio/actions/runs/53239869760): build-and-smoke: success.
+
+These results are for the exact PR head and must be refreshed to terminal completion before the branch is called green. The earlier push-event API/security runs are separate executions and are not substituted for these PR-event results. The PR remains draft and stacked on PR #646; no merge or production acceptance is implied.
+
+### Documentation audit limits
+
+The current main tree inventory has changed since the audit's original baseline. The staged semantic review and six bounded reconciliation batches remain useful evidence, but they are not a line-by-line review of all current files. Reconcile newly added or changed Markdown documents against the latest main tree, and continue source/test/configuration-to-document tracing. In particular, this audit must not report the historical 143 Python / 47 TypeScript inventory as current: the latest main tree reports 143 Python and 53 TypeScript/TSX files.
