@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyApprovedWorkspacePatch,
+  isCompanionAvailable,
   createWorkspaceApplyChallenge,
   previewWorkspacePatch,
   searchWorkspaceFiles,
@@ -280,5 +281,25 @@ describe("searchWorkspaceFiles", () => {
     }), { status: 200 }));
     await expect(searchWorkspaceFiles("token", "workspace-1", "NEXUS"))
       .rejects.toThrow("invalid workspace search response");
+  });
+});
+
+
+describe("optional local companion detection", () => {
+  it("reports an available companion when its health endpoint is healthy", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "ok" }), { status: 200 }));
+    await expect(isCompanionAvailable(fetcher)).resolves.toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports offline instead of throwing when no companion is installed or running", async () => {
+    const fetcher = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(isCompanionAvailable(fetcher)).resolves.toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports offline for an unhealthy companion response", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "starting" }), { status: 200 }));
+    await expect(isCompanionAvailable(fetcher)).resolves.toBe(false);
   });
 });

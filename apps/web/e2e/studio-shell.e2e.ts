@@ -82,7 +82,7 @@ test("workspace and NEXUS remain within common narrow and desktop viewports", as
       await page.getByRole("navigation", { name: "Workspace views" })
         .getByRole("button", { name: "NEXUS" }).click();
     } else if (!(await nexusPanel.isVisible())) {
-      await page.locator(".titlebar-actions").getByRole("button", { name: /^NEXUS/ }).click();
+      await page.keyboard.press("Control+i");
     }
     await expect(nexusPanel).toBeVisible();
 
@@ -263,7 +263,7 @@ test("NEXUS shortcut toggles the panel and mobile focus view", async ({ page }) 
   await expect(page.locator(".workbench")).toHaveClass(/mobile-editor/);
 });
 test("first-window and IDE layouts stay within the viewport across phone, tablet and desktop widths", async ({ page }) => {
-  const widths = [320, 360, 390, 430, 600, 650, 768, 850, 900, 901, 1024, 1180, 1280, 1440, 1920];
+  const widths = [320, 360, 380, 390, 420, 430, 600, 650, 760, 768, 850, 900, 901, 1024, 1050, 1180, 1280, 1440, 1920];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
@@ -310,5 +310,169 @@ test("touch controls and compact home composer remain usable on narrow phones", 
       const box = await button.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
     }
+  }
+});
+
+test("hosted IDE checks the optional local companion only after explicit user action", async ({ page }) => {
+  let healthChecks = 0;
+  await page.route("http://127.0.0.1:8765/health", (route) => {
+    healthChecks += 1;
+    return route.abort();
+  });
+  await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  // The hosted workspace lives at the IDE route; the root route intentionally opens the home launcher.
+  await page.goto("/?window=ide");
+  await expect(page.locator(".welcome-strip")).toBeVisible();
+  await expect(page.locator(".connection-status")).toBeVisible();
+  await expect(page.locator(".connection-status")).toContainText("Not connected (optional)");
+  // Merely opening the hosted IDE must not probe the user's loopback network.
+  await page.waitForTimeout(250);
+  expect(healthChecks).toBe(0);
+
+  await page.getByRole("button", { name: "Check local companion" }).click();
+  await expect(page.locator(".connection-status")).toContainText("Local companion is offline");
+  await expect(page.locator(".connection-status")).toContainText("desktop companion was not detected");
+  expect(healthChecks).toBe(1);
+
+  // The persistent title-bar Downloads action remains available in every hosted IDE state.
+  const downloads = page.getByRole("button", { name: "Open downloads" });
+  await expect(downloads).toBeVisible();
+  await downloads.click();
+  await expect(page.getByRole("dialog", { name: "ODEI Studio downloads" })).toContainText(
+    "No public installer release has been published yet.",
+  );
+});
+
+
+test("IDE and NEXUS fit short viewport heights without clipping their controls", async ({ page }) => {
+  for (const [width, height] of [[320, 568], [390, 667], [768, 600], [1024, 600], [1024, 480], [1440, 480], [1440, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?window=ide");
+    await expect(page.locator(".ide-titlebar")).toBeVisible();
+
+    if (width <= 900) {
+      await page.getByRole("navigation", { name: "Workspace views" })
+        .getByRole("button", { name: "NEXUS" }).click();
+    } else {
+      await page.locator(".activity-rail").getByRole("button", { name: "NEXUS" }).click();
+    }
+
+    const panel = page.locator('aside[aria-label="NEXUS AI chat panel"]');
+    await expect(panel).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom };
+      };
+      return {
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: window.innerHeight,
+        documentWidth: document.documentElement.scrollWidth,
+        shell: rect(".ide-shell"),
+        titlebar: rect(".ide-titlebar"),
+        nexus: rect('aside[aria-label="NEXUS AI chat panel"]'),
+      };
+    });
+
+    expect(bounds.documentWidth, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(bounds.viewportWidth);
+    expect(bounds.shell?.y ?? -1, `shell top at ${width}x${height}`).toBeGreaterThanOrEqual(0);
+    expect(bounds.nexus?.y ?? -1, `NEXUS top at ${width}x${height}`).toBeGreaterThanOrEqual(0);
+    expect(bounds.shell?.width ?? 0, `shell width at ${width}x${height}`).toBeLessThanOrEqual(width + 1);
+    expect(bounds.shell?.height ?? 0, `shell height at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+    expect(bounds.titlebar?.bottom ?? height + 1, `titlebar bottom at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+    expect(bounds.nexus?.right ?? width + 1, `NEXUS right edge at ${width}x${height}`).toBeLessThanOrEqual(width + 1);
+    expect(bounds.nexus?.bottom ?? height + 1, `NEXUS bottom edge at ${width}x${height}`).toBeLessThanOrEqual(height + 1);
+  }
+});
+
+
+test("desktop IDE shell fits short viewport heights without document overflow", async ({ page }) => {
+  for (const viewport of [
+    { width: 1024, height: 480 },
+    { width: 1440, height: 480 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/?window=ide");
+    const dimensions = await page.locator(".ide-shell").evaluate((shell) => ({
+      shellHeight: Math.round(shell.getBoundingClientRect().height),
+      viewportHeight: document.documentElement.clientHeight,
+      documentHeight: document.documentElement.scrollHeight,
+    }));
+    expect(dimensions.shellHeight, `IDE shell height at ${viewport.width}x${viewport.height}`)
+      .toBe(dimensions.viewportHeight);
+    expect(dimensions.documentHeight, `document vertical overflow at ${viewport.width}x${viewport.height}`)
+      .toBeLessThanOrEqual(dimensions.viewportHeight);
+  }
+});
+
+
+test("downloads dialog traps keyboard focus and restores its opener", async ({ page }) => {
+  await page.route("https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  await page.goto("/?window=ide");
+  const opener = page.getByRole("button", { name: "Open downloads" });
+  await opener.click();
+
+  const dialog = page.getByRole("dialog", { name: "ODEI Studio downloads" });
+  const close = dialog.getByRole("button", { name: "Close downloads" });
+  const allReleases = dialog.getByRole("link", { name: "All releases" });
+  await expect(dialog).toBeVisible();
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(allReleases).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+
+test("home and IDE expose names for visible controls and alternatives for images", async ({ page }) => {
+  for (const route of ["/", "/?window=ide"]) {
+    await page.goto(route);
+    const audit = await page.evaluate(() => {
+      const visible = (element: Element) => {
+        const node = element as HTMLElement;
+        return node.getClientRects().length > 0 && !node.closest('[aria-hidden="true"]');
+      };
+      const controls = Array.from(document.querySelectorAll(
+        'button, input:not([type="hidden"]), select, textarea, [role="button"], [role="checkbox"], [role="combobox"]',
+      )).filter(visible);
+      const unnamed = controls.filter((element) => {
+        const node = element as HTMLElement;
+        const labelledBy = node.getAttribute("aria-labelledby")
+          ?.split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+          .filter(Boolean)
+          .join(" ");
+        const nativeLabels = "labels" in node
+          ? Array.from((node as HTMLInputElement).labels ?? []).map((label) => label.textContent?.trim() ?? "").join(" ")
+          : "";
+        return !(
+          node.getAttribute("aria-label")?.trim() ||
+          labelledBy ||
+          nativeLabels ||
+          node.innerText?.trim() ||
+          (node as HTMLInputElement).value?.trim() ||
+          node.getAttribute("title")?.trim()
+        );
+      }).map((element) => element.outerHTML.slice(0, 180));
+      const imagesWithoutAlt = Array.from(document.querySelectorAll("img:not([alt])"))
+        .filter(visible)
+        .map((image) => image.outerHTML.slice(0, 180));
+      const hasMainLandmark = Boolean(document.querySelector("main, [role='main']"));
+      return { unnamed, imagesWithoutAlt, hasMainLandmark };
+    });
+    expect(audit.unnamed, `unnamed visible controls on ${route}`).toEqual([]);
+    expect(audit.imagesWithoutAlt, `images without alt attributes on ${route}`).toEqual([]);
+    expect(audit.hasMainLandmark, `missing main landmark on ${route}`).toBe(true);
   }
 });
