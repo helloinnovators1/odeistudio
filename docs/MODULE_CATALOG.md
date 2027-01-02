@@ -118,3 +118,8 @@ The NEXUS and frontend module statuses below must be read with the following lat
 - Patch proposal review: PR #657 browser job passes general Playwright 34/34 and authenticated journeys 4/4; API CI and Security Scanning are not yet complete at this snapshot.
 
 These are draft/branch results, not merged-main, staging or production acceptance. Keep issue #64 open until patch apply, companion recovery, MAC/MAD, axe/screen-reader, visual-baseline and real-device journeys pass. Keep write-capable NEXUS tools disabled until durable approval consumption and restart recovery pass.
+
+
+## Superseding PR #657 validation — 2027-01-02
+
+The earlier pending statement above is superseded: PR #657 exact head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI 8/8 and Security Scanning 5/5. General Playwright passed 34/34 and authenticated journeys 4/4. The patch review journey exercises project-scoped proposal list/detail, diff review, owner approve/reject and expected-version checks; it asserts no local apply or companion call. This is mocked, draft branch acceptance only. The remaining issue #64 and NEXUS write-tool gates remain open.
