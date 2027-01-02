@@ -1137,3 +1137,22 @@ The audit branch contains exactly five paths not present in that main baseline, 
 ### Scope boundary
 
 This refresh corrects repository-tree arithmetic and documents cross-file status conflicts. It does not claim a line-by-line audit of all 256 non-Markdown files, generated bundles, every test, external provider account, staging environment or physical device. The documentation set must continue to be checked against source changes as the parallel PR stack advances. Production remains NO-GO until the separate production-readiness gates pass.
+
+
+## Follow-up machine-readable configuration audit — 2027-01-02
+
+A second-pass tracked-file inventory identified **14 non-Markdown structured/configuration artifacts**: six GitHub workflow/automation YAML files, two dependency manifests, two package manifests, one TypeScript configuration, one Vercel routing manifest, one Gitleaks policy and two generated npm lockfiles. The 12 human-maintained configuration files were inspected for product identity, workflow coverage, deployment routing, dependency/update policy and security boundaries. The two generated lockfiles were inventoried but not line-by-line reviewed; their complete dependency graph remains the responsibility of package-manager and security-audit tooling.
+
+Findings and dispositions:
+
+- **Production smoke identity mismatch:** `.github/workflows/production-smoke.yml` and `scripts/smoke-production.sh` still defaulted to `zurios.vercel.app`, required a Zuri OS root title and then tested ODEI under `/odeistudio`. This contradicted the ODEI Studio standalone product identity and the report's historical-hosting distinction. A focused correction is in draft PR [#655](https://github.com/helloinnovators1/odeistudio/pull/655): standalone ODEI root by default, optional `APP_PATH` for subpath hosting, and ODEI-only title acceptance. It is not merged, and the target host's live health is not inferred.
+- **Vercel/API separation:** `apps/web/vercel.json` defines Vite SPA routing and legacy subpath normalization, but it does not provision or proxy a production API. A successful frontend deployment alone is not API readiness. Provider-specific API origin, CORS, identity audience, health checks and secrets still require independently configured and verified adapters.
+- **Dependency update policy:** Dependabot covers GitHub Actions, API pip, web npm and desktop npm on weekly schedules with a cap of ten open update PRs per ecosystem. This is update automation, not a guarantee that every dependency update is safe or merged.
+- **Desktop packaging policy:** the desktop manifest targets Windows NSIS, macOS DMG and Linux AppImage; it uses native `node-pty` rebuilds and a postinstall compatibility patch. CI packaging is not evidence of signed/notarized release or device acceptance.
+- **Browser toolchain:** the web manifest defines Vitest, general Playwright and a separate authenticated Playwright suite. CI wiring must be checked on the active PR stack rather than inferred from this older audited-main snapshot.
+- **Security policy:** Gitleaks allowlists only the synthetic `conversation-1` test identifier. The workflow includes history secret scanning, dependency audits and CodeQL; these controls do not replace runtime authorization, provider configuration or deployment review.
+- **TypeScript:** the web compiler configuration enables strict mode and unused-local/parameter checks.
+- **API package metadata:** the API supports Python 3.10+, with FastAPI, PyMongo, JWT and provider client dependencies; packaging metadata alone does not prove a running worker, connected database or configured model provider.
+- **No checked-in OpenAPI contract:** the tracked structured-file inventory did not reveal a standalone OpenAPI, protobuf, GraphQL or SQL schema artifact in the audited tree. Runtime routes and Pydantic models remain the implementation contract and need source-level reconciliation.
+
+This follow-up closes a review pass over the 12 maintained configuration artifacts, not the remaining non-Markdown audit. Generated lockfile internals, source-code docstrings/comments, tests, binary/media assets, generated output, external provider consoles, live hosting, staging topology and physical devices remain outside this pass. Do not describe the entire ecosystem documentation/codebase as exhaustively audited until those sources have been separately inventoried and reconciled.
