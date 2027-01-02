@@ -873,3 +873,68 @@ async def test_parallel_job_expiry_uses_mongodb_clock_when_worker_clock_is_behin
             lease_token=claimed.lease_token, expected_version=claimed.version,
             outcome="completed",
         )
+
+
+@pytest.mark.asyncio
+async def test_failed_dependency_cascades_cancellation_and_group_summary():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="dependency-failure",
+        jobs=[
+            {"job_id": "root"},
+            {"job_id": "child", "depends_on": ["root"]},
+            {"job_id": "grandchild", "depends_on": ["child"]},
+        ],
+    )
+    claimed = await store.claim_next(worker_id="worker")
+    assert claimed.id == "root"
+    await store.finish(
+        organization_id="org", job_id="root", worker_id="worker",
+        lease_token=claimed.lease_token, expected_version=claimed.version,
+        outcome="failed",
+    )
+
+    child = await store.get(organization_id="org", project_id="project", job_id="child")
+    grandchild = await store.get(organization_id="org", project_id="project", job_id="grandchild")
+    assert child.status == "cancelled"
+    assert grandchild.status == "cancelled"
+    summary = await store.get_group(
+        organization_id="org", project_id="project", group_id="dependency-failure",
+    )
+    assert summary == {
+        "group_id": "dependency-failure", "status": "partially_completed",
+        "job_count": 3, "completed_count": 0, "failed_count": 1,
+        "cancelled_count": 2, "queued_count": 0, "blocked_count": 0,
+        "leased_count": 0, "active_count": 0,
+    }
+    cancelled_events = [event for event in events.events if event.get("event") == "job.cancelled"]
+    assert {event["job_id"] for event in cancelled_events} == {"child", "grandchild"}
+
+
+@pytest.mark.asyncio
+async def test_group_summary_reports_completed_after_all_dependencies_finish():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="all-complete",
+        jobs=[{"job_id": "first"}, {"job_id": "second", "depends_on": ["first"]}],
+    )
+    first = await store.claim_next(worker_id="worker-a")
+    await store.finish(
+        organization_id="org", job_id="first", worker_id="worker-a",
+        lease_token=first.lease_token, expected_version=first.version,
+        outcome="completed",
+    )
+    second = await store.claim_next(worker_id="worker-b")
+    await store.finish(
+        organization_id="org", job_id="second", worker_id="worker-b",
+        lease_token=second.lease_token, expected_version=second.version,
+        outcome="completed",
+    )
+    summary = await store.get_group(
+        organization_id="org", project_id="project", group_id="all-complete",
+    )
+    assert summary["status"] == "completed"
+    assert summary["completed_count"] == 2
+    assert summary["active_count"] == 0
