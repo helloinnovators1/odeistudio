@@ -284,6 +284,7 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   await expect.poll(() => streamFulfilled, { message: "NEXUS chat/stream fixture did not finish fulfilling the response" }).toBe(true);
   await expect.poll(() => streamResponseStatus, { message: "Browser did not receive the NEXUS stream response" }).toBe(200);
   expect(streamResponseContentType).toContain("text/event-stream");
+  await expect.poll(() => streamResponseBody.length, { message: "NEXUS stream response body was empty" }).toBeGreaterThan(0);
 
   expect(streamRequestAuthorization).toBe("Bearer conversation-e2e-access-token");
   expect(streamRequestAccept).toBe("text/event-stream");
