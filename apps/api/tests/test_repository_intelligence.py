@@ -56,17 +56,17 @@ def test_javascript_comments_and_strings_do_not_create_import_edges():
     result = analyze_repository([
         {
             "path": "src/worker.ts",
-            "content": "export function startWorker() { return true; }\\n",
+            "content": "export function startWorker() { return true; }\n",
         },
         {
             "path": "src/main.ts",
             "content": (
-                "// import './comment-line.js'\\n"
-                "/* require('./comment-block.js'); */\\n"
-                "const note = \"from './string-prose.js' require('./string-require.js')\";\\n"
-                "import { startWorker } from './worker.ts';\\n"
-                "const lazy = import('./lazy.ts');\\n"
-                "const legacy = require('./legacy.cjs');\\n"
+                "// import './comment-line.js'\n"
+                "/* require('./comment-block.js'); */\n"
+                "const note = \"from './string-prose.js' require('./string-require.js')\";\n"
+                "import { startWorker } from './worker.ts';\n"
+                "const lazy = import('./lazy.ts');\n"
+                "const legacy = require('./legacy.cjs');\n"
             ),
         },
     ])
