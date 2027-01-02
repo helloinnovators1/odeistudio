@@ -713,3 +713,14 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 # Current documentation-audit pointer — 2026-12-31
 
 The dated snapshots above are retained as an audit trail and must not be mistaken for a current exact-head implementation report. The full repository documentation scan fetched and inspected all 134 tracked Markdown-family files on main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; findings and the complete path inventory are in [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). Current branch-only work includes draft PR #641 (hosted optional companion/desktop packaging), draft PR #638 (public-only documentation library, stacked on #641), and draft PR #585 (NEXUS governed approval transport, stacked on its approval-denial base). None is merged into main. Production remains NO-GO; do not enable write-capable NEXUS tools or project deletion until their documented security, recovery and external acceptance gates pass.
+
+## Current verified continuation — 2027-01-02
+
+This dated addendum supplements the historical implementation snapshots above; it does not rewrite them or promote draft work to mainline completion.
+
+- PR #654 authenticated conversation journey: API CI 8/8 and Security Scanning 5/5 passed.
+- PR #656 authenticated task-plan/owner-approval journey: API CI 8/8 and Security Scanning 5/5 passed. The journey explicitly proves task approval does not dispatch execution.
+- PR #652 accessibility audit helper correction: API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1 passed.
+- PR #657 patch proposal review journey: general Playwright 34/34 and authenticated browser journeys 4/4 passed. Exact-head API CI remains incomplete while Windows Python 3.10 is running; Security Scanning remains incomplete while CodeQL is running.
+
+Frontend responsive shell work remains branch-verified across 19 viewport widths plus mobile panel and short-height cases in PR #641; hosted companion is optional. Full accessibility, real ODID staging, patch application, companion crash/recovery, MAC/MAD operations, device validation and visual baselines remain incomplete. Durable NEXUS approval-to-execution recovery remains a security gate; write-capable tools are disabled. Production remains NO-GO.
