@@ -729,3 +729,8 @@ Frontend responsive shell work remains branch-verified across 19 viewport widths
 ## Superseding PR #657 validation — 2027-01-02
 
 The earlier pending snapshot above is superseded. PR #657 head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI 8/8 (run [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463)) and Security Scanning 5/5 (run [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742)); general Playwright 34/34 and authenticated journeys 4/4 passed. This closes only the mocked patch review/approve/reject browser slice, not local apply, companion recovery or the broader issue #64 acceptance.
+
+
+## Companion pairing permission-ordering and browser acceptance — 2027-01-02
+
+PR #658 exact head `640dc968fe6075114c693e7c671156cbcdab4205` passed API CI **8/8** and Security Scanning **5/5**. Web: Vitest **20/20 files, 143/143 tests**; general Playwright **32/32**; authenticated ODID suite **4/4**. The source fix ensures explicit Local Network Access denial is checked before any loopback health request. Three new mocked browser journeys cover pairing, least-privilege workspace discovery and revocation when discovery fails. This does not establish physical companion/device behavior or local write acceptance. Issue #64 remains open; NEXUS write tools remain disabled and production remains NO-GO.
