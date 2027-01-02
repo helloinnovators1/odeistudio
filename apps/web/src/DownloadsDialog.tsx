@@ -55,6 +55,10 @@ export function isInstallerAsset(name: string): boolean {
 }
 
 export default function DownloadsDialog({ onClose }: Props) {
+  const [releases, setReleases] = useState<StudioRelease[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   useEffect(() => {
     const controller = new AbortController();
     void fetch(RELEASES_URL, {
