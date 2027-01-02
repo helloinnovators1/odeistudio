@@ -277,6 +277,11 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
     mode: "ask",
     messages: [{ role: "user", content: "Explain the project architecture" }],
   });
+  console.log("NEXUS conversation browser diagnostics", {
+    streamRequestPayload,
+    alerts: await page.getByRole("alert").allTextContents(),
+    transcript: await page.locator(".nexus-transcript").innerText(),
+  });
   await expect(page.locator(".nexus-message-assistant")).toContainText("The project is organized into a web client, API and governed worker.");
   await expect(page.locator("#nexus-conversation-id")).toContainText("Explain the project architecture");
   expect(conversationCreated).toBe(true);
