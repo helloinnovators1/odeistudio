@@ -5,6 +5,39 @@
 **Scope:** complete path inventory of all 134 tracked Markdown-family files on the audited `main` baseline, plus the two audit-branch additions (136 total). Full text has now been retrieved for all 136 Markdown-family files, including all canonical `docs/` references, all 23 curated upstream source documents and all 47 historical mirror documents, plus the upstream indexes and audit register. Semantic review is now complete across the 135 source Markdown documents (57 substantive root docs, 30 nested docs, 47 historical mirrors and the repository README). Source-to-code reconciliation, non-Markdown specifications/assets and external-system verification remain in progress.  
 **Disposition:** complete 136-file Markdown-family retrieval; semantic review of all 135 source documents; cross-document consistency and link reconciliation performed. Exhaustive source-to-code reconciliation, non-Markdown specifications/assets and external-system verification remain open. This report does not certify implementation, CI, production deployment, or external provider state.
 
+## Continuation addendum — 2027-01-02
+
+This addendum supersedes the 2026-12-31 engineering-status snapshot where newer exact-head evidence is available. The historical inventory and source review above remain tied to the stated baseline; this addendum does not silently change the audited commit or claim a full source/runtime audit.
+
+### Additional non-Markdown inventory and review
+
+- Reviewed 12 maintained non-Markdown configuration files covering GitHub Actions, Dependabot, secret scanning, Python packaging, web/desktop package manifests, TypeScript configuration and Vercel routing.
+- Inventoried the two generated npm lockfiles; they were not fully reviewed line-by-line.
+- Confirmed the Vercel SPA rewrite does not provision or proxy a production API. A frontend deployment is not API readiness.
+- Confirmed Dependabot's configured weekly update coverage for GitHub Actions, API pip, web npm and desktop npm, with a maximum of 10 open PRs per ecosystem.
+- Confirmed desktop packaging configuration is not evidence of signed/notarized public installers.
+- Confirmed TypeScript strict mode and the configured Python minimum; package metadata does not prove a running worker or provider integration.
+- No standalone OpenAPI, protobuf, GraphQL or SQL schema artifact was found in the reviewed maintained configuration inventory.
+- The current archive register still records 152 unresolved local-link occurrences across 41 historical source/mirror files. These are deliberately not “fixed” with empty stubs; retrieval requires exact source provenance and sanitization.
+
+### Updated engineering evidence — 2027-01-02
+
+All results below are branch/PR evidence. None means the PR is merged or production accepted.
+
+| PR | Workstream | Latest recorded evidence and outstanding acceptance |
+|---|---|---|
+| #641 | Hosted IDE and responsive frontend | Exact-head API CI 8/8 and Security Scanning 5/5 passed on head `60beff4b9605431646df83484ee644a6fe69dece`. Responsive browser coverage spans 19 widths from 320–1920px, mobile panel switching, short viewport heights and offline companion behavior. Full keyboard, axe/screen-reader, screenshot-baseline, staging-auth and real-device acceptance remain open. |
+| #642 | Holistic documentation audit | Audit head `2cd611ed2a64c74e233908312c1b9a7428bfad09`: API CI 9/9 and Security Scanning 5/5 passed. This validates its declared checks, not every source file, generated artifact, external provider or runtime. |
+| #653 | NEXUS parallel-job lifecycle | Exact-head API CI 8/8, Security Scanning 5/5 and Container Build-and-smoke passed on `3242e519c64f5905f92a84c8ac3a6779ddc0167d`. Staging concurrency/load and multi-agent worktree isolation remain open. |
+| #655 | Standalone ODEI production smoke script | Exact-head API CI 8/8 and Security Scanning 5/5 passed on `bfe52e1d897005da01799f09a40b2f9124e5bab2`. The script corrects the Zuri-host assumption and performs read-only checks; live host health is not asserted. |
+| #654 | Authenticated NEXUS conversation lifecycle | Head `8a0060d5a1ef4754b6da7a923408b7eff0c856b7` passed Security Scanning 5/5 and all non-Web API CI jobs, but its Web authenticated journey failed: the browser received valid SSE delta/done frames while no assistant transcript element rendered. A follow-up fix at `5b466bdfc9ca839d298af927a946b3f1955a9381` commits the accumulated completed response into transcript state; exact-head API CI and Security Scanning are pending. Do not count conversation lifecycle acceptance as passed until the authenticated browser test passes.
+
+### Source-to-code and release boundaries still open
+
+The following are not closed by the Markdown/configuration review: source-to-code reconciliation for every module, generated artifacts and lockfiles, all open PR/branch dependency reconciliation, external repository retrieval for missing archive targets, production ODID configuration, staging/provider verification, real-device and assistive-technology acceptance, production API deployment readiness, durable NEXUS approval-to-dispatch/restart recovery, companion multi-file crash/restart acceptance, MAC/MAD operational acceptance, and deletion writer-fencing/recovery.
+
+The audit therefore remains **open**. Production remains **NO-GO**. Preserve the distinction between implemented, branch-only, CI-verified, staging-verified, device-verified and production-accepted capabilities.
+
 ## Current engineering evidence (snapshot: 2026-12-31, approximately 01:52 UTC)
 
 These are branch/PR checks, not merged-main or production acceptance:
