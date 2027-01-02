@@ -15,6 +15,9 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   let conversationCreated = false;
   let conversationDeleted = false;
   let streamRequested = false;
+  let streamFulfilled = false;
+  let streamResponseStatus = 0;
+  let streamResponseContentType = "";
   let streamRequestAuthorization = "";
   let streamRequestAccept = "";
   let streamRequestContentType = "";
@@ -104,6 +107,15 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ conversations: [], proposals: [], limit: 30, can_decide: false }),
+    });
+  });
+
+  await page.route(`${api}/api/v1/organizations/org-conversation-e2e/projects/project-conversation-e2e/executions**`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer conversation-e2e-access-token");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ runs: [], has_more: false, next_cursor: null }),
     });
   });
 
@@ -230,20 +242,20 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
       status: 200,
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" },
       body: [
-        "event: delta",
-        'data: {"delta":"The project is organized into a web client, "}',
-        "",
-        "event: delta",
-        'data: {"delta":"API and governed worker."}',
-        "",
-        "event: done",
-        'data: {"model":"e2e-model","conversation_id":"conversation-e2e","conversation_persisted":true,"read_only":true,"tools_executed":0}',
-        "",
-        "",
-      ].join("\n"),
+        'event: delta\ndata: {"delta":"The project is organized into a web client, "}\n\n',
+        'event: delta\ndata: {"delta":"API and governed worker."}\n\n',
+        'event: done\ndata: {"model":"e2e-model","conversation_id":"conversation-e2e","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n',
+      ].join(""),
     });
+    streamFulfilled = true;
   });
 
+  page.on("response", (response) => {
+    if (response.url().endsWith("/nexus/chat/stream")) {
+      streamResponseStatus = response.status();
+      streamResponseContentType = response.headers()["content-type"] ?? "";
+    }
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "New Chat" }).first().click();
   await expect(page.getByRole("button", { name: "Sign in with ODID" })).toBeEnabled();
@@ -267,6 +279,9 @@ test("authenticated NEXUS conversation can be created, streamed, reloaded and de
   await composer.fill("Explain the project architecture");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => streamRequested, { message: "NEXUS chat/stream request was not issued" }).toBe(true);
+  await expect.poll(() => streamFulfilled, { message: "NEXUS chat/stream fixture did not finish fulfilling the response" }).toBe(true);
+  await expect.poll(() => streamResponseStatus, { message: "Browser did not receive the NEXUS stream response" }).toBe(200);
+  expect(streamResponseContentType).toContain("text/event-stream");
 
   expect(streamRequestAuthorization).toBe("Bearer conversation-e2e-access-token");
   expect(streamRequestAccept).toBe("text/event-stream");
