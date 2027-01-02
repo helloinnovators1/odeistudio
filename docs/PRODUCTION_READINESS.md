@@ -156,3 +156,9 @@ A release is **GO** only when every release-blocking gate above has an evidence 
 ## Documentation audit refresh — 2026-12-31
 
 The full repository documentation inventory (134 Markdown-family files) was inspected against main SHA `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; see [ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md). This is a documentation consistency pass, not new production evidence. The earlier external Vercel/ODID/database/provider snapshots remain historical until independently rechecked. Production remains **NO-GO**; no static frontend, CI run or temporary installer artifact substitutes for real identity, transaction-capable database, hardened worker, managed secrets, staging, backup/restore, monitoring and rollback acceptance.
+
+## January 2, 2027 — latest browser and governance evidence
+
+Draft PR #654's mocked authenticated conversation journey passes exact-head API CI 8/8 and Security Scanning 5/5. Draft PR #656's mocked authenticated task-plan/owner-approval journey also passes API CI 8/8 and Security Scanning 5/5; it explicitly verifies that owner approval does not dispatch execution. Draft PR #652's accessible-name multi-ID parser correction passes API CI 8/8, Security Scanning 5/5, general Playwright 34/34 and authenticated ODID 1/1.
+
+These are CI and mocked-browser results only. They do not satisfy real ODID staging, patch review/apply, companion recovery, MAC/MAD operational, full axe/screen-reader, deterministic visual-baseline or real-device gates. The durable approval-to-execution lifecycle remains incomplete, so write-capable NEXUS tools remain disabled. Production remains **NO-GO**; no live deployment, production DB, credential, DNS or traffic change is implied.
