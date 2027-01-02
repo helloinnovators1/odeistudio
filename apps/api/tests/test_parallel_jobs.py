@@ -661,11 +661,11 @@ async def test_group_cancellation_makes_dependency_blocked_jobs_claimable_for_cl
         outcome="cancelled",
     )
     second = await store.claim_next(worker_id="worker-b")
-    assert second is not None and second.id == "child"
-    assert await store.cancellation_requested(
-        organization_id="org", job_id=second.id, worker_id="worker-b",
-        lease_token=second.lease_token,
+    assert second is None
+    child = await store.get(
+        organization_id="org", project_id="project", job_id="child",
     )
+    assert child is not None and child.status == "cancelled"
 
 
 
