@@ -1,5 +1,12 @@
 # NEXUS Task Planning and Approval
 
+## Current safety status — 2027-01-02
+
+Task creation, owner approval and cancellation are durable project-scoped planning operations; **task approval is not execution authorization**. The authenticated conversation browser journey in PR #654 now passes its isolated create/stream/history/delete flow, but that does not validate task-plan approval, patch application or autonomous execution.
+
+Write-capable NEXUS tool dispatch remains disabled pending durable approval issuance, organization/project/conversation/issuer/subject binding, encrypted continuation, atomic one-use approval consumption at dispatch, restart-safe recovery and MongoDB crash/concurrency evidence. The approved-profile execution vertical slice remains separately governed; it is not a general model-controlled terminal loop. See the [January 2 ecosystem audit addendum](ECOSYSTEM_DOCUMENTATION_AUDIT_2026-12-31.md#continuation-addendum--2027-01-02).
+
+
 ## Purpose
 
 NEXUS task planning turns a user-authored goal into a bounded, durable implementation plan scoped to one organization and project. It is separate from ordinary chat and requires explicit cloud-model consent.
