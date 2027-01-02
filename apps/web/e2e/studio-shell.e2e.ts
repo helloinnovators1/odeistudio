@@ -483,7 +483,9 @@ test("IDE activity rail supports a keyboard-only view and NEXUS workflow", async
   const search = rail.getByRole("button", { name: "Search workspace files" });
   const sourceControl = rail.getByRole("button", { name: "Source control status" });
   const agents = rail.getByRole("button", { name: "Open Agents and NEXUS" });
+  const nexus = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
 
+  await expect(nexus).toBeVisible();
   await search.focus();
   await expect(search).toBeFocused();
   await page.keyboard.press("Enter");
@@ -495,9 +497,9 @@ test("IDE activity rail supports a keyboard-only view and NEXUS workflow", async
 
   await agents.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
+  await expect(nexus).toBeHidden();
 
   await agents.focus();
   await page.keyboard.press("Space");
-  await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeHidden();
+  await expect(nexus).toBeVisible();
 });
