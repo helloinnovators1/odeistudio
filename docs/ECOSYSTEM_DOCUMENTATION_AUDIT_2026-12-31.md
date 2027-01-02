@@ -1207,3 +1207,10 @@ This section records subsequent authenticated browser and accessibility acceptan
 PR #657 exact head `19d5f2b1f4c3db7213666b7f8dbe9b6dae94e5e5` passed API CI [53286471463](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471463) **8/8** and Security Scanning [53286471742](https://github.com/helloinnovators1/odeistudio/actions/runs/53286471742) **5/5**. General Playwright passed **34/34** and the authenticated browser suite **4/4**. The new journey covers project-scoped proposal listing/detail, diff review, owner approval/rejection with expected-version checks, and asserts that approval does not request an apply capability or contact the companion.
 
 This is isolated mocked browser acceptance only. It does not validate local file application, companion pairing/recovery, real ODID staging, MAC/MAD workflows, full axe/screen-reader conformance, deterministic visual baselines or target-device behavior. Issue #64 remains open. NEXUS write-capable model tools remain disabled pending the durable approval-to-dispatch and recovery security gate. Production remains **NO-GO**.
+
+
+## Backend responsiveness reconciliation — 2027-01-02
+
+PR #643 (`perf/api-bounded-mongo-readiness-pool-20261231`) provides the current backend responsiveness hardening evidence. Exact head `8a07ff006d6adff2eb21283ba5c59e56d07ecec0` passed API CI **8/8**, Security Scanning **5/5** and API Container Build **1/1**. The change configures bounded MongoDB connection-pool and wait/selection/socket budgets, caps the complete readiness ping/topology probe, and tests that `/health/live` remains responsive while a readiness probe is stalled.
+
+This is CI-verified bounded behavior, not a capacity claim. Representative staging Atlas topology, concurrent load, pool saturation, p95/p99 latency, primary failover, cancellation, backup/restore and recovery still require external acceptance. Do not tune production pool budgets or claim backend SLOs from CI alone.
