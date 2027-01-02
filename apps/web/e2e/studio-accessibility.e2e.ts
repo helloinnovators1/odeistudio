@@ -16,7 +16,7 @@ async function findUnnamedVisibleControls(page: Page) {
     const element = node as HTMLElement & { labels?: NodeListOf<HTMLLabelElement> | null };
     const labelledBy = element.getAttribute("aria-labelledby");
     const referencedLabel = labelledBy
-      ? labelledBy.split(/\\s+/).some((id) => Boolean(document.getElementById(id)?.textContent?.trim()))
+      ? labelledBy.trim().split(/\s+/).some((id) => Boolean(document.getElementById(id)?.textContent?.trim()))
       : false;
     const explicitLabel = element.getAttribute("aria-label")?.trim();
     const nativeLabels = element.labels && Array.from(element.labels).some((label) => label.textContent?.trim());
@@ -55,6 +55,30 @@ test("placeholder-only form controls are not accepted as accessible labels", asy
   });
   const labelled = await findUnnamedVisibleControls(page);
   expect(labelled).not.toContainEqual({ tag: "INPUT", role: null, type: null, id: "placeholder-only-accessibility-probe" });
+});
+
+test("aria-labelledby resolves multiple whitespace-separated ID references", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const first = document.createElement("span");
+    first.id = "accessibility-label-first";
+    first.textContent = "Search";
+    const second = document.createElement("span");
+    second.id = "accessibility-label-second";
+    second.textContent = "workspace";
+    const input = document.createElement("input");
+    input.id = "multiple-labelledby-accessibility-probe";
+    input.setAttribute("aria-labelledby", "accessibility-label-first accessibility-label-second");
+    document.body.append(first, second, input);
+  });
+
+  const unnamed = await findUnnamedVisibleControls(page);
+  expect(unnamed).not.toContainEqual({
+    tag: "INPUT",
+    role: null,
+    type: null,
+    id: "multiple-labelledby-accessibility-probe",
+  });
 });
 
 test("dialogs expose an accessible name and modal state when opened", async ({ page }) => {
