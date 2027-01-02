@@ -193,6 +193,36 @@ async def get_parallel_job(
     }
 
 
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/job-groups/{{group_id}}",
+    tags=["nexus-jobs"],
+)
+async def get_parallel_job_group(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    group_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+):
+    store, audit, _project = await _authorize(request, organization_id, project_id, principal)
+    try:
+        group = await store.get_group(
+            organization_id=organization_id, project_id=project_id, group_id=group_id,
+        )
+        await _audit(
+            audit, principal, organization_id, project_id,
+            "nexus.parallel_jobs.group.read", "success",
+            {"group_id": group_id, "found": group is not None},
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PARALLEL_JOB_STORAGE_UNAVAILABLE",
+        }) from exc
+    if group is None:
+        raise HTTPException(status_code=404, detail={"code": "PARALLEL_JOB_GROUP_NOT_FOUND"})
+    return group
+
+
 @router.delete(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/job-groups/{{group_id}}",
     tags=["nexus-jobs"],
