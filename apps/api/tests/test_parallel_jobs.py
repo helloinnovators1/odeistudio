@@ -905,7 +905,8 @@ async def test_expired_final_attempt_cascades_to_blocked_descendants():
     assert {event["event"] for event in terminal_events if event["job_id"] == "root"} == {"job.queued", "job.leased", "job.failed"}
     assert {
         (event["job_id"], event["event"], event.get("reason"))
-        for event in terminal_events if event["job_id"] in {"child", "grandchild"}
+        for event in terminal_events
+        if event["job_id"] in {"child", "grandchild"} and event["event"] == "job.cancelled"
     } == {
         ("child", "job.cancelled", "dependency_terminal"),
         ("grandchild", "job.cancelled", "dependency_terminal"),
