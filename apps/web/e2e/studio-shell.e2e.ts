@@ -476,3 +476,28 @@ test("home and IDE expose names for visible controls and alternatives for images
     expect(audit.hasMainLandmark, `missing main landmark on ${route}`).toBe(true);
   }
 });
+
+test("IDE activity rail supports a keyboard-only view and opens NEXUS", async ({ page }) => {
+  await page.goto("/?window=ide");
+  const rail = page.getByRole("navigation", { name: "Activity bar" });
+  const search = rail.getByRole("button", { name: "Search workspace files" });
+  const sourceControl = rail.getByRole("button", { name: "Source control status" });
+  const agents = rail.getByRole("button", { name: "Open Agents and NEXUS" });
+  const nexus = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+
+  await expect(nexus).toBeVisible();
+  await search.focus();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.ide-explorer-toolbar button[aria-label="Search view"]')).toHaveAttribute("aria-pressed", "true");
+
+  await sourceControl.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator('.ide-explorer-toolbar button[aria-label="Source Control view"]')).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Control+i");
+  await expect(nexus).toBeHidden();
+  await agents.focus();
+  await page.keyboard.press("Enter");
+  await expect(nexus).toBeVisible();
+});
