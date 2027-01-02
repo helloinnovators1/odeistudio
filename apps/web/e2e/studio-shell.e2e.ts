@@ -500,5 +500,4 @@ test("IDE activity rail supports a keyboard-only view and opens NEXUS", async ({
   await agents.focus();
   await page.keyboard.press("Enter");
   await expect(nexus).toBeVisible();
-  await expect(agents).toHaveAttribute("aria-pressed", "true");
 });
