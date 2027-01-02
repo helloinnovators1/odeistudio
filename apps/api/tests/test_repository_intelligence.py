@@ -52,6 +52,34 @@ def test_javascript_symbols_imports_and_cross_file_references_are_extracted():
     )
 
 
+def test_javascript_comments_and_strings_do_not_create_symbols_or_references():
+    result = analyze_repository([
+        {
+            "path": "src/worker.ts",
+            "content": "export function startWorker() { return true; }\n",
+        },
+        {
+            "path": "src/main.ts",
+            "content": (
+                "// startWorker() is only mentioned here\n"
+                "const documentation = 'startWorker is a string, not a call';\n"
+                "/* startWorker(); */\n"
+            ),
+        },
+        {
+            "path": "src/notes.ts",
+            "content": "// export function fakeWorker() {}\n",
+        },
+    ])
+
+    assert any(
+        symbol["name"] == "startWorker" and symbol["path"] == "src/worker.ts"
+        for symbol in result["symbols"]
+    )
+    assert not any(symbol["name"] == "fakeWorker" for symbol in result["symbols"])
+    assert result["references"] == []
+
+
 def test_retrieval_chunks_are_bounded_and_report_truncation():
     result = analyze_repository([
         {"path": "a.py", "content": "\n".join(f"line_{i}" for i in range(1, 40))},
@@ -60,6 +88,32 @@ def test_retrieval_chunks_are_bounded_and_report_truncation():
     assert len(result["chunks"]) == 1
     assert result["chunk_limit_reached"] is True
     assert result["chunks"][0]["line_start"] == 1
+
+
+def test_non_source_documents_do_not_create_false_symbol_references():
+    result = analyze_repository([
+        {
+            "path": "src/worker.ts",
+            "content": "export function startWorker() { return true; }\\n",
+        },
+        {
+            "path": "README.md",
+            "content": "The startWorker helper is described in this guide.\\n",
+        },
+        {
+            "path": "package.json",
+            "content": '{"description": "startWorker is the worker entry point"}',
+        },
+    ])
+
+    assert any(
+        symbol["name"] == "startWorker" and symbol["path"] == "src/worker.ts"
+        for symbol in result["symbols"]
+    )
+    assert result["references"] == []
+    assert {chunk["path"] for chunk in result["chunks"]} == {
+        "src/worker.ts", "README.md", "package.json",
+    }
 
 
 class Cursor:
